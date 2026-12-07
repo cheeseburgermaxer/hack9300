@@ -1,0 +1,19 @@
+# Dependencies and builds
+node_modules/
+dist/
+build/
+.next/
+.vercel/
+
+# Secrets - never upload API keys!
+.env
+.env.*
+!.env.example
+
+# Editor / OS junk
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
