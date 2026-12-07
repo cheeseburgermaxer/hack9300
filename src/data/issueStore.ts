@@ -1,0 +1,214 @@
+import { useCallback, useSyncExternalStore } from 'react'
+import { CATEGORIES, STATUS_COLORS } from '../config'
+import type { Issue, IssueStatus, NewIssue } from '../types'
+import { SEED_ISSUES } from './seedIssues'
+
+// Where issues are kept.
+//
+// Right now everything is saved in this browser (localStorage), so the app works
+// without a server. To share reports between people, write another class with the
+// same methods (e.g. using Supabase or Firebase) and swap it in at `store` below.
+
+export interface IssueStore {
+  getAll(): Issue[]
+  add(issue: NewIssue): Issue
+  vote(id: string): void
+  setStatus(id: string, status: IssueStatus, prepare?: PrepareWeek, expected?: IssueStatus): boolean
+  /** Mayor mode: everything that happens at the end of a week, saved in one write. Returns the new reports. */
+  applyWeek(changes: WeekChanges, prepare?: PrepareWeek): Issue[]
+  subscribe(listener: () => void): () => void
+}
+
+/** Stages the Mayor save and returns a rollback for a failed issue write. */
+type PrepareWeek = (issues: Issue[], created: Issue[]) => () => void
+
+/** What the city game changes at the end of a week. */
+export interface WeekChanges {
+  /** Reports whose repair is finished */
+  fix: string[]
+  /** Extra votes from residents (by report id) */
+  votes: Record<string, number>
+  /** New simulated reports; they are marked as demo reports */
+  add: (NewIssue & { votes: number })[]
+}
+
+const ISSUES_KEY = 'dobrich.issues.v1'
+const LEGACY_VOTED_KEY = 'dobrich.voted.v1'
+
+interface SavedIssues {
+  issues: Issue[]
+  votedIds: string[]
+}
+
+/** A failed write leaves the current issues and votes unchanged. */
+export class IssueStorageError extends Error {
+  readonly reason: 'quota' | 'unavailable'
+
+  constructor(reason: IssueStorageError['reason']) {
+    super(reason)
+    this.name = 'IssueStorageError'
+    this.reason = reason
+  }
+}
+
+function parseJson(raw: string | null): unknown {
+  try {
+    return raw === null ? null : JSON.parse(raw)
+  } catch {
+    return null
+  }
+}
+
+function isIssue(value: unknown): value is Issue {
+  if (!value || typeof value !== 'object') return false
+  const issue = value as Partial<Issue>
+  return (
+    typeof issue.id === 'string' &&
+    typeof issue.category === 'string' && Object.hasOwn(CATEGORIES, issue.category) &&
+    Number.isFinite(issue.lat) && Number.isFinite(issue.lon) &&
+    typeof issue.status === 'string' && Object.hasOwn(STATUS_COLORS, issue.status) &&
+    typeof issue.votes === 'number' && Number.isSafeInteger(issue.votes) && issue.votes >= 0 &&
+    typeof issue.createdAt === 'string' && Number.isFinite(Date.parse(issue.createdAt)) &&
+    (issue.photo === null || typeof issue.photo === 'string')
+  )
+}
+
+function parseState(issues: unknown, votedIds: unknown): SavedIssues {
+  return {
+    issues: Array.isArray(issues) ? issues.filter(isIssue) : [...SEED_ISSUES],
+    votedIds: Array.isArray(votedIds) ? votedIds.filter((id) => typeof id === 'string') : [],
+  }
+}
+
+function makeIssueId() {
+  // randomUUID is unavailable on an HTTP preview opened from another device.
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  const randomParts = crypto.getRandomValues(new Uint32Array(4))
+  return Array.from(randomParts, (part) => part.toString(16).padStart(8, '0')).join('')
+}
+
+class LocalIssueStore implements IssueStore {
+  private state = parseState(null, null)
+  private listeners = new Set<() => void>()
+
+  constructor() {
+    this.state = this.load()
+    // Keep several open tabs in sync
+    window.addEventListener('storage', (e) => {
+      if (e.key === ISSUES_KEY || e.key === LEGACY_VOTED_KEY || e.key === null) {
+        this.state = this.load()
+        this.emit()
+      }
+    })
+  }
+
+  private load(): SavedIssues {
+    try {
+      const saved = parseJson(localStorage.getItem(ISSUES_KEY))
+      if (saved && typeof saved === 'object' && 'issues' in saved && 'votedIds' in saved) {
+        return parseState(saved.issues, saved.votedIds)
+      }
+      // Older versions saved the issue list and browser votes in separate keys.
+      return parseState(saved, parseJson(localStorage.getItem(LEGACY_VOTED_KEY)))
+    } catch {
+      return this.state
+    }
+  }
+
+  private update(next: SavedIssues, prepare?: PrepareWeek, created: Issue[] = []) {
+    const rollback = prepare?.(next.issues, created)
+    try {
+      // One write keeps each issue and its vote marker in sync if storage fills up.
+      localStorage.setItem(ISSUES_KEY, JSON.stringify(next))
+    } catch (error) {
+      rollback?.()
+      throw issueStorageError(error)
+    }
+    this.state = next
+    this.emit()
+  }
+
+  private emit() {
+    this.listeners.forEach((l) => l())
+  }
+
+  getAll = () => this.state.issues
+
+  hasVoted = (id: string) => this.state.votedIds.includes(id)
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  add(input: NewIssue): Issue {
+    const { issues, votedIds } = this.load()
+    const issue: Issue = {
+      ...input,
+      id: makeIssueId(),
+      status: 'new',
+      votes: 1,
+      createdAt: new Date().toISOString(),
+    }
+    this.update({ issues: [issue, ...issues], votedIds: [...votedIds, issue.id] })
+    return issue
+  }
+
+  vote(id: string) {
+    const { issues, votedIds } = this.load()
+    if (votedIds.includes(id) || !issues.some((issue) => issue.id === id)) return
+    this.update({
+      issues: issues.map((issue) => issue.id === id ? { ...issue, votes: issue.votes + 1 } : issue),
+      votedIds: [...votedIds, id],
+    })
+  }
+
+  applyWeek({ fix, votes, add }: WeekChanges, prepare?: PrepareWeek): Issue[] {
+    const { issues, votedIds } = this.load()
+    const fixed = new Set(fix)
+    const created: Issue[] = add.map((input) => ({ ...input, id: makeIssueId(), status: 'new', createdAt: new Date().toISOString(), demo: true }))
+    const changed = issues.map((issue) => {
+      const extra = Object.hasOwn(votes, issue.id) ? votes[issue.id] : 0
+      const status = fixed.has(issue.id) && issue.status === 'in_progress' ? 'fixed' : issue.status
+      return extra || status !== issue.status ? { ...issue, status, votes: issue.votes + extra } : issue
+    })
+    this.update({ issues: [...created, ...changed], votedIds }, prepare, created)
+    return created
+  }
+
+  setStatus(id: string, status: IssueStatus, prepare?: PrepareWeek, expected?: IssueStatus) {
+    const { issues, votedIds } = this.load()
+    const issue = issues.find((item) => item.id === id)
+    if (!issue || issue.status === status || (expected && issue.status !== expected)) return false
+    this.update({
+      issues: issues.map((issue) => issue.id === id ? { ...issue, status } : issue),
+      votedIds,
+    }, prepare)
+    return true
+  }
+}
+
+export function issueStorageError(error: unknown) {
+  const quota = error instanceof DOMException && error.name === 'QuotaExceededError'
+  return new IssueStorageError(quota ? 'quota' : 'unavailable')
+}
+
+const localStore = new LocalIssueStore()
+export const store: IssueStore = localStore
+
+/** One vote per issue per browser. */
+export function hasVoted(id: string) {
+  return localStore.hasVoted(id)
+}
+
+/** React hook: the current list of issues, re-rendering when it changes. */
+export function useIssues() {
+  const issues = useSyncExternalStore(store.subscribe, store.getAll)
+  return {
+    issues,
+    addIssue: useCallback((i: NewIssue) => store.add(i), []),
+    vote: useCallback((id: string) => store.vote(id), []),
+    setStatus: useCallback((id: string, s: IssueStatus) => store.setStatus(id, s), []),
+    applyWeek: useCallback((changes: WeekChanges) => store.applyWeek(changes), []),
+  }
+}

@@ -1,0 +1,304 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { IssueStorageError, issueStorageError, store } from '../data/issueStore'
+import type { TKey } from '../i18n'
+import type { NewsItem } from '../news/news'
+import type { Issue, Place } from '../types'
+import {
+  applyChoice,
+  approval,
+  choiceCost,
+  eventNews,
+  finishWeek,
+  introNews,
+  isEventKind,
+  moodOf,
+  newTerm,
+  planWeek,
+  startRepair,
+  TERM_WEEKS,
+  togglePolicy,
+  weeklyIncome,
+  type MayorState,
+  type Work,
+} from './mayor'
+import { isPolicyId, levelFor, MAX_LEVEL, policySlots, TUTORIAL, tutorialStep, urgentUnlocked, type PolicyId, type TutorialEvent } from './progress'
+import { playSound } from './sound'
+import { NAMES, type Voice } from './voices'
+
+const KEY = 'dobrich.mayor.v1'
+
+function load(): MayorState | null {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<MayorState> | null
+    if (!raw || typeof raw !== 'object' || !isCount(raw.week, 1) || !isCount(raw.budget)) return null
+    const week = Math.min(raw.week, TERM_WEEKS)
+    const over = week === TERM_WEEKS && (raw.over === true || raw.week > TERM_WEEKS)
+    const works = new Map<string, Work>()
+    if (Array.isArray(raw.works)) {
+      for (const work of raw.works) {
+        if (!work || typeof work.issueId !== 'string' || !isCount(work.due, 1) || !isCount(work.cost)) continue
+        if (!works.has(work.issueId)) works.set(work.issueId, { ...work, urgent: work.urgent === true })
+      }
+    }
+    const pending = raw.pending
+    const fixedThisTerm = isCount(raw.fixedThisTerm) ? raw.fixedThisTerm : 0
+    const repairsDone = isCount(raw.repairsDone) ? raw.repairsDone : fixedThisTerm
+    const level = isCount(raw.level, 1) ? Math.min(Math.max(raw.level, levelFor(repairsDone)), MAX_LEVEL) : levelFor(repairsDone)
+    const policies = Array.isArray(raw.policies) ? [...new Set(raw.policies.filter(isPolicyId))].slice(0, policySlots(level)) : []
+    return {
+      term: isCount(raw.term, 1) ? raw.term : 1,
+      week,
+      budget: raw.budget,
+      mood: typeof raw.mood === 'number' && Number.isSafeInteger(raw.mood) ? raw.mood : 0,
+      works: [...works.values()],
+      history: Array.isArray(raw.history) ? raw.history.filter((n) => isCount(n) && n <= 100).slice(0, TERM_WEEKS + 1) : [],
+      fixedThisTerm,
+      pending: !over && pending && isEventKind(pending.kind) && pending.kind !== 'petition' &&
+        typeof pending.newsId === 'string' && pending.newsId ? pending : null,
+      lastEvent: raw.lastEvent && isEventKind(raw.lastEvent) ? raw.lastEvent : null,
+      over,
+      termNewsId: over && typeof raw.termNewsId === 'string' ? raw.termNewsId : undefined,
+      introShown: raw.introShown !== false,
+      level,
+      repairsDone,
+      policies,
+      feed: Array.isArray(raw.feed) ? raw.feed.filter(isVoice).slice(0, 30) : [],
+      tutorial: isCount(raw.tutorial) && raw.tutorial < TUTORIAL.length ? raw.tutorial : null,
+    }
+  } catch {
+    return null
+  }
+}
+
+function isVoice(v: unknown): v is Voice {
+  if (!v || typeof v !== 'object') return false
+  const voice = v as Partial<Voice>
+  return typeof voice.id === 'string' && typeof voice.key === 'string' && isCount(voice.who) && voice.who < NAMES.length &&
+    isCount(voice.week, 1) && (voice.tone === 'good' || voice.tone === 'bad' || voice.tone === 'neutral') &&
+    !!voice.vars && typeof voice.vars === 'object' && (voice.issueId === undefined || typeof voice.issueId === 'string')
+}
+
+function isCount(value: unknown, min = 0): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= min
+}
+
+/** Stage the Mayor data before a related issue write and restore it if that write fails. */
+function stage(state: MayorState) {
+  let previous: string | null
+  try {
+    previous = localStorage.getItem(KEY)
+    localStorage.setItem(KEY, JSON.stringify(state))
+  } catch (error) {
+    throw issueStorageError(error)
+  }
+  return () => {
+    try {
+      if (previous === null) localStorage.removeItem(KEY)
+      else localStorage.setItem(KEY, previous)
+    } catch (error) {
+      throw issueStorageError(error)
+    }
+  }
+}
+
+function storageMessage(error: unknown): TKey {
+  if (!(error instanceof IssueStorageError)) throw error
+  return error.reason === 'quota' ? 'storageFull' : 'storageUnavailable'
+}
+
+function choiceProblem(state: MayorState | null, active: boolean, choice: string, storyId: string): MayorResult {
+  if (choice === 'play') return null
+  if (!active || !state) return 'mayorRequired'
+  if (choice === 'policies') return null
+  if (choice === 'newTerm') return state.over && state.termNewsId === storyId ? null : 'choiceMade'
+  const [kind, option, extra] = choice.split(':')
+  if (state.over || !isEventKind(kind) || state.pending?.kind !== kind || state.pending.newsId !== storyId ||
+    (option !== 'a' && (option !== 'b' || kind === 'donor')) || extra !== undefined) return 'choiceMade'
+  return choiceCost(kind, option) > state.budget ? 'notEnoughMoney' : null
+}
+
+/** Result of a mayor action, shown as a short message. */
+export type MayorResult = TKey | null
+
+/**
+ * Mayor mode. `active` is true while the user plays as the mayor; the game starts
+ * (and shows its intro story) the first time it becomes active.
+ */
+export function useMayor(
+  issues: Issue[],
+  places: Place[],
+  active: boolean,
+  push: (stories: NewsItem[], inboxOnly?: boolean) => void,
+  open: (id: string, fallback?: NewsItem) => void,
+  onError: (message: TKey) => void,
+  weekBlocked: TKey | null,
+) {
+  const [state, setState] = useState<MayorState | null>(load)
+  // The ref is the source of truth for actions (it never lags behind a render); `state` re-renders.
+  const stateRef = useRef(state)
+  const update = useCallback((next: MayorState | null) => {
+    stateRef.current = next
+    setState(next)
+  }, [])
+
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key === KEY || event.key === null) update(load())
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [update])
+
+  // Start a term and tell the story the first time the mayor sits down.
+  useEffect(() => {
+    if (!active || stateRef.current?.introShown) return
+    const next = { ...(stateRef.current ?? newTerm(store.getAll())), introShown: true }
+    try {
+      stage(next)
+    } catch (error) {
+      onError(storageMessage(error))
+    }
+    update(next)
+    push([introNews()])
+  }, [active, onError, push, state, update])
+
+  const repair = useCallback((issue: Issue, urgent: boolean): MayorResult => {
+    const current = stateRef.current
+    if (!current) return null
+    if (current.over) return 'termOver'
+    const liveIssue = store.getAll().find((item) => item.id === issue.id)
+    if (!liveIssue || liveIssue.status !== 'new') return 'repairUnavailable'
+    if (urgent && !urgentUnlocked(current.level)) return 'urgentLocked'
+    const next = startRepair(current, liveIssue, urgent)
+    if (!next) return 'notEnoughMoney'
+    try {
+      if (!store.setStatus(issue.id, 'in_progress', () => stage(next), 'new')) return 'repairUnavailable'
+    } catch (error) {
+      return storageMessage(error)
+    }
+    update(next)
+    playSound(next.tutorial !== current.tutorial ? 'success' : 'coin')
+    return 'repairStarted'
+  }, [update])
+
+  /** `auto`: the week clock ended it, so the routine weekly report goes to the inbox without a pop-up. */
+  const endWeek = useCallback((auto = false) => {
+    const current = stateRef.current
+    if (!active || weekBlocked || !current || current !== state) return false
+    try {
+      if (current.over) {
+        const next = newTerm(store.getAll(), current)
+        stage(next)
+        update(next)
+        return true
+      }
+      const plan = planWeek(current, store.getAll(), places)
+      let next = current
+      let stories: NewsItem[] = []
+      store.applyWeek(plan.changes, (after, created) => {
+        const turn = finishWeek(plan, after, created)
+        next = turn.state
+        stories = turn.stories
+        return stage(next)
+      })
+      update(next)
+      const quiet = auto ? stories.filter((story) => story.kind === 'week') : []
+      if (quiet.length) push(quiet, true)
+      push(stories.filter((story) => !quiet.includes(story)))
+      const kinds = new Set(stories.map((story) => story.kind))
+      playSound(kinds.has('levelUp') || kinds.has('term') ? 'level' : stories.length > 1 ? 'event' : next.tutorial !== current.tutorial ? 'success' : 'week')
+      if (current.tutorial !== null && next.tutorial === null) onError('tutorialDone')
+      return true
+    } catch (error) {
+      onError(storageMessage(error))
+      return false
+    }
+  }, [active, onError, places, push, state, update, weekBlocked])
+
+  /** Saves a change that touches only the game (not the reports). */
+  const save = useCallback((next: MayorState): MayorResult => {
+    try {
+      stage(next)
+    } catch (error) {
+      return storageMessage(error)
+    }
+    update(next)
+    return null
+  }, [update])
+
+  const policy = useCallback((id: PolicyId): MayorResult => {
+    const current = stateRef.current
+    if (!current) return null
+    const next = togglePolicy(current, id)
+    if (!next) return current.over ? 'termOver' : 'noPolicySlot'
+    playSound('click')
+    return save(next)
+  }, [save])
+
+  /** Something happened that a tutorial step may be waiting for. */
+  const tutorial = useCallback((event: TutorialEvent) => {
+    const current = stateRef.current
+    if (!active || !current) return
+    const { state: next } = tutorialStep(current, event)
+    if (next === current) return
+    playSound('success')
+    save(next)
+  }, [active, save])
+
+  const skipTutorial = useCallback(() => {
+    const current = stateRef.current
+    if (current && current.tutorial !== null) save({ ...current, tutorial: null })
+  }, [save])
+
+  /** A choice from a news pop-up: "newTerm", or "<event>:<a|b>". */
+  const choose = (choice: string, storyId: string): MayorResult => {
+    const current = stateRef.current
+    if (!current) return null
+    const problem = choiceProblem(current, active, choice, storyId)
+    if (problem) return problem
+    try {
+      if (choice === 'newTerm') {
+        const next = newTerm(store.getAll(), current)
+        stage(next)
+        update(next)
+        return null
+      }
+      const [kind, option] = choice.split(':')
+      if (!isEventKind(kind)) return 'choiceMade'
+      const result = applyChoice(current, kind, option, places)
+      if (!result) return 'notEnoughMoney'
+      if (result.add.length) {
+        store.applyWeek({ fix: [], votes: {}, add: result.add }, () => stage(result.state))
+      } else {
+        stage(result.state)
+      }
+      update(result.state)
+      return null
+    } catch (error) {
+      return storageMessage(error)
+    }
+  }
+
+  const liveApproval = approval(issues, state ? moodOf(state) : 0)
+  const approvalNow = state?.over ? state.history.at(-1) ?? liveApproval : liveApproval
+  return {
+    state,
+    approval: approvalNow,
+    nextIncome: weeklyIncome(approvalNow, state?.policies),
+    workFor: (id: string) => state?.works.find((w) => w.issueId === id) ?? null,
+    weekBlocked,
+    repair,
+    endWeek,
+    choose,
+    policy,
+    tutorial,
+    skipTutorial,
+    choiceReason: (choice: string, storyId: string) => choiceProblem(state, active, choice, storyId),
+    openPending: () => {
+      const pending = stateRef.current?.pending
+      if (active && pending) open(pending.newsId, { ...eventNews(pending.kind, null, issues), id: pending.newsId })
+    },
+  }
+}
+
+export type Mayor = ReturnType<typeof useMayor>

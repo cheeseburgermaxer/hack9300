@@ -1,0 +1,355 @@
+import { ArrowLeft, CircleCheck, Clock, HardHat, Link, Locate, Lock, MapPin, Megaphone, ThumbsUp, Zap } from 'lucide-react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from 'react'
+import { CATEGORIES, STATUS_COLORS } from '../config'
+import { hasVoted } from '../data/issueStore'
+import { nearestNamedPlace, placeName, roundMeters } from '../geo'
+import { dueText, euro, repairDueWeek, repairPrice } from '../game/mayor'
+import { urgentUnlocked } from '../game/progress'
+import type { Mayor } from '../game/useMayor'
+import { useLang, type TKey } from '../i18n'
+import type { Issue, IssueCategory, IssueStatus, Place } from '../types'
+import { Panel } from './Panel'
+
+interface Props {
+  issues: Issue[]
+  places: Place[]
+  onCopyLink: (issue: Issue) => void
+  selectedId: string | null
+  /** Set in Mayor mode: repairs replace the status buttons */
+  mayor: Mayor | null
+  onSelect: (id: string | null) => void
+  onFocus: (issue: Issue) => void
+  onVote: (id: string) => void
+  onRepair: (issue: Issue, urgent: boolean) => void
+  actionError?: TKey | null
+}
+
+type Sort = 'newest' | 'votes'
+
+/** Right window: the list of issues, or the details of the selected one. */
+export function IssuePanel({ issues, places, onCopyLink, selectedId, mayor, onSelect, onFocus, onVote, onRepair, actionError }: Props) {
+  const { t, lang, issueTitle } = useLang()
+  const [category, setCategory] = useState<IssueCategory | 'all'>('all')
+  const [status, setStatus] = useState<IssueStatus | 'all'>('all')
+  const [sortChoice, setSortChoice] = useState<Sort | null>(null)
+  const sort = sortChoice ?? (mayor ? 'votes' : 'newest')
+  const rowId = useId()
+  const backButton = useRef<HTMLButtonElement>(null)
+  const sortSelect = useRef<HTMLSelectElement>(null)
+  const previousIssueId = useRef<string | null>(null)
+
+  const selected = issues.find((i) => i.id === selectedId)
+  const openIssueId = selected?.id ?? null
+
+  // Keep keyboard focus in the panel when its list is replaced by details or vice versa.
+  useEffect(() => {
+    if (openIssueId) {
+      backButton.current?.focus({ preventScroll: true })
+    } else if (previousIssueId.current) {
+      const returnTarget = document.getElementById(`${rowId}-${previousIssueId.current}`) ?? sortSelect.current
+      returnTarget?.focus()
+    }
+    previousIssueId.current = openIssueId
+  }, [openIssueId, rowId])
+
+  if (selected) {
+    return (
+      <Panel key="details" title={issueTitle(selected)} icon={<CategoryIcon category={selected.category} />} className="issue-panel">
+        <IssueDetails
+          key={selected.id}
+          issue={selected}
+          places={places}
+          onCopyLink={onCopyLink}
+          mayor={mayor}
+          onBack={() => onSelect(null)}
+          backButtonRef={backButton}
+          onFocus={onFocus}
+          onVote={onVote}
+          onRepair={onRepair}
+          actionError={actionError}
+        />
+      </Panel>
+    )
+  }
+
+  const shown = issues
+    .filter((i) => (category === 'all' || i.category === category) && (status === 'all' || i.status === status))
+    .sort((a, b) => (sort === 'votes' ? b.votes - a.votes : b.createdAt.localeCompare(a.createdAt)))
+
+  return (
+    <Panel key="list" title={`${t('issues')} (${shown.length})`} icon={<Megaphone size={16} />} className="issue-panel" collapsible>
+      <div className="filters">
+        <label>
+          {t('category')}
+          <select value={category} onChange={(e) => setCategory(e.target.value as IssueCategory | 'all')}>
+            <option value="all">{t('all')}</option>
+            {(Object.keys(CATEGORIES) as IssueCategory[]).map((c) => <option key={c} value={c}>{t(`cat_${c}`)}</option>)}
+          </select>
+        </label>
+        <label>
+          {t('status')}
+          <select value={status} onChange={(e) => setStatus(e.target.value as IssueStatus | 'all')}>
+            <option value="all">{t('all')}</option>
+            {(Object.keys(STATUS_COLORS) as IssueStatus[]).map((s) => <option key={s} value={s}>{t(`status_${s}`)}</option>)}
+          </select>
+        </label>
+        <label>
+          {t('sort')}
+          <select ref={sortSelect} value={sort} onChange={(e) => setSortChoice(e.target.value as Sort)}>
+            <option value="newest">{t('sortNewest')}</option>
+            <option value="votes">{t('sortVotes')}</option>
+          </select>
+        </label>
+      </div>
+
+      <ul className="issue-list">
+        {shown.length === 0 && <li className="muted empty">{t('noIssues')}</li>}
+        {shown.map((i) => (
+          <li key={i.id}>
+            <button
+              type="button"
+              id={`${rowId}-${i.id}`}
+              className="issue-row"
+              onClick={() => {
+                onSelect(i.id)
+                onFocus(i)
+              }}
+            >
+              <CategoryIcon category={i.category} />
+              <span className="issue-row-text">
+                <span className="issue-row-title">{issueTitle(i)}</span>
+                <span className="issue-row-meta">
+                  <StatusBadge status={i.status} /> · {shortDate(i.createdAt, lang)}
+                  {mayor && i.status === 'new' && <span className="cost-chip">{euro(repairPrice(i, false, mayor.state?.policies), lang)}</span>}
+                  {mayor && i.status === 'in_progress' && <HardHat size={12} className="work-icon" aria-label={t('status_in_progress')} />}
+                </span>
+              </span>
+              <span className="issue-row-votes" title={t(i.votes === 1 ? 'vote' : 'votes')}>
+                <ThumbsUp size={12} aria-hidden="true" /> {i.votes}<span className="sr-only"> {t(i.votes === 1 ? 'vote' : 'votes')}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  )
+}
+
+function IssueDetails({
+  issue,
+  places,
+  onCopyLink,
+  mayor,
+  onBack,
+  backButtonRef,
+  onFocus,
+  onVote,
+  onRepair,
+  actionError,
+}: {
+  issue: Issue
+  places: Place[]
+  onCopyLink: (issue: Issue) => void
+  mayor: Mayor | null
+  onBack: () => void
+  backButtonRef: Ref<HTMLButtonElement>
+  onFocus: (issue: Issue) => void
+  onVote: (id: string) => void
+  onRepair: (issue: Issue, urgent: boolean) => void
+  actionError?: TKey | null
+}) {
+  const { t, tf, lang } = useLang()
+  const voted = hasVoted(issue.id)
+  const landmark = nearestNamedPlace(issue, places)
+  const daysOpen = daysSince(issue.createdAt)
+  const isOpen = issue.status !== 'fixed'
+  const openAge = daysOpen === 0 ? t('openToday') : daysOpen === 1 ? t('openForOneDay') : tf('openFor', { n: daysOpen })
+  const supportLabel = t(voted ? 'supported' : 'support')
+  const [manualLink, setManualLink] = useState<string | null>(null)
+  const manualLinkInput = useRef<HTMLInputElement>(null)
+  const copying = useRef(false)
+
+  useEffect(() => {
+    if (manualLink) manualLinkInput.current?.focus()
+  }, [manualLink])
+
+  const copyLink = async () => {
+    if (copying.current) return
+    const url = new URL(window.location.href)
+    url.hash = `issue=${encodeURIComponent(issue.id)}`
+    copying.current = true
+    try {
+      await navigator.clipboard.writeText(url.href)
+    } catch {
+      if (manualLink === url.href) manualLinkInput.current?.focus()
+      else setManualLink(url.href)
+      return
+    } finally {
+      copying.current = false
+    }
+
+    setManualLink(null)
+    onCopyLink(issue)
+  }
+  return (
+    <div className="issue-details">
+      <button ref={backButtonRef} className="link-btn" onClick={onBack}>
+        <ArrowLeft size={14} /> {t('issues')}
+      </button>
+
+      {issue.photo && <img className="issue-photo" src={issue.photo} alt={t('issuePhoto')} />}
+
+      <div className="issue-meta">
+        <StatusBadge status={issue.status} />
+        {issue.demo && <span className="badge badge-demo">{t('demo')}</span>}
+        <span className="muted small">
+          {t('reported')}: {new Date(issue.createdAt).toLocaleDateString(lang === 'bg' ? 'bg-BG' : 'en-GB')}
+        </span>
+      </div>
+
+      {mayor && <RepairBox issue={issue} mayor={mayor} onRepair={onRepair} />}
+
+      {(landmark || isOpen) && (
+        <ul className="issue-facts">
+          {landmark && (
+            <li>
+              <MapPin size={13} aria-hidden /> {t('near')} {placeName(landmark.place, lang) ?? t('unnamed')} ·{' '}
+              {tf('metersAway', { n: roundMeters(landmark.meters) })}
+            </li>
+          )}
+          {isOpen && (
+            <li className={daysOpen >= 14 ? 'fact-warn' : ''}>
+              <Clock size={13} aria-hidden /> {openAge}
+            </li>
+          )}
+        </ul>
+      )}
+
+      {actionError && <p className="error" role="alert">{t(actionError)}</p>}
+      <div className="btn-row">
+        <button
+          className={`btn ${voted ? 'btn-done' : 'btn-primary'}`}
+          onClick={() => { if (!voted) onVote(issue.id) }}
+          aria-disabled={voted}
+          aria-label={`${supportLabel} · ${issue.votes} ${t(issue.votes === 1 ? 'vote' : 'votes')}`}
+        >
+          <ThumbsUp size={15} /> {supportLabel} · {issue.votes}
+        </button>
+        <button className="btn" onClick={() => onFocus(issue)}>
+          <Locate size={15} /> {t('showOnMap')}
+        </button>
+        <button type="button" className="btn" onClick={() => void copyLink()}>
+          <Link size={15} aria-hidden /> {t('copyLink')}
+        </button>
+      </div>
+
+      {manualLink && (
+        <label className="copy-link-field">
+          <span>{t('copyLinkManually')}</span>
+          <input
+            ref={manualLinkInput}
+            type="text"
+            readOnly
+            spellCheck={false}
+            value={manualLink}
+            onFocus={(e) => e.currentTarget.select()}
+          />
+        </label>
+      )}
+
+    </div>
+  )
+}
+
+/** Mayor mode: price and time of the repair, and the buttons to start it. */
+function RepairBox({ issue, mayor, onRepair }: { issue: Issue; mayor: Mayor; onRepair: (issue: Issue, urgent: boolean) => void }) {
+  const { t, tf, lang } = useLang()
+  const reasonId = useId()
+  const statusRef = useRef<HTMLParagraphElement>(null)
+  const actionFocus = useRef<HTMLButtonElement | null>(null)
+  const state = mayor.state
+  useLayoutEffect(() => {
+    if (issue.status === 'new') return
+    const previous = actionFocus.current
+    if (previous && !previous.isConnected && document.activeElement === document.body) statusRef.current?.focus()
+    actionFocus.current = null
+  }, [issue.status])
+
+  if (!state) return null
+  const work = mayor.workFor(issue.id)
+
+  if (issue.status === 'fixed') {
+    return <p ref={statusRef} tabIndex={-1} className="repair-box repair-done"><CircleCheck size={16} aria-hidden /> {t('repairDoneNote')}</p>
+  }
+  if (issue.status === 'in_progress') {
+    return (
+      <p ref={statusRef} tabIndex={-1} className="repair-box repair-underway">
+        <HardHat size={16} aria-hidden /> {tf('repairDue', { when: dueText(work?.due ?? state.week + 1, state, t, tf) })}
+      </p>
+    )
+  }
+
+  const sharedReason = state.over ? 'termOver' : repairPrice(issue, false, state.policies) > state.budget ? 'notEnoughMoney' : null
+  return (
+    <div className="repair-box">
+      <h3><HardHat size={15} aria-hidden /> {t('repair')}</h3>
+      <div className="repair-options">
+        {[false, true].map((urgent) => {
+          const price = repairPrice(issue, urgent, state.policies)
+          const locked = urgent && !urgentUnlocked(state.level)
+          const reason = sharedReason ?? (locked ? 'urgentLocked' : price > state.budget ? 'notEnoughMoney' : null)
+          const ownReasonId = `${reasonId}-urgent`
+          const Icon = urgent ? Zap : HardHat
+          return (
+            <div className="repair-option" key={String(urgent)}>
+              <button
+                type="button"
+                className={`btn repair-action ${urgent ? 'btn-urgent' : 'btn-standard'} ${locked ? 'locked' : ''}`}
+                aria-disabled={Boolean(reason)}
+                aria-describedby={reason ? (sharedReason ? reasonId : ownReasonId) : undefined}
+                onClick={(event) => {
+                  if (reason) return
+                  actionFocus.current = document.activeElement === event.currentTarget ? event.currentTarget : null
+                  onRepair(issue, urgent)
+                }}
+              >
+                <span className="repair-action-title">{locked ? <Lock size={15} aria-hidden /> : <Icon size={15} aria-hidden />} {t(urgent ? 'urgentRepair' : 'startRepair')}</span>
+                <strong>{locked ? t('urgentLockedShort') : euro(price, lang)}</strong>
+                <span className="repair-timing">{dueText(repairDueWeek(state.week, issue, urgent, state.policies), state, t, tf)}</span>
+              </button>
+              {!sharedReason && reason && <p id={ownReasonId} className="repair-reason small">{t(reason)}</p>}
+            </div>
+          )
+        })}
+      </div>
+      {sharedReason && <p id={reasonId} className="repair-reason small">{t(sharedReason)}</p>}
+    </div>
+  )
+}
+
+export function CategoryIcon({ category, size = 16 }: { category: IssueCategory; size?: number }) {
+  const { icon: Icon, color } = CATEGORIES[category]
+  return (
+    <span className="cat-icon" style={{ background: `${color}22`, color, borderColor: `${color}66` }} aria-hidden="true">
+      <Icon size={size} />
+    </span>
+  )
+}
+
+export function StatusBadge({ status }: { status: IssueStatus }) {
+  const { t } = useLang()
+  return (
+    <span className="badge" style={{ color: STATUS_COLORS[status], borderColor: `${STATUS_COLORS[status]}88` }}>
+      {t(`status_${status}`)}
+    </span>
+  )
+}
+
+function shortDate(iso: string, lang: string) {
+  return new Date(iso).toLocaleDateString(lang === 'bg' ? 'bg-BG' : 'en-GB', { day: 'numeric', month: 'short' })
+}
+
+/** Whole days between a date and now. */
+function daysSince(iso: string) {
+  return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000))
+}

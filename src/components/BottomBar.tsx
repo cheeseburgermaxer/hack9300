@@ -1,0 +1,161 @@
+import { CircleQuestionMark, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, Compass, Landmark, LocateFixed, Megaphone, Moon, Newspaper, Sun, User, X } from 'lucide-react'
+import { useEffect, useState, type Ref } from 'react'
+import { weatherKind, type Weather } from '../hooks/useWeather'
+import { useLang } from '../i18n'
+import type { Issue, Role } from '../types'
+
+interface Props {
+  issues: Issue[]
+  weather: Weather | null
+  unreadNews: number
+  newsOpen: boolean
+  newsButtonRef?: Ref<HTMLButtonElement>
+  onToggleNews: () => void
+  onHelp: () => void
+  onLocate: () => void
+  locating: boolean
+  role: Role
+  reportMode: boolean
+  reportButtonRef?: Ref<HTMLButtonElement>
+  reportDisabled?: boolean
+  onToggleReport: () => void
+  onToggleRole: () => void
+  onResetCamera: () => void
+}
+
+/** Bottom toolbar: city name, clock, weather, key numbers and the main tools. */
+export function BottomBar({ issues, weather, unreadNews, newsOpen, newsButtonRef, onToggleNews, onHelp, onLocate, locating, role, reportMode, reportButtonRef, reportDisabled, onToggleReport, onToggleRole, onResetCamera }: Props) {
+  const { t, tf, lang, setLang } = useLang()
+  const now = useClock()
+  const open = issues.filter((i) => i.status !== 'fixed').length
+  const fixed = issues.length - open
+  const health = issues.length ? fixed / issues.length : 0
+  const locale = lang === 'bg' ? 'bg-BG' : 'en-GB'
+  const reportLabel = t(reportMode ? 'cancel' : 'report')
+
+  return (
+    <footer className="bottom-bar">
+      <div className="bar-section city-badge">
+        <div className="city-name">{t('city')}</div>
+        <div className="health" title={`${t('resolvedRate')}: ${Math.round(health * 100)} %`}>
+          <span style={{ width: `${health * 100}%` }} />
+        </div>
+      </div>
+
+      <div className="bar-section clock">
+        <span className="time">{now.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Sofia' })}</span>
+        <span className="date">{now.toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Sofia' })}</span>
+      </div>
+
+      {weather && (
+        <div className="bar-section weather" title={t('weather')}>
+          <WeatherIcon code={weather.code} isDay={weather.isDay} />
+          <span>{weather.temperature.toLocaleString(locale, { style: 'unit', unit: 'celsius', unitDisplay: 'narrow', maximumFractionDigits: 0 })}</span>
+        </div>
+      )}
+
+      <div className="bar-section counters">
+        <span title={t('openIssues')}>
+          <i className="dot" style={{ background: '#ff5a4e' }} /> {open} {t('openIssues').toLowerCase()}
+        </span>
+        <span title={t('fixedIssues')}>
+          <i className="dot" style={{ background: '#3ddc84' }} /> {fixed} {t('fixedIssues').toLowerCase()}
+        </span>
+      </div>
+
+      <div className="bar-spacer" />
+
+      <div className="bar-section tools">
+        <button
+          ref={reportButtonRef}
+          className={`tool-btn report-btn ${reportMode ? 'active' : ''}`}
+          onClick={onToggleReport}
+          aria-label={reportLabel}
+          title={reportLabel}
+          disabled={reportDisabled}
+        >
+          {reportMode ? <X size={18} /> : <Megaphone size={18} />}
+          <span>{reportLabel}</span>
+        </button>
+        <button className={`tool-btn role-btn ${role === 'mayor' ? 'mayor-on' : ''}`} onClick={onToggleRole} title={t('roleHint')} aria-label={t('mayorMode')} aria-pressed={role === 'mayor'}>
+          {role === 'mayor' ? <Landmark size={18} /> : <User size={18} />}
+          <span>{t(role)}</span>
+        </button>
+        <button
+          ref={newsButtonRef}
+          type="button"
+          className={`tool-btn icon-only news-btn ${newsOpen ? 'active' : ''}`}
+          onClick={onToggleNews}
+          aria-expanded={newsOpen}
+          aria-controls={newsOpen ? 'news-inbox' : undefined}
+          aria-label={unreadNews ? `${t('news')} · ${tf('newsUnread', { count: unreadNews })}` : t('news')}
+          title={t('news')}
+        >
+          <Newspaper size={18} aria-hidden />
+          {unreadNews > 0 && <span className="badge-count" aria-hidden>{unreadNews > 9 ? '9+' : unreadNews}</span>}
+        </button>
+        <button
+          type="button"
+          className="tool-btn icon-only"
+          onClick={() => { if (!locating) onLocate() }}
+          title={t('myLocation')}
+          aria-label={t('myLocation')}
+          aria-busy={locating}
+          aria-disabled={locating}
+        >
+          <LocateFixed size={18} aria-hidden className={locating ? 'pulse-icon' : ''} />
+        </button>
+        <button className="tool-btn icon-only camera-btn" onClick={onResetCamera} title={t('resetCamera')} aria-label={t('resetCamera')}>
+          <Compass size={18} />
+        </button>
+        <button
+          type="button"
+          className="tool-btn icon-only"
+          onClick={(e) => {
+            e.currentTarget.focus({ preventScroll: true })
+            onHelp()
+          }}
+          title={t('help')}
+          aria-label={t('help')}
+          aria-haspopup="dialog"
+        >
+          <CircleQuestionMark size={18} aria-hidden />
+        </button>
+        <div className="lang-toggle" role="group" aria-label={t('language')}>
+          {(['bg', 'en'] as const).map((l) => (
+            <button
+              key={l}
+              className={lang === l ? 'active' : ''}
+              onClick={() => setLang(l)}
+              aria-pressed={lang === l}
+              aria-label={`${t(`langCode_${l}`)} · ${t(`language_${l}`)}`}
+              title={t(`language_${l}`)}
+            >
+              {t(`langCode_${l}`)}
+            </button>
+          ))}
+        </div>
+      </div>
+    </footer>
+  )
+}
+
+function WeatherIcon({ code, isDay }: { code: number; isDay: boolean }) {
+  const kind = weatherKind(code)
+  const size = 18
+  if (kind === 'clear') return isDay ? <Sun size={size} /> : <Moon size={size} />
+  if (kind === 'cloudy') return <Cloud size={size} />
+  if (kind === 'fog') return <CloudFog size={size} />
+  if (kind === 'snow') return <CloudSnow size={size} />
+  if (kind === 'storm') return <CloudLightning size={size} />
+  return <CloudRain size={size} />
+}
+
+function useClock() {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 15_000)
+    return () => clearInterval(timer)
+  }, [])
+  return now
+}

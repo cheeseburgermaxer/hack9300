@@ -2,7 +2,108 @@
 
 Our project for **Hack 9300**, the Dobrich hackathon (11–12 December, Регионална библиотека „Дора Габе“).
 
-> Project name, description and screenshots go here once we start building on Friday.
+## Пулс на Добрич / Dobrich Pulse
+
+A 3D map of Dobrich in a city-builder style, with a strategy game on top. Residents **report problems** (broken street lights, potholes, trash, broken playgrounds…) by picking a category and clicking the spot on the map, **support** other people's reports, and see **real places** in the city (playgrounds, parks, bus stops, schools, health, culture, sport) with accessibility data from OpenStreetMap. In **Mayor mode** you run the city yourself: a budget, repairs that take time, weekly turns and tough decisions.
+
+- **Info views** (top): Overview · Issues (heat map + 3D columns, taller = more votes) · Places · Buildings (colored by height) · Accessibility
+- **Stats panel** (left), **issue list / details** (right), **toolbar** (bottom) with live clock and Dobrich weather
+- **Bulgarian / English** switch (bottom right)
+- **City news pop-ups** in the style of strategy-game event windows: a drawn illustration, a dated headline, the story, its *effects on the city* and choice buttons. They come from real data: a welcome, a daily briefing, live weather alerts (ice, snow, heavy rain, storms), and changes to reports (fixed, work started, trending, milestones). All news is kept in the **news inbox** (newspaper button), where pop-ups can also be switched off.
+- **Search** (top right): find places and reports by name, even without Bulgarian accents
+- **Quick reporting**: category + spot on the map (+ optional photo), no typing needed. A report is named by its category and nearest landmark, e.g. *Пътна настилка · Отец Паисий*. The form shows the nearest landmark and distance, warns about a *similar report nearby* and offers to support it instead, **"Where am I"** button uses your location
+- **Report details**: nearest landmark, how many days it has been open, **copy link** (links like `#issue=demo-2` open that report directly)
+- **Keyboard shortcuts** (press `H` or `?`): `1`–`5` views, `N` report, `M` resident/mayor, `E` end the week, `F` search, `B` news, `C` camera, `Esc` close
+
+### Mayor mode (the game)
+
+Press **M** (or the role button, or "Play as the mayor" in the welcome pop-up). You are the mayor of Dobrich for a **12-week term**:
+
+- **Budget** starts at 6 000 €. Every report has a repair **cost** and **time** (a street light 450 € / 1 week, a road 2 200 € / 2 weeks…). **Urgent** repairs (from level 2) cost double but finish this week.
+- **Approval** drops for every open problem, more for problems with many votes; repairs underway count half.
+- **End the week** (`E`): repairs finish, taxes come in (more when approval is high), residents file 2–4 new reports and keep voting on old ones.
+- **Time controls**: pause / play / fast (`Space` or `P` pauses). With time running, the day bar fills and the week ends by itself; the routine weekly report then goes to the news inbox, while events and level-ups still pop up. Pop-ups and dialogs pause time.
+- **Tutorial**: Vera, the mayor's advisor, guides a new mayor through 4 steps (open a report → start a repair → end a week → reach level 2), with small budget rewards. The part of the screen she talks about pulses. It can be skipped.
+- **Milestones**: finished repairs raise your **level** (1 Newcomer → 5 Legend of Dobrich), kept across terms. Each level brings a grant from the region and unlocks something: urgent repairs, then **policies**, then more policy slots.
+- **Policies** (from level 3): LED lighting, Road crew, Clean city, Open city hall, Lower taxes. Each has a weekly upkeep and an effect (cheaper or faster repairs, fewer reports, more approval).
+- **Voice of the city**: invented residents comment on your repairs, waiting problems and approval. Click a message to open its report.
+- **Sounds** for coins, the end of the week, level-ups and events (Web Audio, no sound files); mute with the speaker button.
+- **City events** pop up as news with choices: a state subsidy, a storm, a festival, a cold snap, a petition, a donation.
+- After 12 weeks the city gives you a **grade**, from *Градът иска промяна* to *Легендарен кмет*. Then start a new term.
+
+The rules are plain functions in `src/game/mayor.ts` and `src/game/progress.ts` (levels, policies, tutorial), easy to tweak. With smart play (most votes per euro first), approval stays around 55–85 %; doing nothing ends at 0 %.
+
+### Demo tips for the jury
+
+1. Open the app fresh: the welcome pop-up appears, then a weather alert if it is cold or raining.
+2. Press **N**, click near an existing report: the app warns about it and offers to support it instead.
+3. Press **M** to become the mayor and follow Vera's tutorial: open the report with the most votes, start a repair (watch the budget drop, approval rise and a resident comment in "Voice of the city"), then press **E** to end the week: the weekly report shows taxes, finished repairs and new reports. End week 2 too: the sample repairs finish and you reach **level 2** (fireworks). Then press fast-forward and let the weeks run until a city event asks for a decision.
+4. Reset everything: `localStorage.clear()` in the browser console, then reload.
+
+### Run it on your laptop
+
+You need [Node.js](https://nodejs.org) (LTS) installed. Then, in the project folder:
+
+```powershell
+npm install
+```
+
+```powershell
+npm run dev
+```
+
+Open the address it prints (usually http://localhost:5173).
+
+### Where things are
+
+| File / folder | What it does |
+|---|---|
+| `src/App.tsx` | The page layout and app state (current view, report mode, selected issue) |
+| `src/map/CityMap.tsx` | The 3D map: layers for issues, places, report marker, clicks |
+| `src/map/mapStyle.ts` | Map colors, 3D buildings, building colors per info view |
+| `src/components/` | Panels: `StatsPanel`, `IssuePanel`, `ReportForm`, `ViewMenu`, `BottomBar`, `SearchBox`, `HelpDialog` |
+| `src/news/` | News pop-ups: `news.ts` decides *when* a story appears, `useNews.ts` keeps the queue and inbox, `NewsPopup` / `NewsInbox` / `NewsArt` draw them |
+| `src/game/` | Mayor mode: `mayor.ts` (rules and numbers), `progress.ts` (levels, policies, tutorial), `voices.ts` (residents' messages), `useMayor.ts` (game state), `useWeekClock.ts` (pause / play / fast), `sound.ts` (sound effects), and the UI: `MayorPanel`, `PoliciesDialog`, `CityVoice`, `Advisor` |
+| `src/geo.ts` | Distances, nearest landmark, similar reports nearby |
+| `src/i18n.tsx` | **Every text in both languages.** Add new texts here |
+| `src/config.ts` | City position, category colors and icons |
+| `src/data/issueStore.ts` | Where reports are saved (in the browser for now) |
+| `src/data/seedIssues.ts` | Demo reports shown on first launch |
+| `src/data/places.json` | Real places from OpenStreetMap. Refresh with `npm run fetch-places` |
+| `src/styles.css` | All styling |
+
+### What to do next
+
+See [RECOMMENDATIONS.md](RECOMMENDATIONS.md) for a prioritized plan: deploy a public link, record the demo, add a shared database.
+
+### Good to know
+
+- Reports are saved **in each browser** (localStorage). To share reports between phones and laptops, replace `LocalIssueStore` in `src/data/issueStore.ts` with a database (e.g. Supabase); the rest of the app does not need to change.
+- To reset the demo data and the game, run `localStorage.clear()` in the browser console and reload.
+- Reports added by Mayor mode are simulated and marked **Demo**, like the sample reports.
+- `npm run build` checks types and makes the production version in `dist/`.
+- Map: [MapLibre](https://maplibre.org) + free [OpenFreeMap](https://openfreemap.org) tiles (© OpenStreetMap contributors). Weather: [Open-Meteo](https://open-meteo.com). No API keys needed.
+
+---
+
+## Handoff for Victor (state on 7 Dec 2026)
+
+**What works:** the 3D map, reporting with duplicate warnings, supporting reports, places and accessibility views, search, news pop-ups and inbox, BG/EN everywhere, phone layout, and the full Mayor mode (tutorial, levels, policies, time controls, city voices, events, term grade). `npm run build` passes with no type or lint errors.
+
+**Proposed split** (golden rule 2: don't edit the same files at the same time):
+
+| Who | Files |
+|---|---|
+| Victor | `src/game/*` (Mayor mode: rules, balance, new events/policies), and its texts in `src/i18n.tsx` |
+| cheeseburgermaxer | `src/map/*`, `src/components/*`, `src/news/*`, deploy and demo video |
+| Shared, **tell each other first** | `src/App.tsx`, `src/i18n.tsx`, `src/styles.css` (add new styles at the end of the file) |
+
+**Open items:**
+- Re-check the game balance: the level grants, tutorial rewards and policies are new, so a fresh game is a bit easier than before. The numbers are in `src/game/progress.ts`.
+- A second review / polish pass on the new Mayor features (levels, policies, time controls, city voices).
+- Deploy a public link and record the backup demo (see [RECOMMENDATIONS.md](RECOMMENDATIONS.md)).
+
+**Testing tip:** to start over, run `localStorage.clear()` in the browser console and reload.
 
 ---
 

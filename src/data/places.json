@@ -1,0 +1,3386 @@
+[
+ {
+  "id": "node/1450599237",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.568785,
+  "lon": 27.828028,
+  "wheelchair": null
+ },
+ {
+  "id": "node/1463676687",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.570792,
+  "lon": 27.828764,
+  "wheelchair": null
+ },
+ {
+  "id": "node/1463678816",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.568024,
+  "lon": 27.823663,
+  "wheelchair": null
+ },
+ {
+  "id": "node/1705401034",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.565791,
+  "lon": 27.82226,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2566192908",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.572175,
+  "lon": 27.828516,
+  "wheelchair": null
+ },
+ {
+  "id": "node/3227968393",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.563581,
+  "lon": 27.82948,
+  "wheelchair": null
+ },
+ {
+  "id": "node/3327001201",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.573371,
+  "lon": 27.828018,
+  "wheelchair": null
+ },
+ {
+  "id": "node/3726098028",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.559071,
+  "lon": 27.844002,
+  "wheelchair": null
+ },
+ {
+  "id": "node/3727452290",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.556984,
+  "lon": 27.844676,
+  "wheelchair": null
+ },
+ {
+  "id": "node/3749280074",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.5735,
+  "lon": 27.830224,
+  "wheelchair": null
+ },
+ {
+  "id": "node/4312483324",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.540409,
+  "lon": 27.880527,
+  "wheelchair": null
+ },
+ {
+  "id": "node/4419013569",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.568243,
+  "lon": 27.829773,
+  "wheelchair": null
+ },
+ {
+  "id": "node/4855746808",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.558023,
+  "lon": 27.844312,
+  "wheelchair": null
+ },
+ {
+  "id": "node/4855747539",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.557286,
+  "lon": 27.844929,
+  "wheelchair": null
+ },
+ {
+  "id": "node/5133052461",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.559941,
+  "lon": 27.82337,
+  "wheelchair": null
+ },
+ {
+  "id": "way/135913096",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.562403,
+  "lon": 27.828206,
+  "wheelchair": null
+ },
+ {
+  "id": "way/146625210",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.566976,
+  "lon": 27.829363,
+  "wheelchair": null
+ },
+ {
+  "id": "way/153779951",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.569386,
+  "lon": 27.851937,
+  "wheelchair": null
+ },
+ {
+  "id": "way/264153154",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.564365,
+  "lon": 27.823409,
+  "wheelchair": null
+ },
+ {
+  "id": "way/264299071",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.565996,
+  "lon": 27.83157,
+  "wheelchair": null
+ },
+ {
+  "id": "way/316653884",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.562606,
+  "lon": 27.830805,
+  "wheelchair": null
+ },
+ {
+  "id": "way/316954752",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.572147,
+  "lon": 27.853978,
+  "wheelchair": null
+ },
+ {
+  "id": "way/434358332",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.570858,
+  "lon": 27.829314,
+  "wheelchair": null
+ },
+ {
+  "id": "way/494163581",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.57566,
+  "lon": 27.827988,
+  "wheelchair": null
+ },
+ {
+  "id": "way/528141360",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.568997,
+  "lon": 27.830151,
+  "wheelchair": null
+ },
+ {
+  "id": "way/546837609",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.561436,
+  "lon": 27.844076,
+  "wheelchair": null
+ },
+ {
+  "id": "way/711000916",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.570242,
+  "lon": 27.831055,
+  "wheelchair": null
+ },
+ {
+  "id": "way/731091412",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.551383,
+  "lon": 27.827609,
+  "wheelchair": null
+ },
+ {
+  "id": "way/1510518560",
+  "kind": "playground",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.578382,
+  "lon": 27.829683,
+  "wheelchair": null
+ },
+ {
+  "id": "way/135882961",
+  "kind": "park",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.559543,
+  "lon": 27.832583,
+  "wheelchair": null
+ },
+ {
+  "id": "way/135882963",
+  "kind": "park",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.556768,
+  "lon": 27.831354,
+  "wheelchair": null
+ },
+ {
+  "id": "way/135882968",
+  "kind": "park",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.559417,
+  "lon": 27.831447,
+  "wheelchair": null
+ },
+ {
+  "id": "way/135913094",
+  "kind": "park",
+  "name": "Розариум",
+  "nameEn": null,
+  "lat": 43.563592,
+  "lon": 27.830871,
+  "wheelchair": null
+ },
+ {
+  "id": "way/139124937",
+  "kind": "park",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.556353,
+  "lon": 27.837429,
+  "wheelchair": null
+ },
+ {
+  "id": "way/139882796",
+  "kind": "park",
+  "name": "Северен парк",
+  "nameEn": "North Park",
+  "lat": 43.578861,
+  "lon": 27.82203,
+  "wheelchair": null
+ },
+ {
+  "id": "way/142491202",
+  "kind": "park",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.54745,
+  "lon": 27.813754,
+  "wheelchair": null
+ },
+ {
+  "id": "way/142491203",
+  "kind": "park",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.547311,
+  "lon": 27.814001,
+  "wheelchair": null
+ },
+ {
+  "id": "way/146490455",
+  "kind": "park",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.566689,
+  "lon": 27.819448,
+  "wheelchair": null
+ },
+ {
+  "id": "way/146793483",
+  "kind": "park",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.562455,
+  "lon": 27.817684,
+  "wheelchair": null
+ },
+ {
+  "id": "way/146910204",
+  "kind": "park",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.561948,
+  "lon": 27.818525,
+  "wheelchair": null
+ },
+ {
+  "id": "way/146910205",
+  "kind": "park",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.561907,
+  "lon": 27.817486,
+  "wheelchair": null
+ },
+ {
+  "id": "way/146910206",
+  "kind": "park",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.561939,
+  "lon": 27.816958,
+  "wheelchair": null
+ },
+ {
+  "id": "way/146910210",
+  "kind": "park",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.562713,
+  "lon": 27.818141,
+  "wheelchair": null
+ },
+ {
+  "id": "way/146910212",
+  "kind": "park",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.561918,
+  "lon": 27.818001,
+  "wheelchair": null
+ },
+ {
+  "id": "way/146910213",
+  "kind": "park",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.561647,
+  "lon": 27.816569,
+  "wheelchair": null
+ },
+ {
+  "id": "way/146910214",
+  "kind": "park",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.561967,
+  "lon": 27.817771,
+  "wheelchair": null
+ },
+ {
+  "id": "way/154176726",
+  "kind": "park",
+  "name": "Спортен комплекс \"Простор\"",
+  "nameEn": null,
+  "lat": 43.552325,
+  "lon": 27.822779,
+  "wheelchair": null
+ },
+ {
+  "id": "way/165304819",
+  "kind": "park",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.559006,
+  "lon": 27.835387,
+  "wheelchair": null
+ },
+ {
+  "id": "way/165304821",
+  "kind": "park",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.558545,
+  "lon": 27.835454,
+  "wheelchair": null
+ },
+ {
+  "id": "way/165304822",
+  "kind": "park",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.556909,
+  "lon": 27.835227,
+  "wheelchair": null
+ },
+ {
+  "id": "way/165411052",
+  "kind": "park",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.573002,
+  "lon": 27.843046,
+  "wheelchair": null
+ },
+ {
+  "id": "way/192939608",
+  "kind": "park",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.569625,
+  "lon": 27.804093,
+  "wheelchair": null
+ },
+ {
+  "id": "way/195227080",
+  "kind": "park",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.556302,
+  "lon": 27.829811,
+  "wheelchair": null
+ },
+ {
+  "id": "way/195240605",
+  "kind": "park",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.54871,
+  "lon": 27.823525,
+  "wheelchair": null
+ },
+ {
+  "id": "way/250110250",
+  "kind": "park",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.572188,
+  "lon": 27.828446,
+  "wheelchair": null
+ },
+ {
+  "id": "way/316790972",
+  "kind": "park",
+  "name": "Градски парк Свети Димитър",
+  "nameEn": null,
+  "lat": 43.570374,
+  "lon": 27.84447,
+  "wheelchair": null
+ },
+ {
+  "id": "way/525565482",
+  "kind": "park",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.540729,
+  "lon": 27.881028,
+  "wheelchair": null
+ },
+ {
+  "id": "way/1561144628",
+  "kind": "park",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.568125,
+  "lon": 27.820631,
+  "wheelchair": null
+ },
+ {
+  "id": "relation/1980780",
+  "kind": "park",
+  "name": "Северен Парк",
+  "nameEn": null,
+  "lat": 43.578861,
+  "lon": 27.82203,
+  "wheelchair": null
+ },
+ {
+  "id": "relation/2075196",
+  "kind": "park",
+  "name": "Градски парк Свети Георги",
+  "nameEn": null,
+  "lat": 43.559028,
+  "lon": 27.827206,
+  "wheelchair": null
+ },
+ {
+  "id": "relation/2469404",
+  "kind": "park",
+  "name": "Игрища \"Пионер\"",
+  "nameEn": null,
+  "lat": 43.559155,
+  "lon": 27.819915,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700222394",
+  "kind": "bus_stop",
+  "name": "Пазара Балик",
+  "nameEn": null,
+  "lat": 43.574232,
+  "lon": 27.85208,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707066",
+  "kind": "bus_stop",
+  "name": "АПК",
+  "nameEn": null,
+  "lat": 43.555906,
+  "lon": 27.792834,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707067",
+  "kind": "bus_stop",
+  "name": "АПК",
+  "nameEn": null,
+  "lat": 43.556065,
+  "lon": 27.792698,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707068",
+  "kind": "bus_stop",
+  "name": "ж.к. Албена",
+  "nameEn": null,
+  "lat": 43.570267,
+  "lon": 27.815345,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707069",
+  "kind": "bus_stop",
+  "name": "ж.к. Албена",
+  "nameEn": null,
+  "lat": 43.570276,
+  "lon": 27.815485,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707070",
+  "kind": "bus_stop",
+  "name": "ВИК",
+  "nameEn": null,
+  "lat": 43.559807,
+  "lon": 27.804212,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707071",
+  "kind": "bus_stop",
+  "name": "ВИК",
+  "nameEn": null,
+  "lat": 43.560146,
+  "lon": 27.80449,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707072",
+  "kind": "bus_stop",
+  "name": "Гара Юг",
+  "nameEn": null,
+  "lat": 43.566666,
+  "lon": 27.816189,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707073",
+  "kind": "bus_stop",
+  "name": "Гара Юг",
+  "nameEn": null,
+  "lat": 43.565643,
+  "lon": 27.815943,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707074",
+  "kind": "bus_stop",
+  "name": "Димитър Ковачев",
+  "nameEn": null,
+  "lat": 43.570756,
+  "lon": 27.847454,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707075",
+  "kind": "bus_stop",
+  "name": "Димитър Ковачев",
+  "nameEn": null,
+  "lat": 43.57099,
+  "lon": 27.847634,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707076",
+  "kind": "bus_stop",
+  "name": "КАТ",
+  "nameEn": null,
+  "lat": 43.56784,
+  "lon": 27.846076,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707077",
+  "kind": "bus_stop",
+  "name": "КАТ",
+  "nameEn": null,
+  "lat": 43.56828,
+  "lon": 27.84577,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707078",
+  "kind": "bus_stop",
+  "name": "Калорима",
+  "nameEn": null,
+  "lat": 43.560976,
+  "lon": 27.807883,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707079",
+  "kind": "bus_stop",
+  "name": "Калорима",
+  "nameEn": null,
+  "lat": 43.56099,
+  "lon": 27.8072,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707081",
+  "kind": "bus_stop",
+  "name": "Обръщало АПК",
+  "nameEn": null,
+  "lat": 43.555252,
+  "lon": 27.788891,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707084",
+  "kind": "bus_stop",
+  "name": "Обръщало Балик",
+  "nameEn": null,
+  "lat": 43.576484,
+  "lon": 27.852981,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707087",
+  "kind": "bus_stop",
+  "name": "Обръщало Балик",
+  "nameEn": null,
+  "lat": 43.577085,
+  "lon": 27.853334,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707090",
+  "kind": "bus_stop",
+  "name": "Орфей",
+  "nameEn": null,
+  "lat": 43.572231,
+  "lon": 27.850287,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707094",
+  "kind": "bus_stop",
+  "name": "Орфей",
+  "nameEn": null,
+  "lat": 43.572353,
+  "lon": 27.849835,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707097",
+  "kind": "bus_stop",
+  "name": "Пазара Балик",
+  "nameEn": null,
+  "lat": 43.574664,
+  "lon": 27.852136,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707103",
+  "kind": "bus_stop",
+  "name": "Подстанция",
+  "nameEn": null,
+  "lat": 43.557178,
+  "lon": 27.796478,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707108",
+  "kind": "bus_stop",
+  "name": "Подстанция",
+  "nameEn": null,
+  "lat": 43.557196,
+  "lon": 27.797221,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707109",
+  "kind": "bus_stop",
+  "name": "Първомайска",
+  "nameEn": null,
+  "lat": 43.570721,
+  "lon": 27.84074,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707110",
+  "kind": "bus_stop",
+  "name": "Първомайска",
+  "nameEn": null,
+  "lat": 43.570991,
+  "lon": 27.839466,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707111",
+  "kind": "bus_stop",
+  "name": "Изгоряло у-ще",
+  "nameEn": null,
+  "lat": 43.571784,
+  "lon": 27.822793,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707112",
+  "kind": "bus_stop",
+  "name": "Изгоряло у-ще",
+  "nameEn": null,
+  "lat": 43.571858,
+  "lon": 27.822049,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707113",
+  "kind": "bus_stop",
+  "name": "Тракийски",
+  "nameEn": null,
+  "lat": 43.572623,
+  "lon": 27.828564,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707114",
+  "kind": "bus_stop",
+  "name": "Тракийски",
+  "nameEn": null,
+  "lat": 43.572899,
+  "lon": 27.829026,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707115",
+  "kind": "bus_stop",
+  "name": "РИОКОЗ",
+  "nameEn": null,
+  "lat": 43.563133,
+  "lon": 27.815938,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707116",
+  "kind": "bus_stop",
+  "name": "РИОКОЗ",
+  "nameEn": null,
+  "lat": 43.56332,
+  "lon": 27.815756,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707117",
+  "kind": "bus_stop",
+  "name": "Хайдут Пейо",
+  "nameEn": null,
+  "lat": 43.571305,
+  "lon": 27.817021,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707118",
+  "kind": "bus_stop",
+  "name": "Хайдут Пейо",
+  "nameEn": null,
+  "lat": 43.571588,
+  "lon": 27.817044,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700707119",
+  "kind": "bus_stop",
+  "name": "Вила ди Полета",
+  "nameEn": null,
+  "lat": 43.572174,
+  "lon": 27.833117,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701096739",
+  "kind": "bus_stop",
+  "name": "ДКЦ 2",
+  "nameEn": null,
+  "lat": 43.577822,
+  "lon": 27.828456,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701096741",
+  "kind": "bus_stop",
+  "name": "МАЯК",
+  "nameEn": null,
+  "lat": 43.583627,
+  "lon": 27.832989,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701096742",
+  "kind": "bus_stop",
+  "name": "МАЯК",
+  "nameEn": null,
+  "lat": 43.583743,
+  "lon": 27.832686,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701096743",
+  "kind": "bus_stop",
+  "name": "Енерго про",
+  "nameEn": null,
+  "lat": 43.575549,
+  "lon": 27.827417,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701096744",
+  "kind": "bus_stop",
+  "name": "Енерго про",
+  "nameEn": null,
+  "lat": 43.575772,
+  "lon": 27.827864,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701096745",
+  "kind": "bus_stop",
+  "name": "Обувен завод",
+  "nameEn": null,
+  "lat": 43.579161,
+  "lon": 27.829545,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701096746",
+  "kind": "bus_stop",
+  "name": "Обувен завод",
+  "nameEn": null,
+  "lat": 43.579285,
+  "lon": 27.82927,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429971",
+  "kind": "bus_stop",
+  "name": "ул. Л. Каравелов",
+  "nameEn": null,
+  "lat": 43.562453,
+  "lon": 27.823081,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429972",
+  "kind": "bus_stop",
+  "name": "ул. Л. Каравелов",
+  "nameEn": null,
+  "lat": 43.562644,
+  "lon": 27.823025,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429973",
+  "kind": "bus_stop",
+  "name": "Депо",
+  "nameEn": null,
+  "lat": 43.592349,
+  "lon": 27.837257,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429974",
+  "kind": "bus_stop",
+  "name": "Деспред",
+  "nameEn": null,
+  "lat": 43.592879,
+  "lon": 27.84727,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429975",
+  "kind": "bus_stop",
+  "name": "Деспред",
+  "nameEn": null,
+  "lat": 43.592928,
+  "lon": 27.846118,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429976",
+  "kind": "bus_stop",
+  "name": "ж.к. Добротица 2",
+  "nameEn": null,
+  "lat": 43.55195,
+  "lon": 27.830951,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429977",
+  "kind": "bus_stop",
+  "name": "ж.к. Добротица 2",
+  "nameEn": null,
+  "lat": 43.552108,
+  "lon": 27.829525,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429978",
+  "kind": "bus_stop",
+  "name": "Дружба 2",
+  "nameEn": null,
+  "lat": 43.565207,
+  "lon": 27.8445,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429979",
+  "kind": "bus_stop",
+  "name": "Дружба 2",
+  "nameEn": null,
+  "lat": 43.565318,
+  "lon": 27.844651,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429980",
+  "kind": "bus_stop",
+  "name": "Дружба 3",
+  "nameEn": null,
+  "lat": 43.558157,
+  "lon": 27.839431,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429981",
+  "kind": "bus_stop",
+  "name": "Дружба 3",
+  "nameEn": null,
+  "lat": 43.558266,
+  "lon": 27.839353,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429982",
+  "kind": "bus_stop",
+  "name": "Гара Север",
+  "nameEn": null,
+  "lat": 43.590839,
+  "lon": 27.840002,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429983",
+  "kind": "bus_stop",
+  "name": "Гара Север",
+  "nameEn": null,
+  "lat": 43.591313,
+  "lon": 27.839712,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429984",
+  "kind": "bus_stop",
+  "name": "Летен театър",
+  "nameEn": null,
+  "lat": 43.563453,
+  "lon": 27.826158,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429985",
+  "kind": "bus_stop",
+  "name": "Летен театър",
+  "nameEn": null,
+  "lat": 43.563632,
+  "lon": 27.826066,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429986",
+  "kind": "bus_stop",
+  "name": "Добруджанска мебел",
+  "nameEn": null,
+  "lat": 43.581901,
+  "lon": 27.831586,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429987",
+  "kind": "bus_stop",
+  "name": "Добруджанска мебел",
+  "nameEn": null,
+  "lat": 43.581965,
+  "lon": 27.831384,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429988",
+  "kind": "bus_stop",
+  "name": "Исторически музей",
+  "nameEn": null,
+  "lat": 43.56473,
+  "lon": 27.83023,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429989",
+  "kind": "bus_stop",
+  "name": "Исторически музей",
+  "nameEn": null,
+  "lat": 43.564899,
+  "lon": 27.830243,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429990",
+  "kind": "bus_stop",
+  "name": "Обръщало Сердика",
+  "nameEn": null,
+  "lat": 43.594497,
+  "lon": 27.864173,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429991",
+  "kind": "bus_stop",
+  "name": "Подстанция",
+  "nameEn": null,
+  "lat": 43.559714,
+  "lon": 27.843763,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429992",
+  "kind": "bus_stop",
+  "name": "Подстанция",
+  "nameEn": null,
+  "lat": 43.559779,
+  "lon": 27.843525,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429993",
+  "kind": "bus_stop",
+  "name": "Спортна зала",
+  "nameEn": null,
+  "lat": 43.553122,
+  "lon": 27.826336,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429994",
+  "kind": "bus_stop",
+  "name": "Спортна зала",
+  "nameEn": null,
+  "lat": 43.553159,
+  "lon": 27.825839,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429995",
+  "kind": "bus_stop",
+  "name": "РУМ",
+  "nameEn": null,
+  "lat": 43.562273,
+  "lon": 27.845753,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429996",
+  "kind": "bus_stop",
+  "name": "РУМ",
+  "nameEn": null,
+  "lat": 43.563035,
+  "lon": 27.845237,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429997",
+  "kind": "bus_stop",
+  "name": "Сердика",
+  "nameEn": null,
+  "lat": 43.593871,
+  "lon": 27.856102,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429998",
+  "kind": "bus_stop",
+  "name": "Сердика",
+  "nameEn": null,
+  "lat": 43.593927,
+  "lon": 27.854838,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701429999",
+  "kind": "bus_stop",
+  "name": "Ветеринарна Гимназия",
+  "nameEn": null,
+  "lat": 43.586772,
+  "lon": 27.835292,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701430000",
+  "kind": "bus_stop",
+  "name": "Ветеринарна Гимназия",
+  "nameEn": null,
+  "lat": 43.586623,
+  "lon": 27.83555,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701430001",
+  "kind": "bus_stop",
+  "name": "бул. 3-ти март",
+  "nameEn": null,
+  "lat": 43.560821,
+  "lon": 27.820122,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701430002",
+  "kind": "bus_stop",
+  "name": "бул. 3-ти март",
+  "nameEn": null,
+  "lat": 43.560898,
+  "lon": 27.8208,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701436041",
+  "kind": "bus_stop",
+  "name": "МБАЛ Добрич",
+  "nameEn": null,
+  "lat": 43.561849,
+  "lon": 27.818913,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701450885",
+  "kind": "bus_stop",
+  "name": "Отец Паисий",
+  "nameEn": null,
+  "lat": 43.56801,
+  "lon": 27.833322,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701450893",
+  "kind": "bus_stop",
+  "name": "Отец Паисий",
+  "nameEn": null,
+  "lat": 43.568086,
+  "lon": 27.833479,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701450894",
+  "kind": "bus_stop",
+  "name": "Стара къща",
+  "nameEn": null,
+  "lat": 43.565086,
+  "lon": 27.832008,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701450895",
+  "kind": "bus_stop",
+  "name": "Дом паметник",
+  "nameEn": null,
+  "lat": 43.565131,
+  "lon": 27.832922,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701450896",
+  "kind": "bus_stop",
+  "name": "Стоматология",
+  "nameEn": null,
+  "lat": 43.57141,
+  "lon": 27.832825,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701450897",
+  "kind": "bus_stop",
+  "name": "Център",
+  "nameEn": null,
+  "lat": 43.569906,
+  "lon": 27.833423,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701509085",
+  "kind": "bus_stop",
+  "name": "Балик бл. 12",
+  "nameEn": null,
+  "lat": 43.576672,
+  "lon": 27.851198,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701509086",
+  "kind": "bus_stop",
+  "name": "Балик бл. 12",
+  "nameEn": null,
+  "lat": 43.57669,
+  "lon": 27.851327,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701509087",
+  "kind": "bus_stop",
+  "name": "Гробищен парк",
+  "nameEn": null,
+  "lat": 43.54789,
+  "lon": 27.81446,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701509088",
+  "kind": "bus_stop",
+  "name": "Албенска Добротица",
+  "nameEn": null,
+  "lat": 43.555997,
+  "lon": 27.83471,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701509089",
+  "kind": "bus_stop",
+  "name": "Албенска Добротица",
+  "nameEn": null,
+  "lat": 43.555958,
+  "lon": 27.834986,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701509090",
+  "kind": "bus_stop",
+  "name": "Нова Поща",
+  "nameEn": null,
+  "lat": 43.57496,
+  "lon": 27.845376,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701509091",
+  "kind": "bus_stop",
+  "name": "Нова Поща",
+  "nameEn": null,
+  "lat": 43.57504,
+  "lon": 27.846525,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701509092",
+  "kind": "bus_stop",
+  "name": "Нова Поща",
+  "nameEn": null,
+  "lat": 43.575559,
+  "lon": 27.846143,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701509093",
+  "kind": "bus_stop",
+  "name": "Нова Поща",
+  "nameEn": null,
+  "lat": 43.576188,
+  "lon": 27.845696,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701509094",
+  "kind": "bus_stop",
+  "name": "ж.к. Добротица 1",
+  "nameEn": null,
+  "lat": 43.553025,
+  "lon": 27.835522,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701509095",
+  "kind": "bus_stop",
+  "name": "ж.к. Добротица Резиденция",
+  "nameEn": null,
+  "lat": 43.553337,
+  "lon": 27.836209,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701509096",
+  "kind": "bus_stop",
+  "name": "Обръщало Строител",
+  "nameEn": null,
+  "lat": 43.579487,
+  "lon": 27.844432,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701509097",
+  "kind": "bus_stop",
+  "name": "Обръщало Строител",
+  "nameEn": null,
+  "lat": 43.57954,
+  "lon": 27.844517,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701509098",
+  "kind": "bus_stop",
+  "name": "Обръщало Строител",
+  "nameEn": null,
+  "lat": 43.57975,
+  "lon": 27.844813,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701509099",
+  "kind": "bus_stop",
+  "name": "Строител бл. 70",
+  "nameEn": null,
+  "lat": 43.580977,
+  "lon": 27.842856,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701509100",
+  "kind": "bus_stop",
+  "name": "Строител бл. 70",
+  "nameEn": null,
+  "lat": 43.581036,
+  "lon": 27.842941,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701509101",
+  "kind": "bus_stop",
+  "name": "Супермаркет Младост",
+  "nameEn": null,
+  "lat": 43.578808,
+  "lon": 27.84853,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701509102",
+  "kind": "bus_stop",
+  "name": "Супермаркет Младост",
+  "nameEn": null,
+  "lat": 43.578904,
+  "lon": 27.848497,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701509103",
+  "kind": "bus_stop",
+  "name": "Хан Аспарух",
+  "nameEn": null,
+  "lat": 43.559865,
+  "lon": 27.830952,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701509104",
+  "kind": "bus_stop",
+  "name": "Хан Аспарух",
+  "nameEn": null,
+  "lat": 43.559916,
+  "lon": 27.831362,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701509105",
+  "kind": "bus_stop",
+  "name": "бул. 25-ти септември",
+  "nameEn": null,
+  "lat": 43.550104,
+  "lon": 27.822496,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701509106",
+  "kind": "bus_stop",
+  "name": "бул. 25-ти септември",
+  "nameEn": null,
+  "lat": 43.550112,
+  "lon": 27.821784,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584441",
+  "kind": "bus_stop",
+  "name": "Авиоград",
+  "nameEn": null,
+  "lat": 43.587113,
+  "lon": 27.818869,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584494",
+  "kind": "bus_stop",
+  "name": "Авиоград",
+  "nameEn": null,
+  "lat": 43.587303,
+  "lon": 27.818993,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584501",
+  "kind": "bus_stop",
+  "name": "Автогара",
+  "nameEn": null,
+  "lat": 43.569119,
+  "lon": 27.838928,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584506",
+  "kind": "bus_stop",
+  "name": "Автогара",
+  "nameEn": null,
+  "lat": 43.569215,
+  "lon": 27.839212,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584509",
+  "kind": "bus_stop",
+  "name": "кв. Петър Сарийски",
+  "nameEn": null,
+  "lat": 43.588665,
+  "lon": 27.836322,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584514",
+  "kind": "bus_stop",
+  "name": "кв. Петър Сарийски",
+  "nameEn": null,
+  "lat": 43.588811,
+  "lon": 27.836351,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584521",
+  "kind": "bus_stop",
+  "name": "Лидъл",
+  "nameEn": null,
+  "lat": 43.561999,
+  "lon": 27.837706,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584526",
+  "kind": "bus_stop",
+  "name": "ул. Дунав",
+  "nameEn": null,
+  "lat": 43.562269,
+  "lon": 27.836146,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584530",
+  "kind": "bus_stop",
+  "name": "Храм \"Света Троица\"",
+  "nameEn": null,
+  "lat": 43.567816,
+  "lon": 27.820884,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584534",
+  "kind": "bus_stop",
+  "name": "Храм \"Света Троица\"",
+  "nameEn": null,
+  "lat": 43.567888,
+  "lon": 27.82075,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584537",
+  "kind": "bus_stop",
+  "name": "Югоизток",
+  "nameEn": null,
+  "lat": 43.563695,
+  "lon": 27.841672,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584541",
+  "kind": "bus_stop",
+  "name": "СУ Кл. Охридски",
+  "nameEn": null,
+  "lat": 43.563863,
+  "lon": 27.842038,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584544",
+  "kind": "bus_stop",
+  "name": "ЗАВН",
+  "nameEn": null,
+  "lat": 43.586347,
+  "lon": 27.814764,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584553",
+  "kind": "bus_stop",
+  "name": "Каменица",
+  "nameEn": null,
+  "lat": 43.577833,
+  "lon": 27.843153,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584560",
+  "kind": "bus_stop",
+  "name": "Каменица",
+  "nameEn": null,
+  "lat": 43.577899,
+  "lon": 27.843137,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584566",
+  "kind": "bus_stop",
+  "name": "Кауфланд",
+  "nameEn": null,
+  "lat": 43.565549,
+  "lon": 27.841373,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584572",
+  "kind": "bus_stop",
+  "name": "ОУ \"Христо Ботев\"",
+  "nameEn": null,
+  "lat": 43.570669,
+  "lon": 27.820916,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584580",
+  "kind": "bus_stop",
+  "name": "ОУ \"Христо Ботев\"",
+  "nameEn": null,
+  "lat": 43.570822,
+  "lon": 27.821167,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584585",
+  "kind": "bus_stop",
+  "name": "Пазар Христо Ботев",
+  "nameEn": null,
+  "lat": 43.574366,
+  "lon": 27.842078,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584590",
+  "kind": "bus_stop",
+  "name": "Пазар Христо Ботев",
+  "nameEn": null,
+  "lat": 43.574389,
+  "lon": 27.841094,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584595",
+  "kind": "bus_stop",
+  "name": "Рилски блокове",
+  "nameEn": null,
+  "lat": 43.571553,
+  "lon": 27.806113,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584599",
+  "kind": "bus_stop",
+  "name": "Рилски блокове",
+  "nameEn": null,
+  "lat": 43.571636,
+  "lon": 27.806155,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584603",
+  "kind": "bus_stop",
+  "name": "Езикова гимназия",
+  "nameEn": null,
+  "lat": 43.565768,
+  "lon": 27.820272,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584609",
+  "kind": "bus_stop",
+  "name": "Езикова гимназия",
+  "nameEn": null,
+  "lat": 43.565884,
+  "lon": 27.820006,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584613",
+  "kind": "bus_stop",
+  "name": "Старт",
+  "nameEn": null,
+  "lat": 43.566119,
+  "lon": 27.804417,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584617",
+  "kind": "bus_stop",
+  "name": "Птицекланица",
+  "nameEn": null,
+  "lat": 43.586508,
+  "lon": 27.829945,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584620",
+  "kind": "bus_stop",
+  "name": "Птицекланица",
+  "nameEn": null,
+  "lat": 43.586898,
+  "lon": 27.829739,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584624",
+  "kind": "bus_stop",
+  "name": "Търговията",
+  "nameEn": null,
+  "lat": 43.587161,
+  "lon": 27.825297,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701584628",
+  "kind": "bus_stop",
+  "name": "Търговията",
+  "nameEn": null,
+  "lat": 43.58727,
+  "lon": 27.825901,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701881036",
+  "kind": "bus_stop",
+  "name": "Вила ди Полета",
+  "nameEn": null,
+  "lat": 43.572507,
+  "lon": 27.832872,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701956882",
+  "kind": "bus_stop",
+  "name": "РИОКОЗ",
+  "nameEn": null,
+  "lat": 43.563489,
+  "lon": 27.8168,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2701956883",
+  "kind": "bus_stop",
+  "name": "РИОКОЗ",
+  "nameEn": null,
+  "lat": 43.563603,
+  "lon": 27.816732,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2702024140",
+  "kind": "bus_stop",
+  "name": "Георги Иванов",
+  "nameEn": null,
+  "lat": 43.572462,
+  "lon": 27.825882,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2702024141",
+  "kind": "bus_stop",
+  "name": "Хан Аспарух",
+  "nameEn": null,
+  "lat": 43.55936,
+  "lon": 27.833225,
+  "wheelchair": null
+ },
+ {
+  "id": "node/3733205082",
+  "kind": "bus_stop",
+  "name": "Арест Добрич",
+  "nameEn": null,
+  "lat": 43.57713,
+  "lon": 27.816118,
+  "wheelchair": null
+ },
+ {
+  "id": "node/4312483323",
+  "kind": "bus_stop",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.540174,
+  "lon": 27.881139,
+  "wheelchair": null
+ },
+ {
+  "id": "node/7024001020",
+  "kind": "bus_stop",
+  "name": "Дружба 4",
+  "nameEn": null,
+  "lat": 43.560318,
+  "lon": 27.847863,
+  "wheelchair": null
+ },
+ {
+  "id": "node/7024001021",
+  "kind": "bus_stop",
+  "name": "Дружба 4",
+  "nameEn": null,
+  "lat": 43.560338,
+  "lon": 27.848022,
+  "wheelchair": null
+ },
+ {
+  "id": "node/7024001022",
+  "kind": "bus_stop",
+  "name": "Дружба 1",
+  "nameEn": null,
+  "lat": 43.563933,
+  "lon": 27.844988,
+  "wheelchair": null
+ },
+ {
+  "id": "node/7024001023",
+  "kind": "bus_stop",
+  "name": "Дружба 1",
+  "nameEn": null,
+  "lat": 43.56404,
+  "lon": 27.845047,
+  "wheelchair": null
+ },
+ {
+  "id": "node/11267665821",
+  "kind": "bus_stop",
+  "name": "Зърнени храни",
+  "nameEn": null,
+  "lat": 43.592338,
+  "lon": 27.83271,
+  "wheelchair": null
+ },
+ {
+  "id": "node/11267665822",
+  "kind": "bus_stop",
+  "name": "Военно Гробище",
+  "nameEn": null,
+  "lat": 43.585277,
+  "lon": 27.833198,
+  "wheelchair": null
+ },
+ {
+  "id": "node/11267665823",
+  "kind": "bus_stop",
+  "name": "Военно Гробище",
+  "nameEn": null,
+  "lat": 43.585333,
+  "lon": 27.833227,
+  "wheelchair": null
+ },
+ {
+  "id": "node/11267665824",
+  "kind": "bus_stop",
+  "name": "Пато",
+  "nameEn": null,
+  "lat": 43.587344,
+  "lon": 27.822574,
+  "wheelchair": null
+ },
+ {
+  "id": "node/11267665825",
+  "kind": "bus_stop",
+  "name": "Пато",
+  "nameEn": null,
+  "lat": 43.587426,
+  "lon": 27.822705,
+  "wheelchair": null
+ },
+ {
+  "id": "node/11267665826",
+  "kind": "bus_stop",
+  "name": "ЗАВН",
+  "nameEn": null,
+  "lat": 43.586489,
+  "lon": 27.814751,
+  "wheelchair": null
+ },
+ {
+  "id": "node/11267665827",
+  "kind": "bus_stop",
+  "name": "Тедива",
+  "nameEn": null,
+  "lat": 43.587261,
+  "lon": 27.813705,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12065048113",
+  "kind": "bus_stop",
+  "name": "БМД",
+  "nameEn": null,
+  "lat": 43.584501,
+  "lon": 27.814667,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12065048114",
+  "kind": "bus_stop",
+  "name": "БМД",
+  "nameEn": null,
+  "lat": 43.583862,
+  "lon": 27.814568,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12065048115",
+  "kind": "bus_stop",
+  "name": "Арест Добрич",
+  "nameEn": null,
+  "lat": 43.57735,
+  "lon": 27.816451,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12065048116",
+  "kind": "bus_stop",
+  "name": "Пинета",
+  "nameEn": null,
+  "lat": 43.57252,
+  "lon": 27.816073,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12065048117",
+  "kind": "bus_stop",
+  "name": "Пинета",
+  "nameEn": null,
+  "lat": 43.573031,
+  "lon": 27.81582,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12065048118",
+  "kind": "bus_stop",
+  "name": "Хуманитарна гимназия",
+  "nameEn": null,
+  "lat": 43.574382,
+  "lon": 27.821317,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12065048119",
+  "kind": "bus_stop",
+  "name": "ДЯ \"Първи юни\"",
+  "nameEn": null,
+  "lat": 43.577305,
+  "lon": 27.819957,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12065048120",
+  "kind": "bus_stop",
+  "name": "ДЯ \"Първи юни\"",
+  "nameEn": null,
+  "lat": 43.577047,
+  "lon": 27.819808,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12065048121",
+  "kind": "bus_stop",
+  "name": "ул. В. Димитрова",
+  "nameEn": null,
+  "lat": 43.58042,
+  "lon": 27.819522,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12065048122",
+  "kind": "bus_stop",
+  "name": "ул. В. Димитрова",
+  "nameEn": null,
+  "lat": 43.580579,
+  "lon": 27.818975,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12065048123",
+  "kind": "bus_stop",
+  "name": "ул. Поп Богомил",
+  "nameEn": null,
+  "lat": 43.57939,
+  "lon": 27.827791,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12065048124",
+  "kind": "bus_stop",
+  "name": "ул. Поп Богомил",
+  "nameEn": null,
+  "lat": 43.579122,
+  "lon": 27.82828,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12065048125",
+  "kind": "bus_stop",
+  "name": "Георги Иванов",
+  "nameEn": null,
+  "lat": 43.572675,
+  "lon": 27.825407,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976139",
+  "kind": "bus_stop",
+  "name": "СУ П. Славейков",
+  "nameEn": null,
+  "lat": 43.565313,
+  "lon": 27.822284,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976140",
+  "kind": "bus_stop",
+  "name": "СУ П. Славейков",
+  "nameEn": null,
+  "lat": 43.565395,
+  "lon": 27.822313,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976141",
+  "kind": "bus_stop",
+  "name": "пл. Стария орех",
+  "nameEn": null,
+  "lat": 43.566221,
+  "lon": 27.827275,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976142",
+  "kind": "bus_stop",
+  "name": "пл. Стария орех",
+  "nameEn": null,
+  "lat": 43.565776,
+  "lon": 27.827389,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976143",
+  "kind": "bus_stop",
+  "name": "Билла",
+  "nameEn": null,
+  "lat": 43.563737,
+  "lon": 27.82086,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976144",
+  "kind": "bus_stop",
+  "name": "Билла",
+  "nameEn": null,
+  "lat": 43.563946,
+  "lon": 27.820997,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976145",
+  "kind": "bus_stop",
+  "name": "Кодиак",
+  "nameEn": null,
+  "lat": 43.56394,
+  "lon": 27.818146,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976146",
+  "kind": "bus_stop",
+  "name": "РЗИ",
+  "nameEn": null,
+  "lat": 43.56415,
+  "lon": 27.816138,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976147",
+  "kind": "bus_stop",
+  "name": "Добричка епопея",
+  "nameEn": null,
+  "lat": 43.564213,
+  "lon": 27.815917,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976148",
+  "kind": "bus_stop",
+  "name": "ул. В. Петлеков",
+  "nameEn": null,
+  "lat": 43.568147,
+  "lon": 27.816888,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976149",
+  "kind": "bus_stop",
+  "name": "пл. Свобода",
+  "nameEn": null,
+  "lat": 43.570388,
+  "lon": 27.830876,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976151",
+  "kind": "bus_stop",
+  "name": "Aвтогара",
+  "nameEn": null,
+  "lat": 43.571298,
+  "lon": 27.837503,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976152",
+  "kind": "bus_stop",
+  "name": "Кауфланд",
+  "nameEn": null,
+  "lat": 43.568122,
+  "lon": 27.839984,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976153",
+  "kind": "bus_stop",
+  "name": "Лидъл",
+  "nameEn": null,
+  "lat": 43.562232,
+  "lon": 27.839133,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976154",
+  "kind": "bus_stop",
+  "name": "Приказките",
+  "nameEn": null,
+  "lat": 43.562098,
+  "lon": 27.834764,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976155",
+  "kind": "bus_stop",
+  "name": "Стадион \"Дружба\"",
+  "nameEn": null,
+  "lat": 43.555298,
+  "lon": 27.828408,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976156",
+  "kind": "bus_stop",
+  "name": "Стадион \"Дружба\"",
+  "nameEn": null,
+  "lat": 43.555071,
+  "lon": 27.82785,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976157",
+  "kind": "bus_stop",
+  "name": "Хиподрум",
+  "nameEn": null,
+  "lat": 43.550642,
+  "lon": 27.81807,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976158",
+  "kind": "bus_stop",
+  "name": "Хиподрум",
+  "nameEn": null,
+  "lat": 43.550762,
+  "lon": 27.818024,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976159",
+  "kind": "bus_stop",
+  "name": "Кулата",
+  "nameEn": null,
+  "lat": 43.549774,
+  "lon": 27.816864,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976160",
+  "kind": "bus_stop",
+  "name": "Кулата",
+  "nameEn": null,
+  "lat": 43.549449,
+  "lon": 27.81691,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976162",
+  "kind": "bus_stop",
+  "name": "жк Добротица бл. 24А",
+  "nameEn": null,
+  "lat": 43.552033,
+  "lon": 27.827091,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976163",
+  "kind": "bus_stop",
+  "name": "Бл. 37 ЖК Добротица",
+  "nameEn": null,
+  "lat": 43.552326,
+  "lon": 27.827727,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976164",
+  "kind": "bus_stop",
+  "name": "Шуменски университет",
+  "nameEn": null,
+  "lat": 43.553108,
+  "lon": 27.834518,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976165",
+  "kind": "bus_stop",
+  "name": "Батовска",
+  "nameEn": null,
+  "lat": 43.557092,
+  "lon": 27.834545,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976166",
+  "kind": "bus_stop",
+  "name": "Батовска",
+  "nameEn": null,
+  "lat": 43.557014,
+  "lon": 27.834289,
+  "wheelchair": null
+ },
+ {
+  "id": "node/12113976167",
+  "kind": "bus_stop",
+  "name": "Хан Аспарух",
+  "nameEn": null,
+  "lat": 43.559815,
+  "lon": 27.832385,
+  "wheelchair": null
+ },
+ {
+  "id": "way/135894130",
+  "kind": "school",
+  "name": "Природо-математическа гимназия \"Иван Вазов\"",
+  "nameEn": null,
+  "lat": 43.563897,
+  "lon": 27.828817,
+  "wheelchair": null
+ },
+ {
+  "id": "way/135894132",
+  "kind": "school",
+  "name": "ОУ \"Отец Паисий\"",
+  "nameEn": null,
+  "lat": 43.566909,
+  "lon": 27.833758,
+  "wheelchair": null
+ },
+ {
+  "id": "way/135895291",
+  "kind": "school",
+  "name": "СОУ \"Любен Каравелов\"",
+  "nameEn": null,
+  "lat": 43.570041,
+  "lon": 27.849791,
+  "wheelchair": null
+ },
+ {
+  "id": "way/135895292",
+  "kind": "school",
+  "name": "ОУ \"Н. Й. Вапцаров\"",
+  "nameEn": null,
+  "lat": 43.574288,
+  "lon": 27.830884,
+  "wheelchair": null
+ },
+ {
+  "id": "way/135895293",
+  "kind": "school",
+  "name": "ОУ \"Панайот Волов\"",
+  "nameEn": null,
+  "lat": 43.574458,
+  "lon": 27.845494,
+  "wheelchair": null
+ },
+ {
+  "id": "way/135895295",
+  "kind": "school",
+  "name": "ОУ \"Йордан Йовков\"",
+  "nameEn": null,
+  "lat": 43.577132,
+  "lon": 27.837952,
+  "wheelchair": null
+ },
+ {
+  "id": "way/135895494",
+  "kind": "school",
+  "name": "СОУ \"Дора Габе\"",
+  "nameEn": null,
+  "lat": 43.561351,
+  "lon": 27.847088,
+  "wheelchair": null
+ },
+ {
+  "id": "way/135895828",
+  "kind": "school",
+  "name": "ОУ \"Бачо Киро\"",
+  "nameEn": null,
+  "lat": 43.572486,
+  "lon": 27.83909,
+  "wheelchair": null
+ },
+ {
+  "id": "way/135896690",
+  "kind": "school",
+  "name": "СОУ Св. Климент Охридски",
+  "nameEn": null,
+  "lat": 43.564771,
+  "lon": 27.84272,
+  "wheelchair": null
+ },
+ {
+  "id": "way/135896907",
+  "kind": "school",
+  "name": "24 ЦДГ \"Приказен свят\"",
+  "nameEn": null,
+  "lat": 43.562846,
+  "lon": 27.83935,
+  "wheelchair": null
+ },
+ {
+  "id": "way/137219320",
+  "kind": "school",
+  "name": "ПГ по туризъм \"П. К. Яворов\"",
+  "nameEn": null,
+  "lat": 43.56693,
+  "lon": 27.831157,
+  "wheelchair": null
+ },
+ {
+  "id": "way/138943695",
+  "kind": "school",
+  "name": "29 ЦДГ \"Любимка\"",
+  "nameEn": null,
+  "lat": 43.571183,
+  "lon": 27.851649,
+  "wheelchair": null
+ },
+ {
+  "id": "way/138967888",
+  "kind": "school",
+  "name": "20 ЦДГ \"Радост\"",
+  "nameEn": null,
+  "lat": 43.575228,
+  "lon": 27.849168,
+  "wheelchair": null
+ },
+ {
+  "id": "way/139118442",
+  "kind": "school",
+  "name": "25 ЦДГ \"Весела\"",
+  "nameEn": null,
+  "lat": 43.560243,
+  "lon": 27.843006,
+  "wheelchair": null
+ },
+ {
+  "id": "way/139382739",
+  "kind": "school",
+  "name": "СОУ \"П. Р. Славейков\"",
+  "nameEn": null,
+  "lat": 43.564837,
+  "lon": 27.822153,
+  "wheelchair": null
+ },
+ {
+  "id": "way/139383527",
+  "kind": "school",
+  "name": "Езикова гимназия \"Гео Милев\"",
+  "nameEn": null,
+  "lat": 43.565887,
+  "lon": 27.818775,
+  "wheelchair": null
+ },
+ {
+  "id": "way/139387593",
+  "kind": "school",
+  "name": "ОУ \"Стефан Караджа\"",
+  "nameEn": null,
+  "lat": 43.566747,
+  "lon": 27.818781,
+  "wheelchair": null
+ },
+ {
+  "id": "way/139390942",
+  "kind": "school",
+  "name": "ОУ \"Христо Ботев\"",
+  "nameEn": null,
+  "lat": 43.570099,
+  "lon": 27.820616,
+  "wheelchair": null
+ },
+ {
+  "id": "way/139393799",
+  "kind": "school",
+  "name": "Спортно училище \"Г.С. Раковски\"",
+  "nameEn": null,
+  "lat": 43.56542,
+  "lon": 27.843904,
+  "wheelchair": null
+ },
+ {
+  "id": "way/139872843",
+  "kind": "school",
+  "name": "ОУ \"Христо Смирненски\"",
+  "nameEn": null,
+  "lat": 43.56928,
+  "lon": 27.832901,
+  "wheelchair": null
+ },
+ {
+  "id": "way/139882781",
+  "kind": "school",
+  "name": "Хуманитарна гимназия \"Св. Св. Кирил и Методий\"",
+  "nameEn": null,
+  "lat": 43.574639,
+  "lon": 27.822431,
+  "wheelchair": null
+ },
+ {
+  "id": "way/139882805",
+  "kind": "school",
+  "name": "23 ЦДГ \"Звездица\"",
+  "nameEn": null,
+  "lat": 43.575968,
+  "lon": 27.822383,
+  "wheelchair": null
+ },
+ {
+  "id": "way/139882806",
+  "kind": "school",
+  "name": "6 Детска ясла \"Първи юни\"",
+  "nameEn": null,
+  "lat": 43.575662,
+  "lon": 27.821461,
+  "wheelchair": null
+ },
+ {
+  "id": "way/139993203",
+  "kind": "school",
+  "name": "СОУ \"Димитър Талев\"",
+  "nameEn": null,
+  "lat": 43.572324,
+  "lon": 27.842271,
+  "wheelchair": null
+ },
+ {
+  "id": "way/139993215",
+  "kind": "school",
+  "name": "17 ЦДГ \"Първи юни\"",
+  "nameEn": null,
+  "lat": 43.571887,
+  "lon": 27.840371,
+  "wheelchair": null
+ },
+ {
+  "id": "way/139995656",
+  "kind": "school",
+  "name": "26 ЦДГ \"Звънче\"",
+  "nameEn": null,
+  "lat": 43.578651,
+  "lon": 27.844268,
+  "wheelchair": null
+ },
+ {
+  "id": "way/139995657",
+  "kind": "school",
+  "name": "32 ЦДГ \"Зорница\"",
+  "nameEn": null,
+  "lat": 43.580021,
+  "lon": 27.841775,
+  "wheelchair": null
+ },
+ {
+  "id": "way/140000504",
+  "kind": "school",
+  "name": "Детска ясла \"Пролет\"",
+  "nameEn": null,
+  "lat": 43.565244,
+  "lon": 27.846785,
+  "wheelchair": null
+ },
+ {
+  "id": "way/140000528",
+  "kind": "school",
+  "name": "18 ЦДГ \"Доре Габе\"",
+  "nameEn": null,
+  "lat": 43.565635,
+  "lon": 27.846245,
+  "wheelchair": null
+ },
+ {
+  "id": "way/140258948",
+  "kind": "school",
+  "name": "4 Детска ясла \"Щастливо детство\"",
+  "nameEn": null,
+  "lat": 43.560633,
+  "lon": 27.823193,
+  "wheelchair": null
+ },
+ {
+  "id": "way/140292981",
+  "kind": "school",
+  "name": "10 ЦДГ \"Слънце\"",
+  "nameEn": null,
+  "lat": 43.562685,
+  "lon": 27.820746,
+  "wheelchair": null
+ },
+ {
+  "id": "way/140296103",
+  "kind": "school",
+  "name": "ПУ \"Д-р Петър Берон\"",
+  "nameEn": null,
+  "lat": 43.568678,
+  "lon": 27.824022,
+  "wheelchair": null
+ },
+ {
+  "id": "way/140296113",
+  "kind": "school",
+  "name": "9 ЦДГ \"Пчеличка\"",
+  "nameEn": null,
+  "lat": 43.568882,
+  "lon": 27.825292,
+  "wheelchair": null
+ },
+ {
+  "id": "way/140384071",
+  "kind": "school",
+  "name": "8 ЦДГ \"Бодра смяна\"",
+  "nameEn": null,
+  "lat": 43.564731,
+  "lon": 27.825335,
+  "wheelchair": null
+ },
+ {
+  "id": "way/140384997",
+  "kind": "school",
+  "name": "1 Детска ясла \"Здраве\"",
+  "nameEn": null,
+  "lat": 43.569297,
+  "lon": 27.817253,
+  "wheelchair": null
+ },
+ {
+  "id": "way/140385633",
+  "kind": "school",
+  "name": "3 Детска ясла \"Слънчево детство\"",
+  "nameEn": null,
+  "lat": 43.571126,
+  "lon": 27.826363,
+  "wheelchair": null
+ },
+ {
+  "id": "way/140389210",
+  "kind": "school",
+  "name": "11 ЦДГ \"Дъга\"",
+  "nameEn": null,
+  "lat": 43.575932,
+  "lon": 27.817581,
+  "wheelchair": null
+ },
+ {
+  "id": "way/140403489",
+  "kind": "school",
+  "name": "ОУ \"Хан Аспарух\"",
+  "nameEn": null,
+  "lat": 43.553587,
+  "lon": 27.833407,
+  "wheelchair": null
+ },
+ {
+  "id": "way/140403577",
+  "kind": "school",
+  "name": "7 ЦДГ \"Пролет\"",
+  "nameEn": null,
+  "lat": 43.55444,
+  "lon": 27.833533,
+  "wheelchair": null
+ },
+ {
+  "id": "way/140417462",
+  "kind": "school",
+  "name": "27 ЦДГ \"Славейче\"",
+  "nameEn": null,
+  "lat": 43.566207,
+  "lon": 27.813572,
+  "wheelchair": null
+ },
+ {
+  "id": "way/153761868",
+  "kind": "school",
+  "name": "12 ЦДГ \"Щурче\"",
+  "nameEn": null,
+  "lat": 43.559583,
+  "lon": 27.837012,
+  "wheelchair": null
+ },
+ {
+  "id": "way/165496037",
+  "kind": "school",
+  "name": "Финансово-стопанска гимназия \"Васил Левски\"",
+  "nameEn": null,
+  "lat": 43.565236,
+  "lon": 27.833721,
+  "wheelchair": null
+ },
+ {
+  "id": "way/262593885",
+  "kind": "school",
+  "name": "ПГ по строителство и архитектура \"Пеньо Пенев\"",
+  "nameEn": null,
+  "lat": 43.590109,
+  "lon": 27.836747,
+  "wheelchair": null
+ },
+ {
+  "id": "way/262593886",
+  "kind": "school",
+  "name": "ПГ по транспорт, обслужване и лека промишленост \"Г. Бенковски\"",
+  "nameEn": null,
+  "lat": 43.590269,
+  "lon": 27.838089,
+  "wheelchair": null
+ },
+ {
+  "id": "way/262690423",
+  "kind": "school",
+  "name": "ПГ по механотехника и електротехника \"М.В. Ломоносов\"",
+  "nameEn": null,
+  "lat": 43.571196,
+  "lon": 27.80242,
+  "wheelchair": null
+ },
+ {
+  "id": "way/263648223",
+  "kind": "school",
+  "name": "ПГ по транспорт, обслужване и лека промишленост \"Г. Бенковски\"",
+  "nameEn": null,
+  "lat": 43.579048,
+  "lon": 27.827598,
+  "wheelchair": null
+ },
+ {
+  "id": "way/320492768",
+  "kind": "school",
+  "name": "Частна Профилирана Гимназия \"Леонардо да Винчи\"",
+  "nameEn": null,
+  "lat": 43.562624,
+  "lon": 27.84264,
+  "wheelchair": null
+ },
+ {
+  "id": "way/495182679",
+  "kind": "school",
+  "name": "2 Детска ясла \"Радост\"",
+  "nameEn": null,
+  "lat": 43.563002,
+  "lon": 27.836396,
+  "wheelchair": null
+ },
+ {
+  "id": "way/525565487",
+  "kind": "school",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.541915,
+  "lon": 27.880381,
+  "wheelchair": null
+ },
+ {
+  "id": "way/525642609",
+  "kind": "school",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.540253,
+  "lon": 27.880508,
+  "wheelchair": null
+ },
+ {
+  "id": "relation/3540273",
+  "kind": "school",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.586582,
+  "lon": 27.838749,
+  "wheelchair": null
+ },
+ {
+  "id": "node/1455172200",
+  "kind": "health",
+  "name": "д-р Румен Накев",
+  "nameEn": null,
+  "lat": 43.570593,
+  "lon": 27.81772,
+  "wheelchair": null
+ },
+ {
+  "id": "node/1532805592",
+  "kind": "health",
+  "name": "Гален",
+  "nameEn": null,
+  "lat": 43.569574,
+  "lon": 27.831973,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2574172062",
+  "kind": "health",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.568994,
+  "lon": 27.827569,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2699929661",
+  "kind": "health",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.561774,
+  "lon": 27.819058,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2699939410",
+  "kind": "health",
+  "name": "Здравен свят",
+  "nameEn": null,
+  "lat": 43.566642,
+  "lon": 27.822801,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700005511",
+  "kind": "health",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.564916,
+  "lon": 27.830185,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700005514",
+  "kind": "health",
+  "name": "SOpharmacy",
+  "nameEn": null,
+  "lat": 43.57121,
+  "lon": 27.831306,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700005516",
+  "kind": "health",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.574646,
+  "lon": 27.842705,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700005517",
+  "kind": "health",
+  "name": "Вива 1",
+  "nameEn": null,
+  "lat": 43.567282,
+  "lon": 27.830465,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700062183",
+  "kind": "health",
+  "name": "Райковски",
+  "nameEn": null,
+  "lat": 43.577735,
+  "lon": 27.828826,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700199370",
+  "kind": "health",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.563123,
+  "lon": 27.834834,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700231845",
+  "kind": "health",
+  "name": "Марешки",
+  "nameEn": null,
+  "lat": 43.570305,
+  "lon": 27.833894,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700342116",
+  "kind": "health",
+  "name": "Милева",
+  "nameEn": null,
+  "lat": 43.567069,
+  "lon": 27.832353,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700507015",
+  "kind": "health",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.562278,
+  "lon": 27.826432,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700536650",
+  "kind": "health",
+  "name": "Ремедия",
+  "nameEn": null,
+  "lat": 43.566817,
+  "lon": 27.821109,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700536651",
+  "kind": "health",
+  "name": "Янакиев",
+  "nameEn": null,
+  "lat": 43.568093,
+  "lon": 27.82454,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700540832",
+  "kind": "health",
+  "name": "Марешки",
+  "nameEn": null,
+  "lat": 43.567081,
+  "lon": 27.828333,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2700591543",
+  "kind": "health",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.572372,
+  "lon": 27.83045,
+  "wheelchair": null
+ },
+ {
+  "id": "node/4325054337",
+  "kind": "health",
+  "name": "д-р Галина Бодичева",
+  "nameEn": null,
+  "lat": 43.568405,
+  "lon": 27.828102,
+  "wheelchair": null
+ },
+ {
+  "id": "node/4325054338",
+  "kind": "health",
+  "name": "д-р Митко Желязков",
+  "nameEn": null,
+  "lat": 43.568417,
+  "lon": 27.828118,
+  "wheelchair": null
+ },
+ {
+  "id": "node/4363302312",
+  "kind": "health",
+  "name": "Д-р Арабаджиев Кардиолог",
+  "nameEn": null,
+  "lat": 43.567036,
+  "lon": 27.827012,
+  "wheelchair": null
+ },
+ {
+  "id": "node/4420074433",
+  "kind": "health",
+  "name": "Вива Феникс",
+  "nameEn": null,
+  "lat": 43.569512,
+  "lon": 27.827177,
+  "wheelchair": null
+ },
+ {
+  "id": "node/4456781189",
+  "kind": "health",
+  "name": "Д-р Пащиева (невролог)",
+  "nameEn": null,
+  "lat": 43.566979,
+  "lon": 27.820049,
+  "wheelchair": null
+ },
+ {
+  "id": "node/4889882706",
+  "kind": "health",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.571226,
+  "lon": 27.832077,
+  "wheelchair": null
+ },
+ {
+  "id": "node/5113176705",
+  "kind": "health",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.540315,
+  "lon": 27.880514,
+  "wheelchair": null
+ },
+ {
+  "id": "node/6660695894",
+  "kind": "health",
+  "name": "К-Крес",
+  "nameEn": null,
+  "lat": 43.571196,
+  "lon": 27.834359,
+  "wheelchair": null
+ },
+ {
+  "id": "node/6690778409",
+  "kind": "health",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.570332,
+  "lon": 27.825206,
+  "wheelchair": null
+ },
+ {
+  "id": "node/6731504001",
+  "kind": "health",
+  "name": "Стария Добрич",
+  "nameEn": null,
+  "lat": 43.570323,
+  "lon": 27.831616,
+  "wheelchair": null
+ },
+ {
+  "id": "node/6850753580",
+  "kind": "health",
+  "name": "SOPharmacy",
+  "nameEn": null,
+  "lat": 43.569453,
+  "lon": 27.828919,
+  "wheelchair": null
+ },
+ {
+  "id": "node/13622312662",
+  "kind": "health",
+  "name": "SOpharmacy",
+  "nameEn": null,
+  "lat": 43.566749,
+  "lon": 27.839699,
+  "wheelchair": null
+ },
+ {
+  "id": "node/13808272609",
+  "kind": "health",
+  "name": "Прополис",
+  "nameEn": null,
+  "lat": 43.578091,
+  "lon": 27.829808,
+  "wheelchair": null
+ },
+ {
+  "id": "node/14085071482",
+  "kind": "health",
+  "name": "ДКЦ 2",
+  "nameEn": null,
+  "lat": 43.57766,
+  "lon": 27.828782,
+  "wheelchair": null
+ },
+ {
+  "id": "node/14184480185",
+  "kind": "health",
+  "name": "Свети Николай Чудотворец",
+  "nameEn": null,
+  "lat": 43.567979,
+  "lon": 27.821149,
+  "wheelchair": null
+ },
+ {
+  "id": "node/14360076099",
+  "kind": "health",
+  "name": "МБАЛ Добрич",
+  "nameEn": null,
+  "lat": 43.562453,
+  "lon": 27.816992,
+  "wheelchair": null
+ },
+ {
+  "id": "node/14360172153",
+  "kind": "health",
+  "name": "ЦПЗ „Д-р Петър Станчев“ - Добрич",
+  "nameEn": null,
+  "lat": 43.562936,
+  "lon": 27.817968,
+  "wheelchair": null
+ },
+ {
+  "id": "way/136576329",
+  "kind": "health",
+  "name": "Медицински център Добрич",
+  "nameEn": null,
+  "lat": 43.561589,
+  "lon": 27.817578,
+  "wheelchair": null
+ },
+ {
+  "id": "way/137109875",
+  "kind": "health",
+  "name": "Стоматологична поликлиника",
+  "nameEn": null,
+  "lat": 43.5714,
+  "lon": 27.832042,
+  "wheelchair": null
+ },
+ {
+  "id": "way/138710972",
+  "kind": "health",
+  "name": "Марешки",
+  "nameEn": null,
+  "lat": 43.571658,
+  "lon": 27.827927,
+  "wheelchair": null
+ },
+ {
+  "id": "way/146793300",
+  "kind": "health",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.561508,
+  "lon": 27.818702,
+  "wheelchair": null
+ },
+ {
+  "id": "way/146793315",
+  "kind": "health",
+  "name": "Вива 4",
+  "nameEn": null,
+  "lat": 43.561615,
+  "lon": 27.818672,
+  "wheelchair": null
+ },
+ {
+  "id": "way/147277525",
+  "kind": "health",
+  "name": "Първичен здравен център Балик",
+  "nameEn": null,
+  "lat": 43.576365,
+  "lon": 27.849849,
+  "wheelchair": null
+ },
+ {
+  "id": "way/264303462",
+  "kind": "health",
+  "name": "Добруджа",
+  "nameEn": null,
+  "lat": 43.570248,
+  "lon": 27.828585,
+  "wheelchair": null
+ },
+ {
+  "id": "way/264303463",
+  "kind": "health",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.561211,
+  "lon": 27.818771,
+  "wheelchair": null
+ },
+ {
+  "id": "way/264337827",
+  "kind": "health",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.559247,
+  "lon": 27.840405,
+  "wheelchair": null
+ },
+ {
+  "id": "way/326075531",
+  "kind": "health",
+  "name": "д-р Галина Горанова",
+  "nameEn": null,
+  "lat": 43.573397,
+  "lon": 27.829258,
+  "wheelchair": null
+ },
+ {
+  "id": "relation/1848659",
+  "kind": "health",
+  "name": "ДКЦ 1",
+  "nameEn": null,
+  "lat": 43.571139,
+  "lon": 27.831413,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2574503916",
+  "kind": "culture",
+  "name": "Ансамбъл Добруджа",
+  "nameEn": null,
+  "lat": 43.572312,
+  "lon": 27.827791,
+  "wheelchair": null
+ },
+ {
+  "id": "node/4430775639",
+  "kind": "culture",
+  "name": "Икар",
+  "nameEn": null,
+  "lat": 43.564635,
+  "lon": 27.832525,
+  "wheelchair": null
+ },
+ {
+  "id": "node/4747152331",
+  "kind": "culture",
+  "name": "РБ „Дора Габе“ - Добрич",
+  "nameEn": null,
+  "lat": 43.567984,
+  "lon": 27.825232,
+  "wheelchair": null
+ },
+ {
+  "id": "node/6731700700",
+  "kind": "culture",
+  "name": "Къща-музей \"Адриана Будевска\"",
+  "nameEn": null,
+  "lat": 43.567416,
+  "lon": 27.820061,
+  "wheelchair": null
+ },
+ {
+  "id": "way/134996578",
+  "kind": "culture",
+  "name": "Литературен музей \"Йордан Йовков\"",
+  "nameEn": null,
+  "lat": 43.564759,
+  "lon": 27.83262,
+  "wheelchair": null
+ },
+ {
+  "id": "way/137126162",
+  "kind": "culture",
+  "name": "зала \"Добрич\"",
+  "nameEn": null,
+  "lat": 43.567727,
+  "lon": 27.824295,
+  "wheelchair": null
+ },
+ {
+  "id": "way/137192086",
+  "kind": "culture",
+  "name": "Куклен театър \"Дора Габе\"",
+  "nameEn": null,
+  "lat": 43.568014,
+  "lon": 27.831134,
+  "wheelchair": null
+ },
+ {
+  "id": "way/139230231",
+  "kind": "culture",
+  "name": "Исторически музей",
+  "nameEn": null,
+  "lat": 43.564604,
+  "lon": 27.83028,
+  "wheelchair": null
+ },
+ {
+  "id": "way/139384849",
+  "kind": "culture",
+  "name": "Летен Театър",
+  "nameEn": null,
+  "lat": 43.563329,
+  "lon": 27.827297,
+  "wheelchair": null
+ },
+ {
+  "id": "way/139859878",
+  "kind": "culture",
+  "name": "Регионален исторически музей",
+  "nameEn": null,
+  "lat": 43.570932,
+  "lon": 27.83044,
+  "wheelchair": null
+ },
+ {
+  "id": "way/140908720",
+  "kind": "culture",
+  "name": "Къща-музей \"Йордан Йовков\"",
+  "nameEn": "Museum Yordan Yovkov",
+  "lat": 43.564922,
+  "lon": 27.829157,
+  "wheelchair": null
+ },
+ {
+  "id": "way/141641323",
+  "kind": "culture",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.58539,
+  "lon": 27.833939,
+  "wheelchair": null
+ },
+ {
+  "id": "way/145276073",
+  "kind": "culture",
+  "name": "Художествена галерия",
+  "nameEn": "Art Gallery",
+  "lat": 43.568361,
+  "lon": 27.826494,
+  "wheelchair": null
+ },
+ {
+  "id": "way/264299065",
+  "kind": "culture",
+  "name": "Етнографска къща",
+  "nameEn": null,
+  "lat": 43.56634,
+  "lon": 27.831502,
+  "wheelchair": null
+ },
+ {
+  "id": "relation/1848710",
+  "kind": "culture",
+  "name": "ДТ \"Йордан Йовков\"",
+  "nameEn": null,
+  "lat": 43.567254,
+  "lon": 27.825872,
+  "wheelchair": null
+ },
+ {
+  "id": "relation/1906955",
+  "kind": "culture",
+  "name": "Младежки дом \"Захари Стоянов\"",
+  "nameEn": null,
+  "lat": 43.566435,
+  "lon": 27.82834,
+  "wheelchair": "yes"
+ },
+ {
+  "id": "node/1923667916",
+  "kind": "sport",
+  "name": "MyFitness",
+  "nameEn": null,
+  "lat": 43.56458,
+  "lon": 27.820992,
+  "wheelchair": null
+ },
+ {
+  "id": "node/2057202198",
+  "kind": "sport",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.550592,
+  "lon": 27.822672,
+  "wheelchair": null
+ },
+ {
+  "id": "node/5133052464",
+  "kind": "sport",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.557508,
+  "lon": 27.82857,
+  "wheelchair": null
+ },
+ {
+  "id": "node/5133052465",
+  "kind": "sport",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.557197,
+  "lon": 27.826156,
+  "wheelchair": null
+ },
+ {
+  "id": "node/10076929218",
+  "kind": "sport",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.579265,
+  "lon": 27.826819,
+  "wheelchair": null
+ },
+ {
+  "id": "way/98620966",
+  "kind": "sport",
+  "name": "Стадион \"Дружба\"",
+  "nameEn": null,
+  "lat": 43.556009,
+  "lon": 27.826806,
+  "wheelchair": null
+ },
+ {
+  "id": "way/135855230",
+  "kind": "sport",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.554295,
+  "lon": 27.825736,
+  "wheelchair": null
+ },
+ {
+  "id": "way/147290110",
+  "kind": "sport",
+  "name": "Добрички хиподрум",
+  "nameEn": null,
+  "lat": 43.547117,
+  "lon": 27.819016,
+  "wheelchair": null
+ },
+ {
+  "id": "way/154176733",
+  "kind": "sport",
+  "name": "зала Добротица",
+  "nameEn": null,
+  "lat": 43.553681,
+  "lon": 27.824871,
+  "wheelchair": null
+ },
+ {
+  "id": "way/369088010",
+  "kind": "sport",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.561778,
+  "lon": 27.828558,
+  "wheelchair": null
+ },
+ {
+  "id": "way/369542483",
+  "kind": "sport",
+  "name": "Стрелбище и конна база Рекар",
+  "nameEn": null,
+  "lat": 43.57793,
+  "lon": 27.815154,
+  "wheelchair": null
+ },
+ {
+  "id": "relation/1876094",
+  "kind": "sport",
+  "name": null,
+  "nameEn": null,
+  "lat": 43.561811,
+  "lon": 27.827766,
+  "wheelchair": null
+ },
+ {
+  "id": "relation/1876100",
+  "kind": "sport",
+  "name": "Спортен комплекс \"Русалка\"",
+  "nameEn": null,
+  "lat": 43.560277,
+  "lon": 27.827176,
+  "wheelchair": null
+ }
+]
