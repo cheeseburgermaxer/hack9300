@@ -315,7 +315,7 @@ function RepairBox({ issue, mayor, onRepair }: { issue: Issue; mayor: Mayor; onR
               >
                 <span className="repair-action-title">{locked ? <Lock size={15} aria-hidden /> : <Icon size={15} aria-hidden />} {t(urgent ? 'urgentRepair' : 'startRepair')}</span>
                 <strong>{locked ? t('urgentLockedShort') : euro(price, lang)}</strong>
-                <span className="repair-timing">{dueText(repairDueWeek(state.week, issue, urgent, state.policies), state, t, tf)}</span>
+                <span className="repair-timing">{dueText(repairDueWeek(state.week, issue, urgent, state.policies, state.morale), state, t, tf)}</span>
               </button>
               {!sharedReason && reason && <p id={ownReasonId} className="repair-reason small">{t(reason)}</p>}
             </div>

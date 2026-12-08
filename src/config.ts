@@ -24,8 +24,9 @@ export const CITY = {
     [27.73, 43.5],
     [27.94, 43.64],
   ] as [[number, number], [number, number]],
-  zoom: 15.4,
-  pitch: 58,
+  // Just past the zoom where houses get their pitched roofs
+  zoom: 15.65,
+  pitch: 60,
   bearing: -24,
 }
 

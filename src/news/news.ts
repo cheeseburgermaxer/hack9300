@@ -30,6 +30,19 @@ export type NewsKind =
   | 'petition'
   | 'frost'
   | 'donor'
+  // Temptations and what they bring
+  | 'envelope'
+  | 'statue'
+  | 'cheapAsphalt'
+  | 'fireworks'
+  | 'parkSale'
+  | 'cousin'
+  | 'falloutEnvelope'
+  | 'falloutAsphalt'
+  | 'falloutCousin'
+  | 'falloutFireworks'
+  | 'falloutStatue'
+  | 'impeached'
 
 /** What happens when the resident clicks a choice in the pop-up. */
 export type NewsAction =
@@ -45,6 +58,8 @@ export interface NewsOption {
   hint?: TKey
   action: NewsAction
   disabledReason?: TKey
+  /** A tempting choice with consequences later: marked as risky */
+  risky?: boolean
 }
 
 export interface NewsEffect {
@@ -88,6 +103,18 @@ export const TITLE_KEYS: Record<NewsKind, TKey> = {
   petition: 'news_petition_title',
   frost: 'news_frost_title',
   donor: 'news_donor_title',
+  envelope: 'news_envelope_title',
+  statue: 'news_statue_title',
+  cheapAsphalt: 'news_cheapAsphalt_title',
+  fireworks: 'news_fireworks_title',
+  parkSale: 'news_parkSale_title',
+  cousin: 'news_cousin_title',
+  falloutEnvelope: 'news_falloutEnvelope_title',
+  falloutAsphalt: 'news_falloutAsphalt_title',
+  falloutCousin: 'news_falloutCousin_title',
+  falloutFireworks: 'news_falloutFireworks_title',
+  falloutStatue: 'news_falloutStatue_title',
+  impeached: 'news_impeached_title',
 }
 
 export const BODY_KEYS: Record<NewsKind, TKey> = {
@@ -111,6 +138,18 @@ export const BODY_KEYS: Record<NewsKind, TKey> = {
   petition: 'news_petition_body',
   frost: 'news_frost_body',
   donor: 'news_donor_body',
+  envelope: 'news_envelope_body',
+  statue: 'news_statue_body',
+  cheapAsphalt: 'news_cheapAsphalt_body',
+  fireworks: 'news_fireworks_body',
+  parkSale: 'news_parkSale_body',
+  cousin: 'news_cousin_body',
+  falloutEnvelope: 'news_falloutEnvelope_body',
+  falloutAsphalt: 'news_falloutAsphalt_body',
+  falloutCousin: 'news_falloutCousin_body',
+  falloutFireworks: 'news_falloutFireworks_body',
+  falloutStatue: 'news_falloutStatue_body',
+  impeached: 'news_impeached_body',
 }
 
 /** Vote counts that make a "gaining support" story. */

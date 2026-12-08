@@ -1,6 +1,7 @@
 import type { Geometry, Position } from 'geojson'
 import type { LatLon } from './geo'
 import type { Lang } from './types'
+import { buildingHeight } from './map/heights'
 
 /** Details of one building from OpenStreetMap (see scripts/fetch-buildings.mjs). Only known fields are present. */
 export interface BuildingDetails {
@@ -57,7 +58,7 @@ export function buildingFromFeature(id: string | number, geometry: Geometry, pro
     all.reduce((best, r) => (sqDist(centerOf(r), at) < sqDist(centerOf(best), at) ? r : best))
   const rings = [ring]
   const center = centerOf(ring)
-  const height = Number(props.render_height) || 6
+  const height = buildingHeight(props, id)
   return {
     id,
     center,

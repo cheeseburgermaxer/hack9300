@@ -77,6 +77,17 @@ Open the address it prints (usually http://localhost:5173).
 | `src/data/buildings.json` | Building details from OpenStreetMap. Refresh with `npm run fetch-buildings` |
 | `src/styles.css` | All styling |
 
+### The living city map
+
+- **Real sun over Dobrich** (`src/map/sun.ts`): sky, light, photo brightness, street lamps and car lights follow the sun's real position. Add `?hour=21` (or `?hour=7.5`) to the address to see another time of today. Overcast weather flattens the light.
+- **Buildings** (`src/map/buildingTextures.ts`, `src/map/heights.ts`): four facade designs per kind (houses, blocks, towers) in many colours, shop floors under blocks, cornices, textured roofs, lit windows at night. Buildings with no height in OpenStreetMap get one to three storeys.
+- **Ground and life** (`src/map/mapStyle.ts`, `shadows.ts`, `trees.ts`, `ambience.ts`): asphalt streets with pavements and markings up close, grass detail, building shadows cast away from the sun, 3D trees, traffic, street lamps.
+- **Photo mode**: dawn / day / dusk / night move the real sun for the picture.
+
+### Mayor actions and meters
+
+Four meters (`src/game/actions.ts`, `Meters.tsx`, `ActionsDialog.tsx`): **political power**, **public opinion**, **trust** and **staff morale**. Press **A** (or the actions button) for the mayor's desk: 13 actions paid with money, power or morale (some free), each raising some meters and lowering others. Three meetings per week, with cooldowns.
+
 ### What to do next
 
 See [RECOMMENDATIONS.md](RECOMMENDATIONS.md) for a prioritized plan: deploy a public link, record the demo, add a shared database.

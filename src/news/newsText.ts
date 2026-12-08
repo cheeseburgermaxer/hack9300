@@ -17,6 +17,15 @@ import {
   ThermometerSnowflake,
   Trophy,
   TrendingUp,
+  Bird,
+  Construction,
+  Gavel,
+  Handshake,
+  Mail,
+  Siren,
+  Sparkles,
+  Trash2,
+  Trees,
   type LucideIcon,
 } from 'lucide-react'
 import { euro } from '../game/mayor'
@@ -45,6 +54,18 @@ export const NEWS_ICONS: Record<NewsKind, LucideIcon> = {
   petition: ScrollText,
   frost: ThermometerSnowflake,
   donor: HandCoins,
+  envelope: Mail,
+  statue: Crown,
+  cheapAsphalt: Construction,
+  fireworks: Sparkles,
+  parkSale: Trees,
+  cousin: Handshake,
+  falloutEnvelope: Siren,
+  falloutAsphalt: Construction,
+  falloutCousin: Siren,
+  falloutFireworks: Trash2,
+  falloutStatue: Bird,
+  impeached: Gavel,
 }
 
 /** Turns a news item into finished, translated texts. Shared by the pop-up and the inbox. */
@@ -81,11 +102,11 @@ export function useNewsText() {
         const label = t(e.label)
         return typeof label === 'string' ? [{ label, value: resolve(e.value), tone: e.tone }] : []
       }),
-      options: item.options.flatMap(({ label: key, hint: hintKey, action, disabledReason }) => {
+      options: item.options.flatMap(({ label: key, hint: hintKey, action, disabledReason, risky }) => {
         const label = t(key)
         if (typeof label !== 'string' || (action.type === 'issue' && !issues.some((i) => i.id === action.issueId))) return []
         const hint = hintKey && typeof t(hintKey) === 'string' ? tf(hintKey, vars) : null
-        return [{ label, hint, action, disabledReason: disabledReason ? t(disabledReason) : null }]
+        return [{ label, hint, action, disabledReason: disabledReason ? t(disabledReason) : null, risky: Boolean(risky) }]
       }),
     }
   }

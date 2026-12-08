@@ -11,7 +11,9 @@ import {
   finishWeek,
   introNews,
   isEventKind,
+  isFalloutKind,
   moodOf,
+  SCANDAL_MAX,
   newTerm,
   planWeek,
   startRepair,
@@ -23,6 +25,7 @@ import {
 } from './mayor'
 import { isPolicyId, levelFor, MAX_LEVEL, policySlots, TUTORIAL, tutorialStep, urgentUnlocked, type PolicyId, type TutorialEvent } from './progress'
 import { playSound } from './sound'
+import { ACTIONS, actionProblem, AGENDA, applyAction, isActionId, MORALE_START, POWER_START, type ActionId } from './actions'
 import { NAMES, type Voice } from './voices'
 
 const KEY = 'dobrich.mayor.v1'
@@ -64,6 +67,19 @@ function load(): MayorState | null {
       policies,
       feed: Array.isArray(raw.feed) ? raw.feed.filter(isVoice).slice(0, 30) : [],
       tutorial: isCount(raw.tutorial) && raw.tutorial < TUTORIAL.length ? raw.tutorial : null,
+      scandal: isCount(raw.scandal) ? Math.min(raw.scandal, SCANDAL_MAX) : 0,
+      fallout: Array.isArray(raw.fallout)
+        ? raw.fallout.filter((f) => f && isFalloutKind(f.kind) && isCount(f.due, 1)).slice(0, 20)
+        : [],
+      deeds: Array.isArray(raw.deeds) ? raw.deeds.filter(isEventKind).slice(0, 30) : [],
+      impeached: over && raw.impeached === true ? true : undefined,
+      // Saves from before the meters existed start them in the middle.
+      power: isCount(raw.power) ? Math.min(raw.power, 100) : POWER_START,
+      morale: isCount(raw.morale) ? Math.min(raw.morale, 100) : MORALE_START,
+      agenda: isCount(raw.agenda) ? Math.min(raw.agenda, AGENDA) : AGENDA,
+      used: raw.used && typeof raw.used === 'object'
+        ? Object.fromEntries(Object.entries(raw.used).filter(([id, week]) => isActionId(id) && isCount(week, 1))) as Partial<Record<ActionId, number>>
+        : {},
     }
   } catch {
     return null
@@ -206,7 +222,8 @@ export function useMayor(
       if (quiet.length) push(quiet, true)
       push(stories.filter((story) => !quiet.includes(story)))
       const kinds = new Set(stories.map((story) => story.kind))
-      playSound(kinds.has('levelUp') || kinds.has('term') ? 'level' : stories.length > 1 ? 'event' : next.tutorial !== current.tutorial ? 'success' : 'week')
+      const caught = [...kinds].some((kind) => kind.startsWith('fallout') || kind === 'impeached')
+      playSound(caught ? 'scandal' : kinds.has('levelUp') || kinds.has('term') ? 'level' : stories.length > 1 ? 'event' : next.tutorial !== current.tutorial ? 'success' : 'week')
       if (current.tutorial !== null && next.tutorial === null) onError('tutorialDone')
       return true
     } catch (error) {
@@ -234,6 +251,21 @@ export function useMayor(
     playSound('click')
     return save(next)
   }, [save])
+
+  /** A mayor action (press conference, lobbying…): it moves the meters and takes one meeting. */
+  const act = useCallback((id: ActionId): MayorResult => {
+    const current = stateRef.current
+    if (!current || !active) return 'mayorRequired'
+    const problem = actionProblem(current, id)
+    if (problem) return problem
+    const next = applyAction(current, id)
+    if (!next) return 'choiceMade'
+    const saved = save(next)
+    if (saved) return saved
+    const { money = 0 } = ACTIONS[id].effect
+    playSound(money > 0 ? 'coin' : 'success')
+    return 'actionDone'
+  }, [active, save])
 
   /** Something happened that a tutorial step may be waiting for. */
   const tutorial = useCallback((event: TutorialEvent) => {
@@ -298,7 +330,7 @@ export function useMayor(
   return {
     state,
     approval: approvalNow,
-    nextIncome: weeklyIncome(approvalNow, state?.policies),
+    nextIncome: weeklyIncome(approvalNow, state?.policies, state?.power),
     workFor: (id: string) => state?.works.find((w) => w.issueId === id) ?? null,
     weekBlocked,
     repair,
@@ -306,6 +338,7 @@ export function useMayor(
     restartTerm,
     choose,
     policy,
+    act,
     tutorial,
     skipTutorial,
     choiceReason: (choice: string, storyId: string) => choiceProblem(state, active, choice, storyId),

@@ -1,5 +1,7 @@
 import {
   Award,
+  Briefcase,
+  CalendarClock,
   ChevronsRight,
   FastForward,
   Gavel,
@@ -23,6 +25,10 @@ import type { Issue } from '../types'
 import { approvalLevel, dueText, euro, grade, TERM_WEEKS, type MayorState } from './mayor'
 import { LEVELS, levelName, policySlots } from './progress'
 import { setMuted, useMuted } from './sound'
+import { AGENDA } from './actions'
+import { AgendaDots } from './ActionsDialog'
+import { CityMeters } from './Meters'
+import './meters.css'
 import type { Mayor } from './useMayor'
 import { DAYS, useWeekProgress, type Speed, type WeekClock } from './useWeekClock'
 
@@ -32,6 +38,7 @@ interface Props {
   issues: Issue[]
   onPickIssue: (issue: Issue) => void
   onPolicies: () => void
+  onActions: () => void
 }
 
 /** End the week by hand: the day bar starts again. */
@@ -40,7 +47,7 @@ function endWeekNow(mayor: Mayor, clock: WeekClock) {
 }
 
 /** Left window in Mayor mode: the week, budget, approval and repairs, and the "End the week" button. */
-export function MayorPanel({ mayor, clock, issues, onPickIssue, onPolicies }: Props) {
+export function MayorPanel({ mayor, clock, issues, onPickIssue, onPolicies, onActions }: Props) {
   const { t, tf, lang, issueTitle } = useLang()
   const { state } = mayor
   if (!state) return null
@@ -63,16 +70,22 @@ export function MayorPanel({ mayor, clock, issues, onPickIssue, onPolicies }: Pr
             <span className="mayor-stat-label"><Wallet size={14} aria-hidden /> {t('budget')}</span>
             <MoneyValue amount={state.budget} />
           </div>
-          <div className="mayor-stat">
-            <span className="mayor-stat-label" aria-hidden><Smile size={14} aria-hidden /> {t('approval')}</span>
-            <strong className={`mayor-value approval-${approvalLevel(mayor.approval)}`} aria-hidden>{mayor.approval} %</strong>
-            <div className="approval-meter" role="meter" aria-valuenow={mayor.approval} aria-valuemin={0} aria-valuemax={100} aria-label={t('approval')}>
-              <span style={{ width: `${mayor.approval}%` }} className={`approval-${approvalLevel(mayor.approval)}`} />
-            </div>
-          </div>
+          {/* The meetings left this week; a click opens the mayor's actions. */}
+          <button type="button" className="mayor-stat mayor-agenda" onClick={onActions} title={`${t('mayorActions')} (A)`}>
+            <span className="mayor-stat-label"><CalendarClock size={14} aria-hidden /> {t('agenda')}</span>
+            <AgendaDots left={state.over ? 0 : state.agenda} />
+            <span className="sr-only">{tf('agendaLeft', { left: state.agenda, total: AGENDA })} · {t('mayorActions')}</span>
+          </button>
         </div>
+        <CityMeters state={state} approval={mayor.approval} />
         {!state.over && <p className="mayor-sub">{t('nextIncome')} <b>{mayor.nextIncome < 0 ? '−' : '+'}{euro(Math.abs(mayor.nextIncome), lang)}</b></p>}
-        <PoliciesButton state={state} onClick={onPolicies} />
+        <div className="mayor-buttons">
+          <button type="button" className="btn btn-small actions-btn" onClick={onActions} aria-keyshortcuts="A" title={`${t('mayorActions')} (A)`}>
+            <Briefcase size={14} aria-hidden />
+            <span>{t('mayorActions')}</span>
+          </button>
+          <PoliciesButton state={state} onClick={onPolicies} />
+        </div>
 
         {state.over && <p className="mayor-grade">{t(grade(mayor.approval))}</p>}
         {state.history.length > 1 && <Sparkline values={state.history} label={t('approvalTrend')} />}

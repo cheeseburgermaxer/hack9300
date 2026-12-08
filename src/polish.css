@@ -1,0 +1,231 @@
+/* =====================================================================
+   Polish: the last layer over styles.css and theme.css.
+   Deeper glass with a lit top edge, a dock that never wraps, tactile
+   buttons, and a cleaner frame around the city.
+   ===================================================================== */
+
+:root {
+  --glass: linear-gradient(180deg, rgba(20, 22, 32, 0.78), rgba(8, 9, 15, 0.82));
+  --glass-flat: rgba(10, 11, 18, 0.8);
+  --edge-light: rgba(255, 236, 205, 0.14);
+  --hair: rgba(239, 225, 196, 0.13);
+  --shadow:
+    0 24px 60px -12px rgba(0, 0, 0, 0.7),
+    0 8px 18px -6px rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+
+/* ---------- The city: let the GPU picture through untouched ---------- */
+
+/* A CSS filter on the WebGL canvas costs a full-screen pass every frame; the map's own grade does it now. */
+.city-map .maplibregl-canvas {
+  filter: none;
+}
+
+.city-map::after {
+  background:
+    radial-gradient(130% 95% at 50% 45%, transparent 58%, rgba(4, 5, 9, 0.5) 100%),
+    linear-gradient(180deg, rgba(4, 5, 9, 0.28), transparent 12%, transparent 82%, rgba(4, 5, 9, 0.55));
+}
+
+/* Photo mode shows only what the camera saves: no beacons.
+   (MapLibre sets each marker's opacity inline, so hide them with visibility.) */
+.app-photo .beacon-anchor {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* ---------- Glass: a soft lit edge along the top of every surface ---------- */
+
+.panel,
+.view-menu,
+.map-controls,
+.bottom-bar,
+.search-box input,
+.toast,
+.map-message {
+  background-color: var(--glass-flat);
+  backdrop-filter: blur(20px) saturate(150%);
+  box-shadow: var(--shadow), inset 0 1px 0 var(--edge-light);
+}
+
+.panel,
+.bottom-bar {
+  background-color: var(--glass-flat);
+  /* Keep the amber corner ticks, add a faint warm wash from the top. */
+  background-image:
+    linear-gradient(var(--tick), var(--tick)), linear-gradient(var(--tick), var(--tick)),
+    linear-gradient(var(--tick), var(--tick)), linear-gradient(var(--tick), var(--tick)),
+    linear-gradient(var(--tick), var(--tick)), linear-gradient(var(--tick), var(--tick)),
+    linear-gradient(var(--tick), var(--tick)), linear-gradient(var(--tick), var(--tick)),
+    linear-gradient(180deg, rgba(255, 190, 120, 0.045), transparent 90px);
+  background-size: 10px 1px, 1px 10px, 10px 1px, 1px 10px, 10px 1px, 1px 10px, 10px 1px, 1px 10px, 100% 100%;
+  background-position: 0 0, 0 0, 100% 0, 100% 0, 0 100%, 0 100%, 100% 100%, 100% 100%, 0 0;
+  background-repeat: no-repeat;
+}
+
+.panel-header {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent);
+}
+
+.panel-header h2 {
+  font-size: 11.5px;
+  letter-spacing: 0.2em;
+}
+
+/* ---------- Dock: one calm row, never wrapping ---------- */
+
+.bottom-bar {
+  height: 60px;
+  left: 16px;
+  right: 16px;
+}
+
+.bar-section {
+  padding: 0 14px;
+}
+
+.tools {
+  gap: 6px;
+  padding: 0 8px 0 12px;
+}
+
+.tool-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  letter-spacing: 0.08em;
+  padding: 0 12px;
+}
+
+.tool-btn > span {
+  white-space: nowrap;
+}
+
+/* The secondary tools are 40 × 40 icons; their names stay in the tooltip and for screen readers. */
+.tool-btn.icon-only {
+  width: 40px;
+  padding: 0;
+  justify-content: center;
+}
+
+.tool-btn.icon-only .tool-label {
+  display: none;
+}
+
+/* Only on very wide screens is there room to name them. */
+@media (min-width: 1720px) {
+  .tool-btn.icon-only {
+    width: auto;
+    padding: 0 12px;
+  }
+
+  .tool-btn.icon-only .tool-label {
+    display: inline;
+    font-size: 12px;
+  }
+}
+
+.report-btn {
+  padding: 0 16px;
+  letter-spacing: 0.1em;
+  position: relative;
+  overflow: hidden;
+}
+
+/* A slow sheen across the main call to action */
+.report-btn:not(.active)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.45) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: polish-sheen 6s 2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes polish-sheen {
+  0%, 70% { transform: translateX(-120%); }
+  100% { transform: translateX(120%); }
+}
+
+.news-btn .badge-count {
+  box-shadow: 0 0 0 2px #0a0b12, 0 0 12px rgba(255, 154, 60, 0.7);
+}
+
+/* ---------- Tactile buttons ---------- */
+
+.tool-btn,
+.btn,
+.view-btn,
+.map-controls button,
+.issue-row,
+.icon-btn {
+  transition: background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.25s, transform 0.12s;
+}
+
+.tool-btn:active:not(:disabled),
+.btn:active:not(:disabled),
+.map-controls button:active,
+.icon-btn:active {
+  transform: translateY(1px) scale(0.97);
+}
+
+.btn-primary,
+.report-btn:not(.active) {
+  box-shadow: 0 0 22px rgba(255, 154, 60, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -2px 0 rgba(120, 50, 0, 0.25);
+}
+
+/* ---------- View menu: a lit active tab ---------- */
+
+.view-btn.active {
+  background: linear-gradient(180deg, transparent, rgba(255, 179, 92, 0.1));
+  text-shadow: 0 0 14px rgba(255, 179, 92, 0.6);
+}
+
+.view-btn.active::after {
+  height: 2px;
+}
+
+/* ---------- Issue list: rows that feel like cards ---------- */
+
+.issue-row:hover {
+  background: linear-gradient(90deg, rgba(255, 179, 92, 0.09), transparent 80%);
+}
+
+.issue-row.selected,
+.issue-row[aria-current='true'] {
+  background: linear-gradient(90deg, rgba(255, 179, 92, 0.16), rgba(255, 179, 92, 0.03));
+  box-shadow: inset 2px 0 var(--accent);
+}
+
+/* ---------- Map controls: a slim vertical rail ---------- */
+
+.map-controls {
+  border-radius: 22px;
+}
+
+/* ---------- Toasts and hints slide in with a little spring ---------- */
+
+@keyframes nx-toast {
+  0% { opacity: 0; translate: 0 14px; scale: 0.96; filter: blur(4px); }
+  60% { opacity: 1; translate: 0 -2px; scale: 1.01; filter: blur(0); }
+  100% { translate: 0 0; scale: 1; }
+}
+
+@media (max-width: 760px) {
+  .bottom-bar {
+    left: 0;
+    right: 0;
+    height: var(--bar-h);
+  }
+}
+
+:root[data-motion='calm'] .report-btn::after {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .report-btn::after {
+    display: none;
+  }
+}

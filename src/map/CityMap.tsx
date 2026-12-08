@@ -1,17 +1,24 @@
-import type { FeatureCollection } from 'geojson'
+import type { FeatureCollection, Position } from 'geojson'
 import { Compass, Minus, Plus, RotateCcw, RotateCw, Satellite } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { Map as MapLibreMap, Popup, setWorkerUrl, type GeoJSONSource, type MapLayerMouseEvent } from 'maplibre-gl'
+import { Map as MapLibreMap, Popup, setWorkerUrl, type ExpressionSpecification, type GeoJSONSource, type MapLayerMouseEvent } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { CATEGORIES, CITY, PLACE_KINDS, STATUS_COLORS, WHEELCHAIR_COLORS } from '../config'
 import { placeName } from '../geo'
 import { useLang } from '../i18n'
+import { isCalm } from '../motion'
 import type { InfoView, Issue, Lang, Place, PlaceKind } from '../types'
 import { buildingFromFeature, buildingTypeLabel, buildingUseLabel, findDetails, loadBuildingDetails, loadedBuildingDetails, type SelectedBuilding } from '../buildings'
 import { provideTextures } from './buildingTextures'
-import { buildingColor, buildingOpacity, buildingPattern, createBaseStyle, labelField, roadOpacity, roofVisible, satellitePaint } from './mapStyle'
+import { bodyBase, bodyTop, buildingColor, buildingOpacity, buildingPattern, createBaseStyle, GROUND_LAYERS, groundPaint, groundVisible, labelField, nightColor, roadOpacity, roofVisible, satellitePaint } from './mapStyle'
+import { plinthPattern, roofPattern } from './buildingTextures'
 import { houseRoofs } from './houseRoofs'
+import { IssueBeacons } from './IssueBeacons'
+import { startAmbience, type Ambience } from './ambience'
+import { addShadowLayer, SHADOW_LAYER, updateShadows } from './shadows'
+import { lookDate, skyLook, type SkyLook } from './sun'
+import { startTrees } from './trees'
 
 // Vite needs the map's background worker file to be given explicitly.
 setWorkerUrl(workerUrl)
@@ -37,20 +44,32 @@ export interface CityMapProps {
   /** The clicked building, drawn in gold */
   selectedBuilding?: SelectedBuilding | null
   onSelectBuilding?: (building: SelectedBuilding | null) => void
-  /** Slowly turn the camera around the city (behind the main menu) */
+  /** Slowly turn the camera around the city (behind the main menu, or photo mode's orbit) */
   spin?: boolean
+  /** Filled with the map once it exists, for photo mode */
+  mapHandle?: RefObject<MapLibreMap | null>
+  /** Grey sky over Dobrich right now: flat light, faint shadows */
+  overcast?: boolean
+  /** Show the light of this moment (ms) instead of now: photo mode's time of day */
+  lookAt?: number
 }
 
+/** Views where report beacons stand on the map */
+const BEACON_VIEWS: InfoView[] = ['overview', 'issues', 'buildings']
+
 const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] }
-const CLICKABLE_LAYERS = ['issues-dot', 'issues-columns', 'places-dot', 'places-label', 'buildings-3d']
+/** A building is drawn in parts: ground floor, walls, cornice. A click on any of them is a click on the building. */
+const BUILDING_LAYERS = ['buildings-3d', 'buildings-plinth', 'buildings-cornice']
+const CLICKABLE_LAYERS = ['issues-dot', 'issues-columns', 'places-dot', 'places-label', ...BUILDING_LAYERS]
 
 /** Layers shown in each info view. */
 const VISIBLE: Record<string, InfoView[]> = {
   'issues-heat': ['issues'],
   'issues-columns': ['issues'],
-  'issues-glow': ['overview', 'issues'],
-  'issues-dot': ['overview', 'issues', 'buildings'],
-  'issue-selected': ['overview', 'issues', 'buildings'],
+  // Reports are drawn as beacons (IssueBeacons); these flat dots stay only as a fallback layer.
+  'issues-glow': [],
+  'issues-dot': [],
+  'issue-selected': [],
   'places-dot': ['places', 'accessibility'],
   'places-label': ['places', 'accessibility'],
 }
@@ -121,18 +140,46 @@ function placesToGeoJSON(places: Place[], lang: Lang): FeatureCollection {
   }
 }
 
-/** One building shape, raised a little above the city so it covers the original. */
-function buildingGeoJSON(b: SelectedBuilding | null): FeatureCollection {
+/**
+ * A glowing shell around one building. It is a little wider and taller than the building itself:
+ * a copy of exactly the same shape would sit in the same place as the walls and roof, and the map
+ * would hide it behind them (that was the "hover does nothing / flickers" bug).
+ */
+function buildingGeoJSON(b: SelectedBuilding | null, pad: number): FeatureCollection {
   if (!b) return EMPTY
+  // Houses get pitched roofs up to ~3 m above their walls (see houseRoofs.ts); cover them too.
+  const roof = b.height >= 4 && b.height < 9 && b.minHeight === 0 ? 3.2 : 0
   return {
     type: 'FeatureCollection',
     features: [{
       type: 'Feature',
-      geometry: { type: 'MultiPolygon', coordinates: b.rings.map((ring) => [ring]) },
-      properties: { height: b.height + 0.3, base: b.minHeight },
+      geometry: { type: 'MultiPolygon', coordinates: b.rings.map((ring) => [grow(ring, pad)]) },
+      properties: { height: b.height + roof + pad, base: Math.max(0, b.minHeight - 0.2) },
     }],
   }
 }
+
+/** Moves every corner of a ring `meters` away from its centre. */
+function grow(ring: Position[], meters: number): Position[] {
+  const pts = ring.slice(0, -1)
+  const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length
+  const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length
+  const kx = 111_320 * Math.cos((cy * Math.PI) / 180)
+  const ky = 110_540
+  return ring.map(([x, y]) => {
+    const dx = (x - cx) * kx
+    const dy = (y - cy) * ky
+    const d = Math.hypot(dx, dy) || 1
+    const f = 1 + meters / d
+    return [cx + (x - cx) * f, cy + (y - cy) * f]
+  })
+}
+
+/** Same rise as the city's buildings, so a shell never towers over a building that is still growing in. */
+const SHELL_HEIGHT: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 13, 0, 14.5, ['get', 'height']]
+const SHELL_BASE: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 13, 0, 14.5, ['get', 'base']]
+const HOVER_PAD = 0.9
+const SELECTED_PAD = 0.6
 
 function pointGeoJSON(loc: { lat: number; lon: number } | null): FeatureCollection {
   if (!loc) return EMPTY
@@ -140,14 +187,15 @@ function pointGeoJSON(loc: { lat: number; lon: number } | null): FeatureCollecti
 }
 
 function moveCamera(map: MapLibreMap, focus: CityMapProps['focus']) {
-  // MapLibre uses an instant move when the user prefers reduced motion.
+  // "essential" keeps the flight even when the system asks for reduced motion; the app's own
+  // Calm setting (Settings → Animations) turns it into an instant move instead.
   if (focus) {
     // On a phone, aim above the issue panel at the bottom of the map.
     const { clientWidth, clientHeight } = map.getContainer()
     const offsetY = clientWidth <= 760 ? Math.min(0, Math.max(118, clientHeight / 3) - clientHeight / 2) : 0
-    map.flyTo({ center: [focus.lon, focus.lat], zoom: 17, pitch: 60, duration: 1400, offset: [0, offsetY] })
+    map.flyTo({ center: [focus.lon, focus.lat], zoom: 17, pitch: 60, duration: 1400, offset: [0, offsetY], essential: !isCalm() })
   } else {
-    map.flyTo({ center: CITY.center, zoom: CITY.zoom, pitch: CITY.pitch, bearing: CITY.bearing, duration: 1400 })
+    map.flyTo({ center: CITY.center, zoom: CITY.zoom, pitch: CITY.pitch, bearing: CITY.bearing, duration: 1400, essential: !isCalm() })
   }
 }
 
@@ -161,6 +209,13 @@ export function CityMap(props: CityMapProps) {
   const mapRef = useRef<MapLibreMap | null>(null)
   const popupRef = useRef<Popup | null>(null)
   const readyRef = useRef(false)
+  const [mapReady, setMapReady] = useState(false)
+  /** The real light over Dobrich (sun.ts), refreshed every minute */
+  const lookRef = useRef<SkyLook>(skyLook(props.lookAt ? new Date(props.lookAt) : lookDate(), props.overcast))
+  const ambienceRef = useRef<Ambience | null>(null)
+  const stopTreesRef = useRef<(() => void) | null>(null)
+  /** Which building the hover shell is drawn around ("" for none) */
+  const hoverKey = useRef('')
   const keyboardHintId = useId()
   // Latest props for the map's event handlers (registered once)
   const latest = useRef(props)
@@ -184,7 +239,7 @@ export function CityMap(props: CityMapProps) {
     try {
       map = new MapLibreMap({
         container: mapContainer,
-        style: createBaseStyle(latest.current.view, langRef.current, satelliteRef.current),
+        style: createBaseStyle(latest.current.view, langRef.current, satelliteRef.current, lookRef.current),
         center: CITY.center,
         zoom: CITY.zoom,
         pitch: CITY.pitch,
@@ -205,8 +260,22 @@ export function CityMap(props: CityMapProps) {
       return
     }
     mapRef.current = map
+    const handle = latest.current.mapHandle
+    if (handle) handle.current = map
     provideTextures(map)
     map.on('moveend', () => setCamera({ pitch: map.getPitch(), bearing: map.getBearing() }))
+
+    // Shadows for the buildings in view, rebuilt when the camera settles somewhere new.
+    let shadowsKey = ''
+    map.on('idle', () => {
+      if (!readyRef.current) return
+      const look = lookRef.current
+      const c = map.getCenter()
+      const key = `${c.lng.toFixed(4)},${c.lat.toFixed(4)},${map.getZoom().toFixed(1)},${look.azimuth.toFixed(0)},${look.altitude.toFixed(0)}`
+      if (key === shadowsKey) return
+      shadowsKey = key
+      updateShadows(map, look.azimuth, look.shadow > 0.02 ? look.altitude : -1)
+    })
 
     // Pitched roofs for the houses in view, rebuilt when the view or the loaded tiles change.
     let roofsKey = ''
@@ -248,6 +317,7 @@ export function CityMap(props: CityMapProps) {
     })
     map.on('webglcontextlost', () => {
       readyRef.current = false
+      setMapReady(false)
       popup.remove()
       updateStatus('error')
     })
@@ -265,17 +335,18 @@ export function CityMap(props: CityMapProps) {
       map.addSource('highlight', { type: 'geojson', data: EMPTY })
       map.addSource('building-hover', { type: 'geojson', data: EMPTY })
       map.addSource('building-selected', { type: 'geojson', data: EMPTY })
-      for (const [id, color] of [['building-hover', '#8fb4dc'], ['building-selected', '#ffc94d']]) {
+      // See-through shells: the building stays visible inside, tinted by the glow.
+      for (const [id, color, opacity] of [['building-hover', '#9fe3ff', 0.42], ['building-selected', '#ffc561', 0.6]] as const) {
         map.addLayer({
           id,
           type: 'fill-extrusion',
           source: id,
           paint: {
             'fill-extrusion-color': color,
-            'fill-extrusion-height': ['get', 'height'],
-            'fill-extrusion-base': ['get', 'base'],
-            'fill-extrusion-opacity': 0.95,
-            'fill-extrusion-vertical-gradient': true,
+            'fill-extrusion-height': SHELL_HEIGHT,
+            'fill-extrusion-base': SHELL_BASE,
+            'fill-extrusion-opacity': opacity,
+            'fill-extrusion-vertical-gradient': false,
           },
         }, 'road-labels')
       }
@@ -394,29 +465,44 @@ export function CityMap(props: CityMapProps) {
       })
 
       readyRef.current = true
+      setMapReady(true)
+      ambienceRef.current = startAmbience(map)
+      addShadowLayer(map, map.getLayer('lamps-glow') ? 'lamps-glow' : 'buildings-3d')
+      stopTreesRef.current = startTrees(map, 'buildings-3d')
+      applyLook(map, lookRef.current)
       syncAll()
       if (latest.current.cameraToken) moveCamera(map, latest.current.focus)
       updateStatus('ready')
     })
 
     // Clicks: choose a place for a new report, open an issue, or show a place's name
+    const onBeacon = (event: Event) => event.target instanceof Element && Boolean(event.target.closest('.beacon'))
     map.on('click', (e) => {
-      if (!readyRef.current) return
+      if (!readyRef.current || onBeacon(e.originalEvent)) return
       const p = latest.current
+      // A small ripple where the city was touched
+      if (!isCalm()) {
+        const ping = document.createElement('div')
+        ping.className = p.reportMode ? 'map-ping map-ping-report' : 'map-ping'
+        ping.style.left = `${e.point.x}px`
+        ping.style.top = `${e.point.y}px`
+        mapContainer.append(ping)
+        setTimeout(() => ping.remove(), 900)
+      }
       if (p.reportMode) {
         p.onPickLocation({ lat: e.lngLat.lat, lon: e.lngLat.lng })
         return
       }
       // Markers sit on top of buildings, so they win when both are under the mouse.
       const hits = map.queryRenderedFeatures(e.point, { layers: CLICKABLE_LAYERS })
-      const hit = hits.find((h) => h.layer.id !== 'buildings-3d') ?? hits[0]
+      const hit = hits.find((h) => !BUILDING_LAYERS.includes(h.layer.id)) ?? hits[0]
       if (!hit) {
         p.onSelectIssue(null)
         p.onSelectBuilding?.(null)
         popup.remove()
         return
       }
-      if (hit.layer.id === 'buildings-3d') {
+      if (BUILDING_LAYERS.includes(hit.layer.id)) {
         popup.remove()
         const building = hit.id === undefined ? null : buildingFromFeature(hit.id, hit.geometry, hit.properties, { lat: e.lngLat.lat, lon: e.lngLat.lng })
         p.onSelectIssue(null)
@@ -430,6 +516,7 @@ export function CityMap(props: CityMapProps) {
             zoom: Math.max(map.getZoom(), 16.6),
             offset: phone ? [0, -clientHeight * 0.22] : [-180, 0],
             duration: 900,
+            essential: !isCalm(),
           })
         }
       } else if (hit.layer.id === 'issues-dot' || hit.layer.id === 'issues-columns') {
@@ -479,29 +566,39 @@ export function CityMap(props: CityMapProps) {
     tooltip.className = 'map-tooltip'
     tooltip.hidden = true
     mapContainer.append(tooltip)
-    let hovered = ''
+    const keyOf = (b: SelectedBuilding | null | undefined) => (b ? `${b.center.lat.toFixed(7)},${b.center.lon.toFixed(7)}` : '')
     const setHover = (building: SelectedBuilding | null) => {
-      const key = building ? `${building.center.lat},${building.center.lon}` : ''
-      if (key === hovered || !readyRef.current) return
-      hovered = key
-      map.getSource<GeoJSONSource>('building-hover')?.setData(buildingGeoJSON(building))
+      // The selected building already glows; a second shell on it would fight with the first.
+      const shown = building && keyOf(building) !== keyOf(latest.current.selectedBuilding) ? building : null
+      const key = keyOf(shown)
+      if (key === hoverKey.current || !readyRef.current) return
+      hoverKey.current = key
+      map.getSource<GeoJSONSource>('building-hover')?.setData(buildingGeoJSON(shown, HOVER_PAD))
     }
     const hideHover = () => {
+      cancelAnimationFrame(frame)
       setHover(null)
       tooltip.hidden = true
     }
     let frame = 0
+    let dragging = false
+    map.on('dragstart', () => {
+      dragging = true
+      hideHover()
+    })
+    map.on('dragend', () => { dragging = false })
     map.on('mousemove', (e) => {
       cancelAnimationFrame(frame)
+      if (onBeacon(e.originalEvent)) return hideHover()
       frame = requestAnimationFrame(() => {
-        if (!readyRef.current || latest.current.reportMode) return hideHover()
+        if (!readyRef.current || latest.current.reportMode || dragging) return hideHover()
         const layers = CLICKABLE_LAYERS.filter((l) => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none')
         const hits = map.queryRenderedFeatures(e.point, { layers })
-        const hit = hits.find((h) => h.layer.id !== 'buildings-3d') ?? hits[0]
+        const hit = hits.find((h) => !BUILDING_LAYERS.includes(h.layer.id)) ?? hits[0]
         if (!hit) return hideHover()
         const at = { lat: e.lngLat.lat, lon: e.lngLat.lng }
         let text = ''
-        if (hit.layer.id === 'buildings-3d') {
+        if (BUILDING_LAYERS.includes(hit.layer.id)) {
           const building = buildingFromFeature(hit.id ?? 0, hit.geometry, hit.properties, at)
           setHover(building)
           if (building) text = buildingLabel(building)
@@ -516,7 +613,14 @@ export function CityMap(props: CityMapProps) {
         }
         tooltip.textContent = text
         tooltip.hidden = !text
-        tooltip.style.transform = `translate(${Math.round(e.point.x + 14)}px, ${Math.round(e.point.y + 16)}px)`
+        if (!text) return
+        // Keep the label inside the map: flip it to the other side of the pointer near the edges.
+        const { clientWidth, clientHeight } = mapContainer
+        const w = tooltip.offsetWidth
+        const h = tooltip.offsetHeight
+        const x = e.point.x + 16 + w > clientWidth - 8 ? e.point.x - 16 - w : e.point.x + 16
+        const y = e.point.y + 18 + h > clientHeight - 8 ? e.point.y - 14 - h : e.point.y + 18
+        tooltip.style.transform = `translate(${Math.round(Math.max(8, x))}px, ${Math.round(Math.max(8, y))}px)`
       })
     })
     map.getCanvas().addEventListener('mouseleave', hideHover)
@@ -527,11 +631,16 @@ export function CityMap(props: CityMapProps) {
       const l = langRef.current
       const name = info ? (l === 'en' ? info.nameEn || info.name : info.name || info.nameEn) : undefined
       const title = name || buildingUseLabel(info?.use, l) || buildingTypeLabel(info?.type, l) || tRef.current(b.height >= 12 ? 'buildingTall' : 'building')
-      return `${title} · ${Math.round(b.height)} ${l === 'bg' ? 'м' : 'm'}`
+      const floors = info?.levels ?? Math.max(1, Math.round((b.height - b.minHeight) / 3))
+      return `${title} · ${floors} ${l === 'bg' ? (floors === 1 ? 'етаж' : 'етажа') : (floors === 1 ? 'floor' : 'floors')} · ${Math.round(b.height)} ${l === 'bg' ? 'м' : 'm'}`
     }
 
     return () => {
       disposed = true
+      ambienceRef.current?.stop()
+      ambienceRef.current = null
+      stopTreesRef.current?.()
+      stopTreesRef.current = null
       clearTimeout(loadTimeout)
       readyRef.current = false
       popup.remove()
@@ -540,6 +649,7 @@ export function CityMap(props: CityMapProps) {
       if (canvasRef) canvasRef.current = null
       map.remove()
       mapRef.current = null
+      if (handle?.current === map) handle.current = null
       if (import.meta.env.DEV && debugWindow.__map === map) delete debugWindow.__map
     }
     // The map is created only once; later prop changes are applied by the effects below.
@@ -556,7 +666,12 @@ export function CityMap(props: CityMapProps) {
     map.getSource<GeoJSONSource>('places')?.setData(placesToGeoJSON(p.places, lang))
     map.getSource<GeoJSONSource>('draft')?.setData(pointGeoJSON(p.draftLocation))
     map.getSource<GeoJSONSource>('highlight')?.setData(pointGeoJSON(p.highlight ?? null))
-    map.getSource<GeoJSONSource>('building-selected')?.setData(buildingGeoJSON(p.selectedBuilding ?? null))
+    map.getSource<GeoJSONSource>('building-selected')?.setData(buildingGeoJSON(p.selectedBuilding ?? null, SELECTED_PAD))
+    if (p.selectedBuilding && hoverKey.current) {
+      // The clicked building now has its gold shell: drop the blue one, the next mouse move redraws it if needed.
+      map.getSource<GeoJSONSource>('building-hover')?.setData(EMPTY)
+      hoverKey.current = ''
+    }
     map.setFilter('issue-selected', ['==', ['get', 'id'], p.selectedIssueId ?? ''])
 
     for (const [layer, views] of Object.entries(VISIBLE)) {
@@ -565,22 +680,64 @@ export function CityMap(props: CityMapProps) {
     map.setPaintProperty('places-dot', 'circle-color', p.view === 'accessibility' ? ['get', 'wcColor'] : ['get', 'color'])
     map.setPaintProperty('buildings-3d', 'fill-extrusion-color', buildingColor(p.view))
     map.setPaintProperty('buildings-3d', 'fill-extrusion-opacity', buildingOpacity(p.view))
-    map.setPaintProperty('buildings-3d', 'fill-extrusion-pattern', buildingPattern(p.view))
-    map.setLayoutProperty('buildings-roof', 'visibility', roofVisible(p.view))
+    map.setPaintProperty('buildings-3d', 'fill-extrusion-pattern', buildingPattern(p.view, lookRef.current.night))
+    map.setPaintProperty('buildings-3d', 'fill-extrusion-base', bodyBase(p.view))
+    map.setPaintProperty('buildings-3d', 'fill-extrusion-height', bodyTop(p.view))
+    for (const layer of ['buildings-roof', 'buildings-plinth', 'buildings-cornice']) map.setLayoutProperty(layer, 'visibility', roofVisible(p.view))
+    for (const layer of GROUND_LAYERS) map.setLayoutProperty(layer, 'visibility', groundVisible(p.view, satelliteRef.current))
     map.setLayoutProperty('house-roofs', 'visibility', roofVisible(p.view))
+    if (map.getLayer('trees-3d')) map.setLayoutProperty('trees-3d', 'visibility', roofVisible(p.view))
     const sat = satelliteRef.current
     map.setLayoutProperty('satellite', 'visibility', sat ? 'visible' : 'none')
-    const satPaint = satellitePaint(p.view)
-    map.setPaintProperty('satellite', 'raster-brightness-max', satPaint['raster-brightness-max'])
-    map.setPaintProperty('satellite', 'raster-saturation', satPaint['raster-saturation'])
-    for (const layer of ['roads-minor', 'roads-major-casing', 'roads-major', 'road-centre']) map.setPaintProperty(layer, 'line-opacity', roadOpacity(sat))
+    for (const [key, value] of Object.entries(satellitePaint(p.view, lookRef.current))) map.setPaintProperty('satellite', key as 'raster-saturation', value)
+    for (const layer of ['roads-minor', 'roads-major-casing', 'roads-major', 'road-centre']) map.setPaintProperty(layer, 'line-opacity', roadOpacity(sat, p.view))
     for (const layer of ['road-labels', 'place-labels']) map.setLayoutProperty(layer, 'text-field', labelField(lang))
   }
+
+  /** Puts the sky, the light, the lamps and the shadows in line with a new look. */
+  function applyLook(map: MapLibreMap, look: SkyLook) {
+    map.setSky(look.sky)
+    map.setLight(look.light)
+    ambienceRef.current?.setLook(look.lamps)
+    // Lit windows and night roofs; plain colours (pitched roofs, trees) darken into the night.
+    map.setPaintProperty('buildings-roof', 'fill-extrusion-pattern', roofPattern(look.night))
+    map.setPaintProperty('buildings-plinth', 'fill-extrusion-pattern', plinthPattern(look.night))
+    const ground = groundPaint(look.night)
+    map.setPaintProperty('buildings-cornice', 'fill-extrusion-color', ground.cornice)
+    for (const layer of ['ground-grass', 'ground-park']) map.setPaintProperty(layer, 'fill-pattern', ground.grass)
+    map.setPaintProperty('road-asphalt', 'line-pattern', ground.asphalt)
+    map.setPaintProperty('road-paving', 'line-pattern', ground.paving)
+    map.setPaintProperty('road-sidewalk', 'line-color', ground.sidewalk)
+    map.setPaintProperty('road-markings', 'line-color', ground.markings)
+    map.setPaintProperty('building-ao', 'line-opacity', ['interpolate', ['linear'], ['zoom'], 15, 0, 16, ground.ao])
+    map.setPaintProperty('house-roofs', 'fill-extrusion-color', nightColor(['get', 'color'], look.night))
+    if (map.getLayer('trees-3d')) map.setPaintProperty('trees-3d', 'fill-extrusion-color', nightColor(['get', 'color'], look.night))
+    if (map.getLayer(SHADOW_LAYER)) {
+      map.setPaintProperty(SHADOW_LAYER, 'fill-opacity', ['interpolate', ['linear'], ['zoom'], 14.6, 0, 15.1, 0.36 * look.shadow])
+      updateShadows(map, look.azimuth, look.shadow > 0.02 ? look.altitude : -1)
+    }
+  }
+
+  // The real sun moves: refresh the light every minute (and at once when the weather turns grey).
+  useEffect(() => {
+    const refresh = () => {
+      const map = mapRef.current
+      lookRef.current = skyLook(props.lookAt ? new Date(props.lookAt) : lookDate(), props.overcast)
+      if (!map || !readyRef.current) return
+      applyLook(map, lookRef.current)
+      syncAll()
+    }
+    refresh()
+    const timer = setInterval(refresh, 60_000)
+    return () => clearInterval(timer)
+    // applyLook and syncAll read the latest values from refs.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.overcast, props.lookAt, mapReady])
 
   // A slow turn around the city behind the main menu.
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !props.spin || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (!map || !props.spin || isCalm()) return
     let frame = 0
     let last = performance.now()
     const turn = (now: number) => {
@@ -639,6 +796,19 @@ export function CityMap(props: CityMapProps) {
   return (
     <>
       <div ref={container} className="city-map" aria-label={t('mapLabel')} role="region" />
+      <IssueBeacons
+        map={mapRef}
+        ready={mapReady}
+        issues={props.issues}
+        selectedId={props.selectedIssueId}
+        visible={BEACON_VIEWS.includes(props.view)}
+        passive={props.reportMode}
+        onSelect={(id) => {
+          popupRef.current?.remove()
+          props.onSelectBuilding?.(null)
+          props.onSelectIssue(id)
+        }}
+      />
       <MapControls map={mapRef} pitch={camera.pitch} bearing={camera.bearing} satellite={satellite} onSatellite={setSatellite} />
       {props.reportMode && <span id={keyboardHintId} hidden>{t('reportKeyboardHint')}</span>}
     </>
