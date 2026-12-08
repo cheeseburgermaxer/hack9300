@@ -1,6 +1,5 @@
 import type { ExpressionSpecification, StyleSpecification } from 'maplibre-gl'
 import type { InfoView, Lang } from '../types'
-import { roofColor, textureExpression } from './buildingTextures'
 
 // A dark, city-builder style base map made from free OpenFreeMap vector tiles
 // (OpenStreetMap data, no API key needed).
@@ -20,29 +19,6 @@ const C = {
   labelHalo: '#0d1219',
 }
 
-/** Building colors in every info view. In "buildings" view, color shows height (blue = low, orange = high). */
-export function buildingColor(view: InfoView): ExpressionSpecification | string {
-  return viewColor(view)
-}
-
-function viewColor(view: InfoView): ExpressionSpecification | string {
-  const h: ExpressionSpecification = ['coalesce', ['get', 'render_height'], 6]
-  switch (view) {
-    case 'buildings':
-      return ['interpolate', ['linear'], h, 3, '#1556c9', 8, '#1e9bdc', 14, '#3fd0d4', 20, '#ffb547', 32, '#ff7a1a', 50, '#ff4d1a']
-    case 'overview':
-      return ['interpolate', ['linear'], h, 3, '#2c3d52', 12, '#3d5675', 25, '#55779f', 45, '#7096c2']
-    default:
-      // Keep rooflines visible against the ground while the data layers stand out.
-      return ['interpolate', ['linear'], h, 3, '#2b394b', 30, '#42546a']
-  }
-}
-
-/** Facade textures (windows) in the overview; plain colors in the data views so the data stands out. */
-export function buildingPattern(view: InfoView): ExpressionSpecification | undefined {
-  return view === 'overview' ? textureExpression : undefined
-}
-
 /** The real aerial photo under the city: bright in the overview, dimmed in the data views. */
 export function satellitePaint(view: InfoView) {
   return {
@@ -52,20 +28,9 @@ export function satellitePaint(view: InfoView) {
   }
 }
 
-/** Over the aerial photo, roads become thin see-through guides. */
-export function roadOpacity(satelliteOn: boolean) {
-  return satelliteOn ? 0.45 : 1
-}
-
-/** A thin slab on top of each textured building, so roofs are not covered in windows. */
-export function roofVisible(view: InfoView) {
-  return view === 'overview' ? 'visible' : 'none'
-}
-
-const BUILDING_HEIGHT: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 13, 0, 14.5, ['coalesce', ['get', 'render_height'], 6]]
-
-export function buildingOpacity(view: InfoView) {
-  return view === 'buildings' || view === 'overview' ? 0.95 : 0.88
+/** Over the aerial photo, roads are see-through guides that fade out up close, where the photo shows the real street. */
+export function roadOpacity(satelliteOn: boolean): ExpressionSpecification | number {
+  return satelliteOn ? ['interpolate', ['linear'], ['zoom'], 15, 0.45, 17.5, 0.18, 19, 0.06] : 1
 }
 
 function nameField(lang: Lang): ExpressionSpecification {
@@ -89,7 +54,6 @@ export function createBaseStyle(view: InfoView, lang: Lang, satelliteOn: boolean
         maxzoom: 18,
         attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
       },
-      'house-roofs': { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
     },
     // Light fixed to the map, like a low sun from the south-west: walls facing it are brighter as the camera turns.
     light: { anchor: 'map', color: '#fff4e0', intensity: 0.5, position: [1.5, 210, 40] },
@@ -139,7 +103,7 @@ export function createBaseStyle(view: InfoView, lang: Lang, satelliteOn: boolean
         type: 'raster',
         source: 'satellite',
         layout: { visibility: satelliteOn ? 'visible' : 'none' },
-        paint: satellitePaint(view),
+        paint: { ...satellitePaint(view), 'raster-resampling': 'linear', 'raster-fade-duration': 120 },
       },
       {
         id: 'roads-minor',
@@ -194,48 +158,6 @@ export function createBaseStyle(view: InfoView, lang: Lang, satelliteOn: boolean
         'source-layer': 'transportation',
         filter: ['==', ['get', 'class'], 'rail'],
         paint: { 'line-color': C.rail, 'line-width': 1.5, 'line-dasharray': [3, 3] },
-      },
-      {
-        id: 'buildings-3d',
-        type: 'fill-extrusion',
-        source: 'omt',
-        'source-layer': 'building',
-        minzoom: 13,
-        paint: {
-          'fill-extrusion-color': buildingColor(view),
-          'fill-extrusion-height': BUILDING_HEIGHT,
-          'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-          'fill-extrusion-opacity': buildingOpacity(view),
-          'fill-extrusion-vertical-gradient': true,
-          ...(buildingPattern(view) ? { 'fill-extrusion-pattern': buildingPattern(view) } : {}),
-        },
-      },
-      {
-        id: 'buildings-roof',
-        type: 'fill-extrusion',
-        source: 'omt',
-        'source-layer': 'building',
-        minzoom: 14.5,
-        layout: { visibility: roofVisible(view) },
-        paint: {
-          'fill-extrusion-color': roofColor,
-          // Shown from zoom 14.5, where buildings have their full height.
-          'fill-extrusion-base': ['coalesce', ['get', 'render_height'], 6],
-          'fill-extrusion-height': ['+', ['coalesce', ['get', 'render_height'], 6], 0.3],
-          'fill-extrusion-opacity': 0.95,
-        },
-      },
-      {
-        id: 'house-roofs',
-        type: 'fill-extrusion',
-        source: 'house-roofs',
-        layout: { visibility: roofVisible(view) },
-        paint: {
-          'fill-extrusion-color': ['get', 'color'],
-          'fill-extrusion-base': ['get', 'base'],
-          'fill-extrusion-height': ['get', 'top'],
-          'fill-extrusion-opacity': 1,
-        },
       },
       {
         id: 'road-labels',

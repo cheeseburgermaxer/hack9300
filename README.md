@@ -8,6 +8,7 @@ A 3D map of Dobrich in a city-builder style, with a strategy game on top. Reside
 
 - **Main menu**: a title screen over the slowly turning city (Explore the city · Play as the mayor / Continue · New term · How to play · Settings · About). `Esc` on the map or the 9300 logo opens it again as a pause menu. Settings: language, sound, news pop-ups, reset all data.
 - **Building details**: click any building for a card with its type, address, height, floors, footprint, what is inside, open reports and places within 100 m, a *Report a problem here* button and a link to OpenStreetMap. Details for ~6 800 buildings come from OpenStreetMap (`src/data/buildings.json`, loaded only on the first click; refresh with `npm run fetch-buildings`).
+- **3D city**: all ~13 400 buildings of Dobrich from OpenStreetMap with their exact outlines, drawn with WebGL: textured facades whose windows match each building's real floors (panel blocks, houses, shops, halls, garages, churches…), hipped tile roofs, flat roofs with parapets, ~43 000 trees, and windows that light up in the evening. Missing floor counts are taken from nearby buildings of the same kind. Over the aerial photo, zoom stops at 19.5 because the photos of Dobrich end at zoom 18. Refresh the data with `npm run fetch-city3d`.
 - **Info views** (top): Overview · Issues (heat map + 3D columns, taller = more votes) · Places · Buildings (colored by height) · Accessibility
 - **Stats panel** (left), **issue list / details** (right), **toolbar** (bottom) with live clock and Dobrich weather
 - **Bulgarian / English** switch (bottom right)
@@ -75,6 +76,8 @@ Open the address it prints (usually http://localhost:5173).
 | `src/data/seedIssues.ts` | Demo reports shown on first launch |
 | `src/data/places.json` | Real places from OpenStreetMap. Refresh with `npm run fetch-places` |
 | `src/data/buildings.json` | Building details from OpenStreetMap. Refresh with `npm run fetch-buildings` |
+| `src/map/city3d/` | The 3D city: `CityLayer.ts` (WebGL drawing, hover/click), `city.worker.ts` (walls, roofs, trees), `textures.ts` (facades and roofs drawn in code), `styles.ts` |
+| `public/data/city3d.json` | Building outlines, floors, roofs and trees. Refresh with `npm run fetch-city3d` |
 | `src/styles.css` | All styling |
 
 ### What to do next

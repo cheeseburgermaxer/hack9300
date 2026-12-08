@@ -8,10 +8,9 @@ import { CATEGORIES, CITY, PLACE_KINDS, STATUS_COLORS, WHEELCHAIR_COLORS } from 
 import { placeName } from '../geo'
 import { useLang } from '../i18n'
 import type { InfoView, Issue, Lang, Place, PlaceKind } from '../types'
-import { buildingFromFeature, buildingTypeLabel, buildingUseLabel, findDetails, loadBuildingDetails, loadedBuildingDetails, type SelectedBuilding } from '../buildings'
-import { provideTextures } from './buildingTextures'
-import { buildingColor, buildingOpacity, buildingPattern, createBaseStyle, labelField, roadOpacity, roofVisible, satellitePaint } from './mapStyle'
-import { houseRoofs } from './houseRoofs'
+import { buildingTypeLabel, buildingUseLabel, findDetails, loadBuildingDetails, loadedBuildingDetails, type SelectedBuilding } from '../buildings'
+import { CityLayer, type CityBuildingInfo } from './city3d/CityLayer'
+import { createBaseStyle, labelField, roadOpacity, satellitePaint } from './mapStyle'
 
 // Vite needs the map's background worker file to be given explicitly.
 setWorkerUrl(workerUrl)
@@ -42,7 +41,11 @@ export interface CityMapProps {
 }
 
 const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] }
-const CLICKABLE_LAYERS = ['issues-dot', 'issues-columns', 'places-dot', 'places-label', 'buildings-3d']
+const CLICKABLE_LAYERS = ['issues-dot', 'issues-columns', 'places-dot', 'places-label']
+
+function toSelected(b: CityBuildingInfo): SelectedBuilding {
+  return { id: b.id, center: b.center, height: b.ridge, minHeight: b.base, areaM2: b.areaM2, rings: [b.ring] }
+}
 
 /** Layers shown in each info view. */
 const VISIBLE: Record<string, InfoView[]> = {
@@ -121,19 +124,6 @@ function placesToGeoJSON(places: Place[], lang: Lang): FeatureCollection {
   }
 }
 
-/** One building shape, raised a little above the city so it covers the original. */
-function buildingGeoJSON(b: SelectedBuilding | null): FeatureCollection {
-  if (!b) return EMPTY
-  return {
-    type: 'FeatureCollection',
-    features: [{
-      type: 'Feature',
-      geometry: { type: 'MultiPolygon', coordinates: b.rings.map((ring) => [ring]) },
-      properties: { height: b.height + 0.3, base: b.minHeight },
-    }],
-  }
-}
-
 function pointGeoJSON(loc: { lat: number; lon: number } | null): FeatureCollection {
   if (!loc) return EMPTY
   return { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [loc.lon, loc.lat] }, properties: {} }] }
@@ -159,6 +149,7 @@ export function CityMap(props: CityMapProps) {
   const satelliteRef = useRef(satellite)
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
+  const cityRef = useRef<CityLayer | null>(null)
   const popupRef = useRef<Popup | null>(null)
   const readyRef = useRef(false)
   const keyboardHintId = useId()
@@ -191,6 +182,8 @@ export function CityMap(props: CityMapProps) {
         bearing: CITY.bearing,
         maxBounds: CITY.bounds,
         maxPitch: 75,
+        // The aerial photos over Dobrich stop at zoom 18; past ~19.5 they turn to mush.
+        maxZoom: 19.5,
         attributionControl: { compact: true },
         locale: {
           'Map.Title': tRef.current('mapCanvasLabel'),
@@ -205,19 +198,7 @@ export function CityMap(props: CityMapProps) {
       return
     }
     mapRef.current = map
-    provideTextures(map)
     map.on('moveend', () => setCamera({ pitch: map.getPitch(), bearing: map.getBearing() }))
-
-    // Pitched roofs for the houses in view, rebuilt when the view or the loaded tiles change.
-    let roofsKey = ''
-    map.on('idle', () => {
-      if (!readyRef.current || latest.current.view !== 'overview') return
-      const c = map.getCenter()
-      const key = `${c.lng.toFixed(4)},${c.lat.toFixed(4)},${map.getZoom().toFixed(1)},${map.getBearing().toFixed(0)},${map.getPitch().toFixed(0)}`
-      if (key === roofsKey) return
-      roofsKey = key
-      map.getSource<GeoJSONSource>('house-roofs')?.setData(houseRoofs(map))
-    })
     const canvas = map.getCanvas()
     canvas.tabIndex = -1
     if (canvasRef) canvasRef.current = canvas
@@ -263,22 +244,9 @@ export function CityMap(props: CityMapProps) {
       map.addSource('places', { type: 'geojson', data: EMPTY })
       map.addSource('draft', { type: 'geojson', data: EMPTY })
       map.addSource('highlight', { type: 'geojson', data: EMPTY })
-      map.addSource('building-hover', { type: 'geojson', data: EMPTY })
-      map.addSource('building-selected', { type: 'geojson', data: EMPTY })
-      for (const [id, color] of [['building-hover', '#8fb4dc'], ['building-selected', '#ffc94d']]) {
-        map.addLayer({
-          id,
-          type: 'fill-extrusion',
-          source: id,
-          paint: {
-            'fill-extrusion-color': color,
-            'fill-extrusion-height': ['get', 'height'],
-            'fill-extrusion-base': ['get', 'base'],
-            'fill-extrusion-opacity': 0.95,
-            'fill-extrusion-vertical-gradient': true,
-          },
-        }, 'road-labels')
-      }
+      const city = new CityLayer(`${import.meta.env.BASE_URL}data/city3d.json`, () => syncAll())
+      cityRef.current = city
+      map.addLayer(city, 'road-labels')
 
       map.addLayer({
         id: 'issues-heat',
@@ -408,17 +376,18 @@ export function CityMap(props: CityMapProps) {
         return
       }
       // Markers sit on top of buildings, so they win when both are under the mouse.
-      const hits = map.queryRenderedFeatures(e.point, { layers: CLICKABLE_LAYERS })
-      const hit = hits.find((h) => h.layer.id !== 'buildings-3d') ?? hits[0]
-      if (!hit) {
+      const layers = CLICKABLE_LAYERS.filter((l) => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none')
+      const hit = map.queryRenderedFeatures(e.point, { layers })[0]
+      const cityHit = hit ? null : (cityRef.current?.info(cityRef.current.pick(e.point.x, e.point.y)) ?? null)
+      if (!hit && !cityHit) {
         p.onSelectIssue(null)
         p.onSelectBuilding?.(null)
         popup.remove()
         return
       }
-      if (hit.layer.id === 'buildings-3d') {
+      if (cityHit) {
         popup.remove()
-        const building = hit.id === undefined ? null : buildingFromFeature(hit.id, hit.geometry, hit.properties, { lat: e.lngLat.lat, lon: e.lngLat.lng })
+        const building = toSelected(cityHit)
         p.onSelectIssue(null)
         p.onSelectBuilding?.(building)
         if (building) {
@@ -432,6 +401,8 @@ export function CityMap(props: CityMapProps) {
             duration: 900,
           })
         }
+      } else if (!hit) {
+        return
       } else if (hit.layer.id === 'issues-dot' || hit.layer.id === 'issues-columns') {
         p.onSelectIssue(String(hit.properties.id))
         popup.remove()
@@ -484,7 +455,7 @@ export function CityMap(props: CityMapProps) {
       const key = building ? `${building.center.lat},${building.center.lon}` : ''
       if (key === hovered || !readyRef.current) return
       hovered = key
-      map.getSource<GeoJSONSource>('building-hover')?.setData(buildingGeoJSON(building))
+      cityRef.current?.setHover(building ? (cityRef.current.indexOf(building.id) ?? -1) : -1)
     }
     const hideHover = () => {
       setHover(null)
@@ -496,18 +467,19 @@ export function CityMap(props: CityMapProps) {
       frame = requestAnimationFrame(() => {
         if (!readyRef.current || latest.current.reportMode) return hideHover()
         const layers = CLICKABLE_LAYERS.filter((l) => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none')
-        const hits = map.queryRenderedFeatures(e.point, { layers })
-        const hit = hits.find((h) => h.layer.id !== 'buildings-3d') ?? hits[0]
-        if (!hit) return hideHover()
-        const at = { lat: e.lngLat.lat, lon: e.lngLat.lng }
+        const hit = map.queryRenderedFeatures(e.point, { layers })[0]
+        const cityHit = hit ? null : (cityRef.current?.info(cityRef.current.pick(e.point.x, e.point.y)) ?? null)
+        if (!hit && !cityHit) return hideHover()
         let text = ''
-        if (hit.layer.id === 'buildings-3d') {
-          const building = buildingFromFeature(hit.id ?? 0, hit.geometry, hit.properties, at)
+        if (cityHit) {
+          const building = toSelected(cityHit)
           setHover(building)
           if (building) text = buildingLabel(building)
         } else {
           setHover(null)
-          if (hit.layer.id.startsWith('issues')) {
+          if (!hit) {
+            text = ''
+          } else if (hit.layer.id.startsWith('issues')) {
             const issue = latest.current.issues.find((i) => i.id === String(hit.properties.id))
             text = issue ? issueTitleRef.current(issue) : ''
           } else {
@@ -556,18 +528,14 @@ export function CityMap(props: CityMapProps) {
     map.getSource<GeoJSONSource>('places')?.setData(placesToGeoJSON(p.places, lang))
     map.getSource<GeoJSONSource>('draft')?.setData(pointGeoJSON(p.draftLocation))
     map.getSource<GeoJSONSource>('highlight')?.setData(pointGeoJSON(p.highlight ?? null))
-    map.getSource<GeoJSONSource>('building-selected')?.setData(buildingGeoJSON(p.selectedBuilding ?? null))
     map.setFilter('issue-selected', ['==', ['get', 'id'], p.selectedIssueId ?? ''])
 
     for (const [layer, views] of Object.entries(VISIBLE)) {
       map.setLayoutProperty(layer, 'visibility', views.includes(p.view) ? 'visible' : 'none')
     }
     map.setPaintProperty('places-dot', 'circle-color', p.view === 'accessibility' ? ['get', 'wcColor'] : ['get', 'color'])
-    map.setPaintProperty('buildings-3d', 'fill-extrusion-color', buildingColor(p.view))
-    map.setPaintProperty('buildings-3d', 'fill-extrusion-opacity', buildingOpacity(p.view))
-    map.setPaintProperty('buildings-3d', 'fill-extrusion-pattern', buildingPattern(p.view))
-    map.setLayoutProperty('buildings-roof', 'visibility', roofVisible(p.view))
-    map.setLayoutProperty('house-roofs', 'visibility', roofVisible(p.view))
+    cityRef.current?.setMode(p.view === 'overview' ? 'real' : p.view === 'buildings' ? 'height' : 'muted')
+    cityRef.current?.setSelected(p.selectedBuilding ? Number(p.selectedBuilding.id) : null)
     const sat = satelliteRef.current
     map.setLayoutProperty('satellite', 'visibility', sat ? 'visible' : 'none')
     const satPaint = satellitePaint(p.view)

@@ -9,9 +9,11 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "fetch-places": "node scripts/fetch-places.mjs",
-    "fetch-buildings": "node scripts/fetch-buildings.mjs"
+    "fetch-buildings": "node scripts/fetch-buildings.mjs",
+    "fetch-city3d": "node scripts/fetch-city3d.mjs"
   },
   "dependencies": {
+    "earcut": "^3.2.4",
     "lucide-react": "^1.88.0",
     "maplibre-gl": "^6.21.0",
     "react": "^19.3.1",
