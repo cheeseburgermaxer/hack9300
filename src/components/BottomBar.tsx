@@ -92,6 +92,7 @@ export function BottomBar({ issues, weather, unreadNews, newsOpen, newsButtonRef
           title={t('news')}
         >
           <Newspaper size={18} aria-hidden />
+          <span className="tool-label" aria-hidden>{t('news')}</span>
           {unreadNews > 0 && <span className="badge-count" aria-hidden>{unreadNews > 9 ? '9+' : unreadNews}</span>}
         </button>
         <button
@@ -104,9 +105,11 @@ export function BottomBar({ issues, weather, unreadNews, newsOpen, newsButtonRef
           aria-disabled={locating}
         >
           <LocateFixed size={18} aria-hidden className={locating ? 'pulse-icon' : ''} />
+          <span className="tool-label" aria-hidden>{t('myLocationShort')}</span>
         </button>
         <button className="tool-btn icon-only camera-btn" onClick={onResetCamera} title={t('resetCamera')} aria-label={t('resetCamera')}>
-          <Compass size={18} />
+          <Compass size={18} aria-hidden />
+          <span className="tool-label" aria-hidden>{t('resetCameraShort')}</span>
         </button>
         <button
           type="button"
@@ -120,6 +123,7 @@ export function BottomBar({ issues, weather, unreadNews, newsOpen, newsButtonRef
           aria-haspopup="dialog"
         >
           <CircleQuestionMark size={18} aria-hidden />
+          <span className="tool-label" aria-hidden>{t('helpShort')}</span>
         </button>
         <div className="lang-toggle" role="group" aria-label={t('language')}>
           {(['bg', 'en'] as const).map((l) => (

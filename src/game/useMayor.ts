@@ -279,6 +279,20 @@ export function useMayor(
     }
   }
 
+  /** From the menu: give up the current term and start week 1 again. Level and policies stay. */
+  const restartTerm = useCallback((): MayorResult => {
+    const current = stateRef.current
+    if (!current) return null
+    try {
+      const next = newTerm(store.getAll(), current)
+      stage(next)
+      update(next)
+      return null
+    } catch (error) {
+      return storageMessage(error)
+    }
+  }, [update])
+
   const liveApproval = approval(issues, state ? moodOf(state) : 0)
   const approvalNow = state?.over ? state.history.at(-1) ?? liveApproval : liveApproval
   return {
@@ -289,6 +303,7 @@ export function useMayor(
     weekBlocked,
     repair,
     endWeek,
+    restartTerm,
     choose,
     policy,
     tutorial,

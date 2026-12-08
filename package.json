@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "fetch-places": "node scripts/fetch-places.mjs"
+    "fetch-places": "node scripts/fetch-places.mjs",
+    "fetch-buildings": "node scripts/fetch-buildings.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.88.0",

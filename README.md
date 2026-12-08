@@ -6,6 +6,8 @@ Our project for **Hack 9300**, the Dobrich hackathon (11–12 December, Реги
 
 A 3D map of Dobrich in a city-builder style, with a strategy game on top. Residents **report problems** (broken street lights, potholes, trash, broken playgrounds…) by picking a category and clicking the spot on the map, **support** other people's reports, and see **real places** in the city (playgrounds, parks, bus stops, schools, health, culture, sport) with accessibility data from OpenStreetMap. In **Mayor mode** you run the city yourself: a budget, repairs that take time, weekly turns and tough decisions.
 
+- **Main menu**: a title screen over the slowly turning city (Explore the city · Play as the mayor / Continue · New term · How to play · Settings · About). `Esc` on the map or the 9300 logo opens it again as a pause menu. Settings: language, sound, news pop-ups, reset all data.
+- **Building details**: click any building for a card with its type, address, height, floors, footprint, what is inside, open reports and places within 100 m, a *Report a problem here* button and a link to OpenStreetMap. Details for ~6 800 buildings come from OpenStreetMap (`src/data/buildings.json`, loaded only on the first click; refresh with `npm run fetch-buildings`).
 - **Info views** (top): Overview · Issues (heat map + 3D columns, taller = more votes) · Places · Buildings (colored by height) · Accessibility
 - **Stats panel** (left), **issue list / details** (right), **toolbar** (bottom) with live clock and Dobrich weather
 - **Bulgarian / English** switch (bottom right)
@@ -64,12 +66,15 @@ Open the address it prints (usually http://localhost:5173).
 | `src/components/` | Panels: `StatsPanel`, `IssuePanel`, `ReportForm`, `ViewMenu`, `BottomBar`, `SearchBox`, `HelpDialog` |
 | `src/news/` | News pop-ups: `news.ts` decides *when* a story appears, `useNews.ts` keeps the queue and inbox, `NewsPopup` / `NewsInbox` / `NewsArt` draw them |
 | `src/game/` | Mayor mode: `mayor.ts` (rules and numbers), `progress.ts` (levels, policies, tutorial), `voices.ts` (residents' messages), `useMayor.ts` (game state), `useWeekClock.ts` (pause / play / fast), `sound.ts` (sound effects), and the UI: `MayorPanel`, `PoliciesDialog`, `CityVoice`, `Advisor` |
+| `src/components/MainMenu.tsx` | Title screen, pause menu, settings, how to play |
+| `src/components/BuildingPanel.tsx`, `src/buildings.ts` | Building details card; matching a clicked building to its OpenStreetMap data |
 | `src/geo.ts` | Distances, nearest landmark, similar reports nearby |
 | `src/i18n.tsx` | **Every text in both languages.** Add new texts here |
 | `src/config.ts` | City position, category colors and icons |
 | `src/data/issueStore.ts` | Where reports are saved (in the browser for now) |
 | `src/data/seedIssues.ts` | Demo reports shown on first launch |
 | `src/data/places.json` | Real places from OpenStreetMap. Refresh with `npm run fetch-places` |
+| `src/data/buildings.json` | Building details from OpenStreetMap. Refresh with `npm run fetch-buildings` |
 | `src/styles.css` | All styling |
 
 ### What to do next

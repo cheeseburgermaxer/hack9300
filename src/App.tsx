@@ -1,6 +1,9 @@
-import { Crosshair, LoaderCircle, MapPin, TriangleAlert } from 'lucide-react'
+import { Building2, Crosshair, LoaderCircle, MapPin, Menu, TriangleAlert } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BottomBar } from './components/BottomBar'
+import { BuildingPanel } from './components/BuildingPanel'
+import { MainMenu } from './components/MainMenu'
+import type { SelectedBuilding } from './buildings'
 import { HelpDialog } from './components/HelpDialog'
 import { IssuePanel } from './components/IssuePanel'
 import { ReportForm } from './components/ReportForm'
@@ -71,6 +74,8 @@ export default function App() {
   const [helpOpen, setHelpOpen] = useState(false)
   const [policiesOpen, setPoliciesOpen] = useState(false)
   const [locating, setLocating] = useState(false)
+  const [menu, setMenu] = useState<'start' | 'pause' | null>('start')
+  const [building, setBuilding] = useState<SelectedBuilding | null>(null)
   const weekBlocked = reportMode ? 'finishReportFirst' : newsOpen ? 'closeNewsFirst' : null
   const mayor = useMayor(issues, places, isMayor, news.push, news.open, setToast, weekBlocked)
   const reportButtonRef = useRef<HTMLButtonElement>(null)
@@ -82,8 +87,8 @@ export default function App() {
   const modalWasOpen = useRef(false)
   const pickingLocation = reportMode && !draft
   const emptyPlacesView = places.length === 0 && (view === 'places' || view === 'accessibility')
-  const newsOnScreen = news.current && !reportMode && !helpOpen && !newsOpen && !policiesOpen ? news.current : null
-  const modalOpen = Boolean(newsOnScreen || helpOpen || policiesOpen)
+  const newsOnScreen = news.current && !menu && !reportMode && !helpOpen && !newsOpen && !policiesOpen ? news.current : null
+  const modalOpen = Boolean(menu || newsOnScreen || helpOpen || policiesOpen)
   // Time runs only while the mayor can see the city: pop-ups, dialogs and reporting pause it.
   const { endWeek } = mayor
   const clock = useWeekClock(
@@ -126,6 +131,7 @@ export default function App() {
 
   const selectIssue = useCallback((id: string | null) => {
     setSelectedId(id)
+    if (id !== null) setBuilding(null)
     setActionError(null)
     setHighlight(null)
     const url = new URL(window.location.href)
@@ -198,6 +204,13 @@ export default function App() {
     setReportCategory(category)
     setReportMode(true)
     selectIssue(null)
+    setBuilding(null)
+  }
+
+  /** From a building's details: report a problem at that building. */
+  const reportAtBuilding = (at: LatLon) => {
+    startReport()
+    setDraft(at)
   }
 
   const toggleReport = () => {
@@ -291,6 +304,7 @@ export default function App() {
   const pickPlace = (place: Place) => {
     if (view !== 'places' && view !== 'accessibility') setView('places')
     selectIssue(null)
+    setBuilding(null)
     setHighlight(place)
     flyTo(place)
   }
@@ -315,6 +329,12 @@ export default function App() {
   const repair = (issue: Issue, urgent: boolean) => {
     const result = mayor.repair(issue, urgent)
     if (result) setToast(result)
+  }
+
+  /** Close the menu; from the title screen, also turn the camera back to the usual view. */
+  const leaveMenu = () => {
+    if (menu === 'start') flyTo(null)
+    setMenu(null)
   }
 
   const resetCamera = () => {
@@ -351,7 +371,9 @@ export default function App() {
         if (newsOpen) closeNews()
         else if (reportMode) cancelReport()
         else if (selectedId !== null) selectIssue(null)
-        else setHighlight(null)
+        else if (building) setBuilding(null)
+        else if (highlight) setHighlight(null)
+        else setMenu('pause')
         return
       }
       const target = e.target
@@ -380,7 +402,7 @@ export default function App() {
   return (
     <>
       <div
-        className="app"
+        className={`app ${menu === 'start' ? 'app-intro' : ''}`}
         inert={modalOpen}
         onFocusCapture={(event) => {
           if (event.target instanceof HTMLElement) lastHudFocus.current = event.target
@@ -401,12 +423,16 @@ export default function App() {
           onPickLocation={pickReportLocation}
           onStatusChange={setMapStatus}
           canvasRef={canvasRef}
+          selectedBuilding={building}
+          onSelectBuilding={setBuilding}
+          spin={menu === 'start'}
         />
 
         <header className="top-left">
-          <div className="logo" aria-hidden>
-            <span>{t('cityCode')}</span>
-          </div>
+          <button type="button" className="logo menu-trigger" onClick={() => setMenu('pause')} aria-label={t('menuOpen')} title={t('menu')}>
+            <span className="logo-code" aria-hidden>{t('cityCode')}</span>
+            <Menu className="logo-menu" size={20} aria-hidden />
+          </button>
           <div>
             <h1>{t('appName')}</h1>
             <p>{t('appTagline')}</p>
@@ -440,6 +466,16 @@ export default function App() {
               onCancel={() => cancelReport()}
               submitError={submitError}
               onClearSubmitError={() => setSubmitError(null)}
+            />
+          ) : building ? (
+            <BuildingPanel
+              building={building}
+              issues={issues}
+              places={places}
+              onClose={() => setBuilding(null)}
+              onPickIssue={pickIssue}
+              onPickPlace={pickPlace}
+              onReportHere={() => reportAtBuilding(building.center)}
             />
           ) : (
             <IssuePanel
@@ -486,6 +522,11 @@ export default function App() {
           {locating && (
             <div className="map-message" role="status">
               <LoaderCircle className="map-spinner" size={16} aria-hidden /> {t('locating')}
+            </div>
+          )}
+          {view === 'buildings' && !building && !reportMode && mapStatus === 'ready' && (
+            <div className="map-message building-hint" role="status">
+              <Building2 size={16} aria-hidden /> {t('buildingClickHint')}
             </div>
           )}
           {emptyPlacesView && !reportMode && mapStatus === 'ready' && (
@@ -537,6 +578,30 @@ export default function App() {
 
       {popupItem && (
         <NewsPopup key={popupItem.id} item={popupItem} issues={issues} position={news.position} onAction={onNewsAction} onSkipAll={news.dismissAll} />
+      )}
+      {menu && (
+        <MainMenu
+          mode={menu}
+          role={role}
+          mayor={mayor}
+          popupsEnabled={news.popupsEnabled}
+          onTogglePopups={news.setPopups}
+          onResume={() => setMenu(null)}
+          onExplore={() => {
+            setRole('resident')
+            leaveMenu()
+          }}
+          onPlay={() => {
+            setRole('mayor')
+            leaveMenu()
+          }}
+          onNewTerm={() => {
+            const result = mayor.restartTerm()
+            if (result) setToast(result)
+            setRole('mayor')
+            leaveMenu()
+          }}
+        />
       )}
       {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
       {policiesOpen && <PoliciesDialog mayor={mayor} onClose={() => setPoliciesOpen(false)} />}
