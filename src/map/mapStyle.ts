@@ -20,11 +20,12 @@ const C = {
 }
 
 /** The real aerial photo under the city: bright in the overview, dimmed in the data views. */
-export function satellitePaint(view: InfoView) {
+export function satellitePaint(view: InfoView, night = 0) {
   return {
-    'raster-brightness-max': view === 'overview' ? 0.95 : 0.4,
-    'raster-saturation': view === 'overview' ? 0 : -0.5,
-    'raster-contrast': 0.05,
+    'raster-brightness-max': (view === 'overview' ? 0.95 : 0.4) * (1 - 0.46 * night),
+    'raster-brightness-min': 0.045 * night,
+    'raster-saturation': (view === 'overview' ? 0 : -0.5) - 0.33 * night,
+    'raster-contrast': 0.05 + 0.12 * night,
   }
 }
 
@@ -104,6 +105,11 @@ export function createBaseStyle(view: InfoView, lang: Lang, satelliteOn: boolean
         source: 'satellite',
         layout: { visibility: satelliteOn ? 'visible' : 'none' },
         paint: { ...satellitePaint(view), 'raster-resampling': 'linear', 'raster-fade-duration': 120 },
+      },
+      {
+        id: 'night-tint',
+        type: 'background',
+        paint: { 'background-color': '#182b55', 'background-opacity': 0 },
       },
       {
         id: 'roads-minor',

@@ -143,9 +143,10 @@ void main() {
   vec3 col = shadeLight(albedo, n, ao);
   vec3 view = normalize(uCamera - vPos);
   float fres = pow(1.0 - clamp(dot(n, view), 0.0, 1.0), 3.0);
-  col += glassW * (0.08 + fres * 0.42) * vec3(0.55, 0.64, 0.74) * (1.0 - uNight * 0.75);
-  float on = step(hash12(cell * 1.73 + vec2(vBid * 0.37, 4.1)), uNight * 0.42) * glassW;
-  col = mix(col, vec3(1.0, 0.8, 0.5) * (0.8 + 0.35 * h), on * 0.92);
+  col += glassW * (0.08 + fres * 0.42) * vec3(0.55, 0.64, 0.74) * (1.0 - uNight * 0.68);
+  float on = step(hash12(cell * 1.73 + vec2(vBid * 0.37, 4.1)), ground ? 0.55 : 0.42) * glassW;
+  vec3 emission = mix(vec3(1.0, 0.64, 0.30), vec3(1.0, 0.88, 0.69), h) * (0.72 + 0.28 * h);
+  col = mix(col, emission, on * uNight * 0.94);
   outColor = vec4(marks(col, vBid), 1.0);
 }`
 
@@ -416,6 +417,7 @@ export class CityLayer implements CustomLayerInterface {
   private origin = MercatorCoordinate.fromLngLat([0, 0])
   private scale = 1
   private mode = 0
+  private night = 0
   private hover = -1
   private selected = -1
   private showTrees = true
@@ -503,6 +505,12 @@ export class CityLayer implements CustomLayerInterface {
     if (this.mode === next) return
     this.mode = next
     this.showTrees = mode === 'real'
+    this.map?.triggerRepaint()
+  }
+
+  setNight(night: number) {
+    if (night === this.night) return
+    this.night = night
     this.map?.triggerRepaint()
   }
 
@@ -662,7 +670,8 @@ export class CityLayer implements CustomLayerInterface {
       if (Math.abs(c[3]) > 1e-12) this.camera = [c[0] / c[3], c[1] / c[3], c[2] / c[3]]
     }
     const matrix = new Float32Array(m)
-    const night = nightAmount()
+    const night = this.night
+    const dim = this.mode === 0 ? night : night * 0.4
     const planes = clipPlanes(matrix, this.frustum)
     this.visibleBuildings.length = 0
     for (const chunk of this.mesh.buildingChunks) {
@@ -675,9 +684,9 @@ export class CityLayer implements CustomLayerInterface {
       gl.uniformMatrix4fv(u.uMatrix, false, matrix)
       // Sun from the south-south-west, high in the sky, like the photo underneath.
       gl.uniform3f(u.uSun, -0.24, -0.62, 0.75)
-      gl.uniform3f(u.uSunColor, 0.56, 0.52, 0.44)
-      gl.uniform3f(u.uSky, 0.55, 0.6, 0.67)
-      gl.uniform3f(u.uBounce, 0.43, 0.41, 0.38)
+      gl.uniform3f(u.uSunColor, 0.56 - 0.46 * dim, 0.52 - 0.39 * dim, 0.44 - 0.22 * dim)
+      gl.uniform3f(u.uSky, 0.55 - 0.24 * dim, 0.6 - 0.20 * dim, 0.67 - 0.10 * dim)
+      gl.uniform3f(u.uBounce, 0.43 - 0.25 * dim, 0.41 - 0.20 * dim, 0.38 - 0.10 * dim)
       gl.uniform3f(u.uCamera, this.camera[0], this.camera[1], this.camera[2])
       gl.uniform1f(u.uMode, this.mode)
       gl.uniform1f(u.uHover, this.hover)
@@ -868,21 +877,4 @@ export class CityLayer implements CustomLayerInterface {
     const ll = new MercatorCoordinate(this.origin.x + x * this.scale, this.origin.y - y * this.scale, 0).toLngLat()
     return [ll.lng, ll.lat]
   }
-}
-
-let nightCache = { at: 0, value: 0 }
-/** 0 in daylight, 1 at night (Dobrich time), for lit windows. Checked once a minute. */
-function nightAmount() {
-  const now = Date.now()
-  if (now - nightCache.at > 60_000) nightCache = { at: now, value: computeNight() }
-  return nightCache.value
-}
-
-function computeNight() {
-  const parts = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: 'numeric', hourCycle: 'h23', timeZone: 'Europe/Sofia' }).formatToParts(new Date())
-  const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? 12) + Number(parts.find((p) => p.type === 'minute')?.value ?? 0) / 60
-  if (hour >= 18.5 || hour < 6) return 1
-  if (hour >= 16.5) return (hour - 16.5) / 2
-  if (hour < 7.5) return (7.5 - hour) / 1.5
-  return 0
 }

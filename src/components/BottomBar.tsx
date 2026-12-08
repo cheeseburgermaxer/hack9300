@@ -1,4 +1,4 @@
-import { CircleQuestionMark, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, Landmark, LocateFixed, Map as MapIcon, Megaphone, Moon, Newspaper, Sun, User, X } from 'lucide-react'
+import { Camera, CircleQuestionMark, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, Landmark, LocateFixed, Map as MapIcon, Megaphone, Moon, Newspaper, Sun, User, X } from 'lucide-react'
 import { useEffect, useState, type Ref } from 'react'
 import { weatherKind, type Weather } from '../hooks/useWeather'
 import { useLang } from '../i18n'
@@ -21,10 +21,12 @@ interface Props {
   onToggleReport: () => void
   onToggleRole: () => void
   onToggleMap: () => void
+  onPhoto: () => void
+  photoDisabled?: boolean
 }
 
 /** Bottom toolbar: city name, clock, weather, key numbers and the main tools. */
-export function BottomBar({ issues, weather, unreadNews, newsOpen, newsButtonRef, onToggleNews, onHelp, onLocate, locating, role, reportMode, reportButtonRef, mapVisible, onToggleReport, onToggleRole, onToggleMap }: Props) {
+export function BottomBar({ issues, weather, unreadNews, newsOpen, newsButtonRef, onToggleNews, onHelp, onLocate, locating, role, reportMode, reportButtonRef, mapVisible, onToggleReport, onToggleRole, onToggleMap, onPhoto, photoDisabled }: Props) {
   const { t, tf, lang, setLang } = useLang()
   const now = useClock()
   const open = issues.filter((i) => i.status !== 'fixed').length
@@ -110,6 +112,18 @@ export function BottomBar({ issues, weather, unreadNews, newsOpen, newsButtonRef
           <MapIcon size={18} aria-hidden />
           <span className="tool-label" aria-hidden>{t(mapVisible ? 'hideMap' : 'openMap')}</span>
         </button>
+        {mapVisible && <button
+          type="button"
+          className="tool-btn icon-only photo-btn"
+          onClick={onPhoto}
+          disabled={photoDisabled}
+          title={`${t('photoMode')} (K)`}
+          aria-label={t('photoMode')}
+          aria-keyshortcuts="K"
+        >
+          <Camera size={18} aria-hidden />
+          <span className="tool-label" aria-hidden>{t('photoModeShort')}</span>
+        </button>}
         <button
           type="button"
           className="tool-btn icon-only"

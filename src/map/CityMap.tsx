@@ -7,9 +7,11 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { CATEGORIES, CITY, PLACE_KINDS, STATUS_COLORS, WHEELCHAIR_COLORS } from '../config'
 import { placeName } from '../geo'
 import { useLang } from '../i18n'
+import { useMotion } from '../motion'
 import type { InfoView, Issue, Lang, Place, PlaceKind } from '../types'
 import { buildingTypeLabel, buildingUseLabel, findDetails, loadBuildingDetails, loadedBuildingDetails, type SelectedBuilding } from '../buildings'
 import type { CityLayer, CityBuildingInfo } from './city3d/CityLayer'
+import { nightForMapTime, type MapTime } from './mapTime'
 import { createBaseStyle, labelField, roadOpacity, satellitePaint } from './mapStyle'
 
 // Vite needs the map's background worker file to be given explicitly.
@@ -38,6 +40,9 @@ export interface CityMapProps {
   onSelectBuilding?: (building: SelectedBuilding | null) => void
   onSelectPlace: (place: Place) => void
   detailed: boolean
+  time: MapTime
+  orbit: boolean
+  mapHandle: RefObject<MapLibreMap | null>
 }
 
 const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] }
@@ -143,6 +148,7 @@ function moveCamera(map: MapLibreMap, focus: CityMapProps['focus']) {
 
 export function CityMap(props: CityMapProps) {
   const { lang, t, issueTitle } = useLang()
+  const motion = useMotion()
   const issueTitleRef = useRef(issueTitle)
   const [camera, setCamera] = useState({ pitch: 0, bearing: 0 })
   const [baseReady, setBaseReady] = useState(false)
@@ -154,7 +160,8 @@ export function CityMap(props: CityMapProps) {
   const cityRef = useRef<CityLayer | null>(null)
   const popupRef = useRef<Popup | null>(null)
   const readyRef = useRef(false)
-  const synced = useRef<{ props: CityMapProps; lang: Lang; satellite: boolean } | null>(null)
+  const nightRef = useRef(0)
+  const synced = useRef<{ props: CityMapProps; lang: Lang; satellite: boolean; night: number } | null>(null)
   const keyboardHintId = useId()
   // Latest props for the map's event handlers (registered once)
   const latest = useRef(props)
@@ -171,7 +178,7 @@ export function CityMap(props: CityMapProps) {
   useEffect(() => {
     if (!container.current) return
     const mapContainer = container.current
-    const { canvasRef, onStatusChange } = latest.current
+    const { canvasRef, mapHandle, onStatusChange } = latest.current
     onStatusChange('loading')
 
     let map: MapLibreMap
@@ -201,6 +208,7 @@ export function CityMap(props: CityMapProps) {
       return
     }
     mapRef.current = map
+    mapHandle.current = map
     map.on('moveend', () => setCamera({ pitch: map.getPitch(), bearing: map.getBearing() }))
     const canvas = map.getCanvas()
     canvas.tabIndex = -1
@@ -516,6 +524,7 @@ export function CityMap(props: CityMapProps) {
       if (canvasRef) canvasRef.current = null
       map.remove()
       mapRef.current = null
+      if (mapHandle.current === map) mapHandle.current = null
       cityRef.current = null
       synced.current = null
       if (import.meta.env.DEV && debugWindow.__map === map) delete debugWindow.__map
@@ -529,6 +538,7 @@ export function CityMap(props: CityMapProps) {
     if (!map || !readyRef.current) return
     const p = latest.current
     const lang = langRef.current
+    const night = nightRef.current
     const previous = synced.current
     const before = previous?.props
     if (before?.issues !== p.issues) {
@@ -545,11 +555,20 @@ export function CityMap(props: CityMapProps) {
         map.setLayoutProperty(layer, 'visibility', views.includes(p.view) ? 'visible' : 'none')
       }
       map.setPaintProperty('places-dot', 'circle-color', p.view === 'accessibility' ? ['get', 'wcColor'] : ['get', 'color'])
-      const satPaint = satellitePaint(p.view)
-      map.setPaintProperty('satellite', 'raster-brightness-max', satPaint['raster-brightness-max'])
-      map.setPaintProperty('satellite', 'raster-saturation', satPaint['raster-saturation'])
+    }
+    if (before?.view !== p.view || previous?.night !== night) {
+      const paint = satellitePaint(p.view, night)
+      for (const property of ['raster-brightness-max', 'raster-brightness-min', 'raster-saturation', 'raster-contrast'] as const) {
+        map.setPaintProperty('satellite', property, paint[property])
+      }
+    }
+    if (previous?.night !== night) {
+      map.setPaintProperty('night-tint', 'background-opacity', 0.28 * night)
+      map.setPaintProperty('road-centre', 'line-color', `rgba(255,214,140,${0.35 + night * 0.35})`)
+      map.setPaintProperty('road-centre', 'line-blur', night * 0.5)
     }
     cityRef.current?.setMode(p.view === 'overview' ? 'real' : p.view === 'buildings' ? 'height' : 'muted')
+    cityRef.current?.setNight(night)
     cityRef.current?.setSelected(p.selectedBuilding ? Number(p.selectedBuilding.id) : null)
     const sat = Boolean(p.detailed && satelliteRef.current)
     if (previous?.satellite !== sat) {
@@ -559,8 +578,30 @@ export function CityMap(props: CityMapProps) {
     if (previous?.lang !== lang) {
       for (const layer of ['road-labels', 'place-labels']) map.setLayoutProperty(layer, 'text-field', labelField(lang))
     }
-    synced.current = { props: p, lang, satellite: sat }
+    synced.current = { props: p, lang, satellite: sat, night }
   }
+
+  useEffect(() => {
+    const updateLight = () => {
+      nightRef.current = nightForMapTime(props.time)
+      syncAll()
+    }
+    updateLight()
+    if (props.time !== 'live') return
+    const timer = setInterval(updateLight, 60_000)
+    return () => clearInterval(timer)
+    // syncAll reads the latest values from refs.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.time])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !props.orbit || motion === 'calm' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const timer = setInterval(() => {
+      if (!document.hidden && readyRef.current && !map.isMoving()) map.setBearing(map.getBearing() + 0.18)
+    }, 40)
+    return () => clearInterval(timer)
+  }, [props.orbit, motion])
 
   useEffect(() => {
     const map = mapRef.current

@@ -81,6 +81,16 @@ Open the address it prints (usually http://localhost:5173).
 | `public/data/city3d.json` | Building outlines, floors, roofs and trees. Refresh with `npm run fetch-city3d` |
 | `src/styles.css` | All styling |
 
+### Map lighting and photo mode
+
+- Open the map and use **Map time of day** to preview dawn, day, dusk or night. **Live time** follows the sun over Dobrich.
+- At night, moonlight and lit windows preserve facade and roof detail while the satellite imagery darkens and main roads stay readable.
+- Press **K** while the map is open to enter Photo mode and save a picture. The city still uses the full worker-generated 3D building and tree data.
+
+### Mayor actions and meters
+
+Four meters (`src/game/actions.ts`, `Meters.tsx`, `ActionsDialog.tsx`): **political power**, **public opinion**, **trust** and **staff morale**. Press **A** (or the actions button) for the mayor's desk: 13 actions paid with money, power or morale (some free), each raising some meters and lowering others. Three meetings per week, with cooldowns.
+
 ### What to do next
 
 See [RECOMMENDATIONS.md](RECOMMENDATIONS.md) for a prioritized plan: deploy a public link, record the demo, add a shared database.

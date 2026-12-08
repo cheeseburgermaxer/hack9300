@@ -76,6 +76,18 @@ test('frustum culling keeps geometry crossing a view edge and rejects fully offs
   assert.equal(boxInFrustum(perspective, 0, 0, 2, 1, 1, 3), false)
 })
 
+test('map time previews and the Dobrich clock use the same night lighting scale', async () => {
+  const { nightForMapTime } = await import('../src/map/mapTime.ts')
+  assert.equal(nightForMapTime('day'), 0)
+  assert.equal(nightForMapTime('night'), 1)
+  assert.ok(nightForMapTime('dusk') > 0 && nightForMapTime('dusk') < 1)
+  assert.ok(nightForMapTime('dawn') > 0 && nightForMapTime('dawn') < 1)
+  assert.equal(nightForMapTime('live', new Date('2026-12-08T20:00:00Z')), 1)
+  assert.equal(nightForMapTime('live', new Date('2026-12-08T10:00:00Z')), 0)
+  const twilight = nightForMapTime('live', new Date('2026-12-08T15:00:00Z'))
+  assert.ok(twilight > 0 && twilight < 1)
+})
+
 test('the 3D worker retains the entire geometry and original material IDs in its spatial chunks', async () => {
   const city = readFileSync(new URL('../public/data/city3d.json', import.meta.url), 'utf8')
   const file = JSON.parse(city)

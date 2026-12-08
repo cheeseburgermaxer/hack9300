@@ -1,8 +1,12 @@
 import { Building2, Crosshair, LoaderCircle, MapPin, Menu, TriangleAlert } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BottomBar } from './components/BottomBar'
-import { BuildingPanel } from './components/BuildingPanel'
 import { MainMenu } from './components/MainMenu'
+import { AchievementToast } from './components/AchievementToast'
+import { legacyOf } from './game/mayor'
+import { countBuilding, countView, countVote, unlock } from './game/achievements'
+import { useAchievementWatcher } from './game/useAchievementWatcher'
+import type { Map as MapLibreMap } from 'maplibre-gl'
 import type { SelectedBuilding } from './buildings'
 import { HelpDialog } from './components/HelpDialog'
 import { IssuePanel } from './components/IssuePanel'
@@ -14,9 +18,9 @@ import { StatsPanel } from './components/StatsPanel'
 import { ViewMenu } from './components/ViewMenu'
 import { IssueStorageError, mayorIssueStore, residentIssueStore, useIssues } from './data/issueStore'
 import { readReportLink } from './data/reportLink'
+import { useWeatherFx, weatherEffectFor } from './fx/weatherEffects'
 import { Advisor } from './game/Advisor'
 import { CityVoice } from './game/CityVoice'
-import { MayorPanel, MayorStrip } from './game/MayorPanel'
 import { PoliciesDialog } from './game/PoliciesDialog'
 import { useWeekClock } from './game/useWeekClock'
 import { useMayor } from './game/useMayor'
@@ -25,21 +29,32 @@ import { isInsideCity, type LatLon } from './geo'
 import { useWeather } from './hooks/useWeather'
 import { useLang, type TKey } from './i18n'
 import type { CityMap, MapStatus } from './map/CityMap'
+import type { MapTime, TimeOfDay } from './map/mapTime'
 import type { NewsAction } from './news/news'
 import { NewsInbox } from './news/NewsInbox'
 import { NewsPopup } from './news/NewsPopup'
 import { useNews } from './news/useNews'
 import type { InfoView, Issue, IssueCategory, Place, Role } from './types'
 
+const PhotoMode = lazy(() => import('./components/PhotoMode').then(({ PhotoMode }) => ({ default: PhotoMode })))
+const BuildingPanel = lazy(() => import('./components/BuildingPanel').then(({ BuildingPanel }) => ({ default: BuildingPanel })))
+const MayorPanel = lazy(() => import('./game/MayorPanel').then(({ MayorPanel }) => ({ default: MayorPanel })))
+const MayorStrip = lazy(() => import('./game/MayorPanel').then(({ MayorStrip }) => ({ default: MayorStrip })))
+const ElectionNight = lazy(() => import('./game/ElectionNight').then(({ ElectionNight }) => ({ default: ElectionNight })))
+const ActionsDialog = lazy(() => import('./game/ActionsDialog').then(({ ActionsDialog }) => ({ default: ActionsDialog })))
+const WeatherFx = lazy(() => import('./fx/WeatherFx').then(({ WeatherFx }) => ({ default: WeatherFx })))
+
 const places = placesData as Place[]
 const VIEW_ORDER: InfoView[] = ['overview', 'issues', 'places', 'buildings', 'accessibility']
 const ISSUE_HASH = '#issue='
+const ELECTION_KEY = 'dobrich.election.seen'
 
 export default function App() {
   const { t } = useLang()
   const resident = useIssues(residentIssueStore)
   const simulation = useIssues(mayorIssueStore)
   const weather = useWeather()
+  const [weatherFxEnabled] = useWeatherFx()
   const [role, setRole] = useState<Role>('resident')
   const isMayor = role === 'mayor'
   const store = isMayor ? mayorIssueStore : residentIssueStore
@@ -83,9 +98,15 @@ export default function App() {
   const [newsOpen, setNewsOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
   const [policiesOpen, setPoliciesOpen] = useState(false)
+  const [actionsOpen, setActionsOpen] = useState(false)
   const [locating, setLocating] = useState(false)
   const [menu, setMenu] = useState<'start' | 'pause' | null>(initialReport ? null : 'start')
   const [building, setBuilding] = useState<SelectedBuilding | null>(null)
+  const [mapTime, setMapTime] = useState<MapTime>('live')
+  const [photo, setPhoto] = useState(false)
+  const [photoTime, setPhotoTime] = useState<TimeOfDay>('dusk')
+  const [orbit, setOrbit] = useState(false)
+  const mapHandle = useRef<MapLibreMap | null>(null)
   const weekBlocked = reportMode ? 'finishReportFirst' : newsOpen ? 'closeNewsFirst' : null
   const mayor = useMayor(simulation.issues, places, isMayor, mayorNews.push, mayorNews.open, setToast, weekBlocked)
   const reportButtonRef = useRef<HTMLButtonElement>(null)
@@ -98,15 +119,44 @@ export default function App() {
   const pickingLocation = reportMode && !draft
   const pickingOnMap = pickingLocation && pickOnMap && mapVisible && mapStatus === 'ready'
   const emptyPlacesView = places.length === 0 && (view === 'places' || view === 'accessibility')
-  const newsOnScreen = news.current && !menu && !reportMode && !helpOpen && !newsOpen && !policiesOpen &&
-    !(initialReport && selectedId === initialReport.id && !isMayor) ? news.current : null
-  const modalOpen = Boolean(menu || newsOnScreen || helpOpen || policiesOpen)
-  // Time runs only while the mayor can see the city: pop-ups, dialogs and reporting pause it.
+  // Election night: shown once when a term ends, then remembered so a reload doesn't replay it.
+  const [electionSeen, setElectionSeen] = useState(() => {
+    try {
+      return Number(localStorage.getItem(ELECTION_KEY)) || 0
+    } catch {
+      return 0
+    }
+  })
+  const termOver = isMayor && mayor.state?.over ? mayor.state : null
+  const election = termOver && termOver.term !== electionSeen && menu === null && !photo ? termOver : null
+  const newsOnScreen = news.current && !menu && !reportMode && !helpOpen && !newsOpen && !policiesOpen && !actionsOpen &&
+    !photo && !election && !(initialReport && selectedId === initialReport.id && !isMayor) ? news.current : null
+  const modalOpen = Boolean(menu || newsOnScreen || helpOpen || policiesOpen || actionsOpen || election)
+  const weatherEffect = mapVisible && mapStatus === 'ready' && !photo && !modalOpen && weatherFxEnabled
+    ? weatherEffectFor(weather)
+    : null
   const { endWeek } = mayor
   const clock = useWeekClock(
     useCallback(() => endWeek(true), [endWeek]),
-    !isMayor || !mayor.state || mayor.state.over || Boolean(weekBlocked) || modalOpen,
+    !isMayor || !mayor.state || mayor.state.over || Boolean(weekBlocked) || modalOpen || photo,
   )
+  useAchievementWatcher({ mayor, isMayor, inCity: menu === null, weather })
+  const closeElection = () => {
+    if (!election) return
+    setElectionSeen(election.term)
+    try {
+      localStorage.setItem(ELECTION_KEY, String(election.term))
+    } catch {
+      // Not saved: it would only show again after a reload.
+    }
+  }
+  // Collection counters: buildings opened and info views seen
+  useEffect(() => {
+    if (building) countBuilding(`${building.center.lat.toFixed(6)},${building.center.lon.toFixed(6)}`)
+  }, [building])
+  useEffect(() => {
+    if (menu === null) countView(view, VIEW_ORDER.length)
+  }, [view, menu])
   const selectedStatus = issues.find((issue) => issue.id === selectedId)?.status
   const { tutorial } = mayor
   useEffect(() => {
@@ -263,6 +313,7 @@ export default function App() {
       selectIssue(issue.id)
       if (view !== 'overview' && view !== 'issues') setView('issues')
       setToast('thanks')
+      unlock('reporter')
     } catch (error) {
       // Keep the draft open so the resident can remove the photo and retry.
       setSubmitError(storageMessage(error, Boolean(input.photo)))
@@ -284,6 +335,7 @@ export default function App() {
     if (!issue) return
     try {
       vote(id)
+      countVote()
     } catch (error) {
       setSubmitError(storageMessage(error))
       return
@@ -404,9 +456,19 @@ export default function App() {
     if (result) setToast(result)
   }
 
-  /** Close the menu; from the title screen, also turn the camera back to the usual view. */
-  const leaveMenu = () => {
-    setMenu(null)
+  const leaveMenu = () => setMenu(null)
+
+  /** Photo mode: everything but the city fades away. */
+  const togglePhoto = () => {
+    if (photo) {
+      setPhoto(false)
+      setOrbit(false)
+      return
+    }
+    cancelReport(false)
+    setNewsOpen(false)
+    if (isMayor) clock.setSpeed(0)
+    setPhoto(true)
   }
 
   const resetCamera = () => {
@@ -438,7 +500,7 @@ export default function App() {
   // Keyboard shortcuts. e.code is the physical key, so they also work with the Bulgarian layout.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey || modalOpen) return
+      if (e.defaultPrevented || e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey || modalOpen || photo) return
       if (e.key === 'Escape') {
         if (newsOpen) closeNews()
         else if (reportMode) cancelReport()
@@ -461,7 +523,9 @@ export default function App() {
       } else if ((e.code === 'Space' || e.code === 'KeyP') && isMayor && mayor.state && !mayor.state.over &&
         !(target instanceof HTMLElement && target.closest('button, a, [role="button"]'))) clock.setSpeed(clock.speed ? 0 : 1)
       else if (!reportMode && (e.code === 'KeyF' || (e.code === 'Slash' && !e.shiftKey))) searchRef.current?.focus()
+      else if (e.code === 'KeyA' && isMayor && mayor.state && !mayor.state.over) setActionsOpen(true)
       else if (e.code === 'KeyB') toggleNews()
+      else if (e.code === 'KeyK' && mapVisible && mapStatus === 'ready') togglePhoto()
       else if (e.code === 'KeyC') resetCamera()
       else if (e.code === 'KeyH' || (e.code === 'Slash' && e.shiftKey)) setHelpOpen(true)
       else return
@@ -471,12 +535,19 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  const firstMayorIssue = isMayor ? issues.filter((issue) => issue.status === 'new').sort((a, b) => b.votes - a.votes)[0] : undefined
+  const firstMayorIssue = useMemo(() => {
+    if (!isMayor) return null
+    let first: Issue | null = null
+    for (const issue of issues) {
+      if (issue.status === 'new' && (!first || issue.votes > first.votes)) first = issue
+    }
+    return first
+  }, [isMayor, issues])
 
   return (
     <>
       <div
-        className={`app ${menu === 'start' ? 'app-intro' : ''}`}
+        className={`app ${menu === 'start' ? 'app-intro' : ''} ${photo ? 'app-photo' : ''}`}
         inert={modalOpen}
         onFocusCapture={(event) => {
           if (event.target instanceof HTMLElement) lastHudFocus.current = event.target
@@ -501,7 +572,13 @@ export default function App() {
           onSelectPlace={pickPlace}
           detailed={show3d}
           reportMode={pickingOnMap}
+          time={photo ? photoTime : mapTime}
+          orbit={photo && orbit}
+          mapHandle={mapHandle}
         />}
+        {weatherEffect && (
+          <Suspense fallback={null}><WeatherFx kind={weatherEffect} /></Suspense>
+        )}
 
         <header className="top-left">
           <button type="button" className="logo menu-trigger" onClick={() => setMenu('pause')} aria-label={t('menuOpen')} title={t('menu')}>
@@ -528,12 +605,12 @@ export default function App() {
         </div>
 
         <aside className="left-column">
-          {isMayor && <MayorPanel mayor={mayor} clock={clock} issues={issues} onPickIssue={pickIssue} onPolicies={() => setPoliciesOpen(true)} />}
+          {isMayor && <Suspense fallback={null}><MayorPanel mayor={mayor} clock={clock} issues={issues} onPickIssue={pickIssue} onPolicies={() => setPoliciesOpen(true)} onActions={() => setActionsOpen(true)} /></Suspense>}
           {isMayor
             ? <CityVoice mayor={mayor} issues={issues} onPickIssue={pickIssue} />
             : <StatsPanel issues={issues} places={places} view={view} />}
         </aside>
-        {isMayor && !reportMode && <MayorStrip mayor={mayor} clock={clock} />}
+        {isMayor && !reportMode && <Suspense fallback={null}><MayorStrip mayor={mayor} clock={clock} /></Suspense>}
         {isMayor && !reportMode && <Advisor mayor={mayor} onFirstReport={firstMayorIssue ? () => pickIssue(firstMayorIssue) : undefined} />}
 
         <aside className="right-column" hidden={pickingOnMap}>
@@ -554,7 +631,7 @@ export default function App() {
               onClearSubmitError={() => setSubmitError(null)}
             />
           ) : building ? (
-            <BuildingPanel
+            <Suspense fallback={null}><BuildingPanel
               building={building}
               issues={issues}
               places={places}
@@ -562,7 +639,7 @@ export default function App() {
               onPickIssue={pickIssue}
               onPickPlace={pickPlace}
               onReportHere={isMayor ? undefined : () => reportAtBuilding(building.center)}
-            />
+            /></Suspense>
           ) : !isMayor && (view === 'places' || view === 'accessibility') ? (
             <PlaceDirectory places={places} selected={selectedPlace} onSelect={(place) => {
               if (place) pickPlace(place)
@@ -575,14 +652,21 @@ export default function App() {
             <IssuePanel
               issues={issues}
               places={places}
-              onCopyLink={() => setToast('linkCopied')}
+              onCopyLink={() => {
+                setToast('linkCopied')
+                unlock('loudVoice')
+              }}
               selectedId={selectedId}
               sharedIssue={sharedIssue}
               hasVoted={store.hasVoted}
               mayor={isMayor ? mayor : null}
               onSelect={selectIssue}
               onFocus={selectedId ? showIssueOnMap : focusIssue}
-              onVote={(id) => saveIssueChange(() => vote(id))}
+              onVote={(id) => saveIssueChange(() => {
+                if (store.hasVoted(id)) return
+                vote(id)
+                countVote()
+              })}
               onRepair={repair}
               actionError={actionError}
             />
@@ -628,6 +712,13 @@ export default function App() {
               <button type="button" className="btn btn-small" aria-pressed={show3d} onClick={() => setShow3d((on) => !on)}>
                 <Building2 size={15} aria-hidden /> {t(show3d ? 'mapDetailOff' : 'mapDetailOn')}
               </button>
+              <select className="map-time" aria-label={t('mapTime')} value={mapTime} onChange={(event) => setMapTime(event.target.value as MapTime)}>
+                <option value="live">{t('mapTimeLive')}</option>
+                <option value="dawn">{t('photoDawn')}</option>
+                <option value="day">{t('photoDay')}</option>
+                <option value="dusk">{t('photoDusk')}</option>
+                <option value="night">{t('photoNight')}</option>
+              </select>
             </div>
           )}
           {emptyPlacesView && !reportMode && mapStatus === 'ready' && (
@@ -657,8 +748,14 @@ export default function App() {
           />
         )}
 
+        {photo && (
+          <Suspense fallback={null}><PhotoMode map={mapHandle} time={photoTime} onTime={setPhotoTime} orbit={orbit} onOrbit={setOrbit} onClose={togglePhoto} /></Suspense>
+        )}
+
         <BottomBar
           issues={issues}
+          onPhoto={togglePhoto}
+          photoDisabled={!mapVisible || mapStatus !== 'ready'}
           weather={weather}
           unreadNews={news.unread}
           newsOpen={newsOpen}
@@ -705,7 +802,19 @@ export default function App() {
         />
       )}
       {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+      {election && (
+        <Suspense fallback={null}><ElectionNight
+          approval={election.history.at(-1) ?? mayor.approval}
+          history={election.history}
+          term={election.term}
+          impeached={Boolean(election.impeached)}
+          legacy={t(legacyOf(election.deeds, election.scandal))}
+          onClose={closeElection}
+        /></Suspense>
+      )}
+      <AchievementToast />
       {policiesOpen && <PoliciesDialog mayor={mayor} onClose={() => setPoliciesOpen(false)} />}
+      {actionsOpen && isMayor && <Suspense fallback={null}><ActionsDialog mayor={mayor} onClose={() => setActionsOpen(false)} /></Suspense>}
     </>
   )
 }
