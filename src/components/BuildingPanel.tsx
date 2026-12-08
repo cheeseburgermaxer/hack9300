@@ -26,7 +26,7 @@ interface Props {
   onClose: () => void
   onPickIssue: (issue: Issue) => void
   onPickPlace: (place: Place) => void
-  onReportHere: () => void
+  onReportHere?: () => void
 }
 
 /** Details of a clicked building: what it is, its size, and what is happening around it. */
@@ -131,9 +131,9 @@ export function BuildingPanel({ building, issues, places, onClose, onPickIssue, 
       )}
 
       <div className="btn-row building-actions">
-        <button type="button" className="btn btn-primary" onClick={onReportHere}>
+        {onReportHere && <button type="button" className="btn btn-primary" onClick={onReportHere}>
           <Megaphone size={15} aria-hidden /> {t('buildingReportHere')}
-        </button>
+        </button>}
         {info && (
           <a className="btn" href={`https://www.openstreetmap.org/way/${info.id}`} target="_blank" rel="noreferrer">
             <ExternalLink size={15} aria-hidden /> {t('buildingOsm')}

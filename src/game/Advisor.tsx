@@ -9,7 +9,7 @@ import type { Mayor } from './useMayor'
  * The first-time tutorial: the mayor's advisor explains one step at a time.
  * The part of the screen the step talks about pulses (CSS, via body[data-tutorial]).
  */
-export function Advisor({ mayor }: { mayor: Mayor }) {
+export function Advisor({ mayor, onFirstReport }: { mayor: Mayor; onFirstReport?: () => void }) {
   const { t, tf, lang } = useLang()
   const state = mayor.state
   const step = state && !state.over ? state.tutorial : null
@@ -33,6 +33,9 @@ export function Advisor({ mayor }: { mayor: Mayor }) {
           <span>{tf('tutStep', { n: step + 1, total: TUTORIAL.length })}</span>
         </p>
         <p className="advisor-text" aria-live="polite">{t(`tut_${step}` as TKey)}</p>
+        {step === 0 && onFirstReport && (
+          <button type="button" className="btn btn-small btn-gold" onClick={onFirstReport}>{t('firstMayorReport')}</button>
+        )}
         <div className="advisor-foot">
           <span className="advisor-dots" aria-hidden>
             {TUTORIAL.map((_, i) => <i key={i} className={i < step ? 'done' : i === step ? 'now' : ''} />)}

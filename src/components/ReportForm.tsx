@@ -1,7 +1,6 @@
 import { Camera, MapPin, Send, ThumbsUp, Trash, TriangleExclamationPoint } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { CATEGORIES } from '../config'
-import { hasVoted } from '../data/issueStore'
 import { nearestNamedPlace, placeName, roundMeters, similarOpenIssues } from '../geo'
 import { useLang, type TKey } from '../i18n'
 import type { Issue, IssueCategory, NewIssue, Place } from '../types'
@@ -12,6 +11,7 @@ interface Props {
   location: { lat: number; lon: number }
   issues: Issue[]
   places: Place[]
+  hasVoted: (id: string) => boolean
   /** Category chosen in advance, e.g. "road" from an icy-roads warning */
   initialCategory?: IssueCategory
   /** Support an existing nearby report instead of creating a duplicate */
@@ -25,7 +25,7 @@ interface Props {
 const categories = Object.keys(CATEGORIES) as IssueCategory[]
 
 /** Form for a new report, opened after the resident clicks a spot on the map. */
-export function ReportForm({ location, issues, places, initialCategory, onSupportExisting, onSubmit, onCancel, submitError, onClearSubmitError }: Props) {
+export function ReportForm({ location, issues, places, hasVoted, initialCategory, onSupportExisting, onSubmit, onCancel, submitError, onClearSubmitError }: Props) {
   const { t, tf, lang, issueTitle } = useLang()
   const [category, setCategory] = useState<IssueCategory>(initialCategory ?? 'streetlight')
   const [photo, setPhoto] = useState<string | null>(null)

@@ -1,7 +1,8 @@
 import { MercatorCoordinate, type CustomLayerInterface, type CustomRenderMethodInput, type Map as MapLibreMap } from 'maplibre-gl'
-import type { MeshData } from './city.worker'
+import type { BuildingChunk, MeshData } from './city.worker'
 import { FACADE_COUNT, KINDS, ROOF_COUNT, type Kind } from './styles'
 import { drawTextures, type TextureImages } from './textures'
+import { boxInFrustum, clipPlanes } from './visibility'
 
 // The 3D city drawn straight with WebGL inside the map: real building outlines from OpenStreetMap,
 // textured walls whose windows match each building's floors, hipped tile roofs, flat roofs and trees.
@@ -388,13 +389,16 @@ interface GpuMesh {
   buffers: WebGLBuffer[]
 }
 
+type UploadData = Pick<MeshData, 'wallFloats' | 'wallBytes' | 'wallIndex' | 'roofFloats' | 'roofBytes' | 'roofIndex' | 'trees'>
+
 export class CityLayer implements CustomLayerInterface {
   readonly id = 'city-3d'
   readonly type = 'custom' as const
   readonly renderingMode = '3d' as const
 
   private map: MapLibreMap | null = null
-  private mesh: MeshData | null = null
+  private mesh: Omit<MeshData, keyof UploadData> | null = null
+  private uploadData: UploadData | null = null
   private images: TextureImages | null = null
   private uploaded = false
   private walls: GpuMesh | null = null
@@ -405,7 +409,9 @@ export class CityLayer implements CustomLayerInterface {
   private roofTex: WebGLTexture | null = null
   private programs: { wall: Program; roof: Program; tree: Program } | null = null
   private worker: Worker | null = null
-  private matrix: Float64Array | null = null
+  private inverseMatrix: Float64Array | null = null
+  private readonly frustum = new Float64Array(24)
+  private readonly visibleBuildings: BuildingChunk[] = []
   private camera = [0, 0, 1000]
   private origin = MercatorCoordinate.fromLngLat([0, 0])
   private scale = 1
@@ -414,12 +420,15 @@ export class CityLayer implements CustomLayerInterface {
   private selected = -1
   private showTrees = true
   private idIndex = new Map<number, number>()
-  private onReady: (() => void) | null
-
   private readonly url: string
-  constructor(url: string, onReady?: () => void) {
+  private readonly onReady: () => void
+  private readonly onError: () => void
+
+  constructor(url: string, onReady: () => void, onError: () => void) {
     this.url = url
-    this.onReady = onReady ?? null
+    this.onReady = onReady
+    this.onError = onError
+    this.prepare()
   }
 
   onAdd(map: MapLibreMap, gl: WebGL2RenderingContext) {
@@ -430,27 +439,51 @@ export class CityLayer implements CustomLayerInterface {
       roof: this.compile(gl, ROOF_VS, ROOF_FS),
       tree: this.compile(gl, TREE_VS, TREE_FS),
     }
-    this.images = drawTextures()
+    if (this.mesh) this.showPreparedCity()
+  }
+
+  private prepare() {
     this.worker = new Worker(new URL('./city.worker.ts', import.meta.url), { type: 'module' })
-    this.worker.onmessage = (e: MessageEvent<{ mesh?: MeshData; error?: string }>) => {
+    const fail = (error: unknown) => {
       this.worker?.terminate()
       this.worker = null
-      if (!e.data.mesh) {
-        if (import.meta.env.DEV) console.error(e.data.error)
+      if (import.meta.env.DEV) console.error(error)
+      this.onError()
+    }
+    this.worker.onerror = fail
+    this.worker.onmessage = (e: MessageEvent<{ mesh?: MeshData; images?: TextureImages; error?: string }>) => {
+      if (!e.data.mesh) return fail(e.data.error)
+      try {
+        this.images = e.data.images ?? drawTextures()
+      } catch (error) {
+        fail(error)
         return
       }
-      this.mesh = e.data.mesh
-      this.origin = MercatorCoordinate.fromLngLat(this.mesh.origin)
+      this.worker?.terminate()
+      this.worker = null
+      const { wallFloats, wallBytes, wallIndex, roofFloats, roofBytes, roofIndex, trees, ...info } = e.data.mesh
+      this.uploadData = { wallFloats, wallBytes, wallIndex, roofFloats, roofBytes, roofIndex, trees }
+      this.mesh = info
+      this.origin = MercatorCoordinate.fromLngLat(info.origin)
       this.scale = this.origin.meterInMercatorCoordinateUnits()
-      this.mesh.ids.forEach((id, i) => this.idIndex.set(id, i))
-      this.map?.triggerRepaint()
-      this.onReady?.()
+      info.ids.forEach((id, i) => this.idIndex.set(id, i))
+      if (this.map) this.showPreparedCity()
     }
     this.worker.postMessage({ url: new URL(this.url, location.href).href })
   }
 
-  onRemove(_map: MapLibreMap, gl: WebGL2RenderingContext) {
+  private showPreparedCity() {
+    this.map?.triggerRepaint()
+    this.onReady()
+  }
+
+  cancelPreparation() {
     this.worker?.terminate()
+    this.worker = null
+  }
+
+  onRemove(_map: MapLibreMap, gl: WebGL2RenderingContext) {
+    this.cancelPreparation()
     const meshes = [this.walls, this.roofs, this.treeShapes?.near, this.treeShapes?.far, this.treeShapes?.conifer]
     for (const m of meshes) {
       if (!m) continue
@@ -466,21 +499,25 @@ export class CityLayer implements CustomLayerInterface {
 
   /** Buildings look real in the overview, coloured by height in the buildings view, and quiet in the other views. */
   setMode(mode: CityMode) {
-    this.mode = mode === 'real' ? 0 : mode === 'height' ? 1 : 2
+    const next = mode === 'real' ? 0 : mode === 'height' ? 1 : 2
+    if (this.mode === next) return
+    this.mode = next
     this.showTrees = mode === 'real'
     this.map?.triggerRepaint()
   }
 
   setHover(index: number) {
-    if (index === this.hover) return
-    this.hover = index
+    const renderId = this.mesh?.renderIds[index] ?? -1
+    if (renderId === this.hover) return
+    this.hover = renderId
     this.map?.triggerRepaint()
   }
 
   setSelected(id: number | null) {
     const index = id == null ? -1 : (this.idIndex.get(id) ?? -1)
-    if (index === this.selected) return
-    this.selected = index
+    const renderId = this.mesh?.renderIds[index] ?? -1
+    if (renderId === this.selected) return
+    this.selected = renderId
     this.map?.triggerRepaint()
   }
 
@@ -518,7 +555,7 @@ export class CityLayer implements CustomLayerInterface {
   }
 
   private upload(gl: WebGL2RenderingContext) {
-    const mesh = this.mesh!
+    const mesh = this.uploadData!
     const images = this.images!
     // MapLibre may have left these on for its own images.
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
@@ -608,6 +645,7 @@ export class CityLayer implements CustomLayerInterface {
     }
     this.treeShapes = { near: shape(crownMesh(1)), far: shape(crownMesh(0)), conifer: shape(coneMesh(9)) }
     gl.bindBuffer(gl.ARRAY_BUFFER, null)
+    this.uploadData = null
     this.uploaded = true
   }
 
@@ -617,14 +655,19 @@ export class CityLayer implements CustomLayerInterface {
     const s = this.scale
     const local = [s, 0, 0, 0, 0, -s, 0, 0, 0, 0, s, 0, this.origin.x, this.origin.y, 0, 1]
     const m = multiply(args.defaultProjectionData.mainMatrix as ArrayLike<number>, local)
-    this.matrix = m
     const inv = invert(m)
+    this.inverseMatrix = inv
     if (inv) {
       const c = transform(inv, 0, 0, 1, 0)
       if (Math.abs(c[3]) > 1e-12) this.camera = [c[0] / c[3], c[1] / c[3], c[2] / c[3]]
     }
     const matrix = new Float32Array(m)
     const night = nightAmount()
+    const planes = clipPlanes(matrix, this.frustum)
+    this.visibleBuildings.length = 0
+    for (const chunk of this.mesh.buildingChunks) {
+      if (boxInFrustum(planes, ...chunk.bounds)) this.visibleBuildings.push(chunk)
+    }
 
     const setCommon = (p: Program) => {
       gl.useProgram(p.program)
@@ -655,7 +698,7 @@ export class CityLayer implements CustomLayerInterface {
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.facadeTex)
       gl.uniform1i(wall.uniforms.uTex, 0)
       gl.bindVertexArray(this.walls.vao)
-      gl.drawElements(gl.TRIANGLES, this.walls.count, gl.UNSIGNED_INT, 0)
+      this.drawBuildings(gl, 'wallStart', 'wallEnd')
     }
     if (this.roofs) {
       setCommon(roof)
@@ -663,16 +706,28 @@ export class CityLayer implements CustomLayerInterface {
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.roofTex)
       gl.uniform1i(roof.uniforms.uTex, 0)
       gl.bindVertexArray(this.roofs.vao)
-      gl.drawElements(gl.TRIANGLES, this.roofs.count, gl.UNSIGNED_INT, 0)
+      this.drawBuildings(gl, 'roofStart', 'roofEnd')
     }
-    if (this.showTrees && this.treeShapes && this.map && this.map.getZoom() >= 14.6) this.drawTrees(gl, tree, setCommon, m)
+    if (this.showTrees && this.treeShapes && this.map && this.map.getZoom() >= 14.6) this.drawTrees(gl, tree, setCommon, planes)
 
     gl.bindVertexArray(null)
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, null)
     gl.enable(gl.BLEND)
   }
 
-  private drawTrees(gl: WebGL2RenderingContext, p: Program, setCommon: (p: Program) => void, m: Float64Array) {
+  private drawBuildings(gl: WebGL2RenderingContext, startField: 'wallStart' | 'roofStart', endField: 'wallEnd' | 'roofEnd') {
+    let start = 0, end = 0
+    for (const chunk of this.visibleBuildings) {
+      if (chunk[startField] !== end) {
+        if (end > start) gl.drawElements(gl.TRIANGLES, end - start, gl.UNSIGNED_INT, start * 4)
+        start = chunk[startField]
+      }
+      end = chunk[endField]
+    }
+    if (end > start) gl.drawElements(gl.TRIANGLES, end - start, gl.UNSIGNED_INT, start * 4)
+  }
+
+  private drawTrees(gl: WebGL2RenderingContext, p: Program, setCommon: (p: Program) => void, planes: Float64Array) {
     const mesh = this.mesh!
     const shapes = this.treeShapes!
     setCommon(p)
@@ -687,17 +742,7 @@ export class CityLayer implements CustomLayerInterface {
       const dx = Math.max(minX - cx, 0, cx - maxX), dy = Math.max(minY - cy, 0, cy - maxY)
       const dist = Math.hypot(dx, dy, Math.max(0, cz - maxH))
       if (dist > far) continue
-      // Skip blocks outside the view.
-      let left = 0, right = 0, below = 0, above = 0, behind = 0
-      for (const x of [minX, maxX]) for (const y of [minY, maxY]) for (const z of [0, maxH]) {
-        const [px, py, , pw] = transform(m, x, y, z, 1)
-        if (px < -pw) left++
-        if (px > pw) right++
-        if (py < -pw) below++
-        if (py > pw) above++
-        if (pw < 0) behind++
-      }
-      if (left === 8 || right === 8 || below === 8 || above === 8 || behind === 8) continue
+      if (!boxInFrustum(planes, minX, minY, 0, maxX, maxY, maxH)) continue
       const conifer = start >= mesh.conifersFrom
       const shape = conifer ? shapes.conifer : dist < near ? shapes.near : shapes.far
       if (shape !== current) {
@@ -715,9 +760,8 @@ export class CityLayer implements CustomLayerInterface {
   pick(x: number, y: number): number {
     const mesh = this.mesh
     const map = this.map
-    if (!mesh || !map || !this.matrix) return -1
-    const inv = invert(this.matrix)
-    if (!inv) return -1
+    const inv = this.inverseMatrix
+    if (!mesh || !map || !inv) return -1
     const canvas = map.getCanvas()
     const nx = (x / canvas.clientWidth) * 2 - 1
     const ny = 1 - (y / canvas.clientHeight) * 2
@@ -726,22 +770,21 @@ export class CityLayer implements CustomLayerInterface {
     const ox = a[0] / a[3], oy = a[1] / a[3], oz = a[2] / a[3]
     const dx = b[0] / b[3] - ox, dy = b[1] / b[3] - oy, dz = b[2] / b[3] - oz
     const meta = mesh.meta
+    const o = [ox, oy, oz], d = [dx, dy, dz]
     let best = -1
     let bestT = Infinity
-    const n = mesh.ids.length
-    for (let i = 0; i < n; i++) {
+    for (const { first, end } of this.visibleBuildings) for (let i = first; i < end; i++) {
       const k = i * 8
       // Ray against the building's box first.
       let t0 = 0, t1 = bestT
-      const box = [meta[k], meta[k + 1], meta[k + 4], meta[k + 2], meta[k + 3], meta[k + 6]]
-      const o = [ox, oy, oz], d = [dx, dy, dz]
       let hit = true
       for (let ax = 0; ax < 3 && hit; ax++) {
+        const low = meta[k + (ax === 2 ? 4 : ax)], high = meta[k + (ax === 2 ? 6 : ax + 2)]
         if (Math.abs(d[ax]) < 1e-12) {
-          if (o[ax] < box[ax] || o[ax] > box[ax + 3]) hit = false
+          if (o[ax] < low || o[ax] > high) hit = false
           continue
         }
-        let ta = (box[ax] - o[ax]) / d[ax], tb = (box[ax + 3] - o[ax]) / d[ax]
+        let ta = (low - o[ax]) / d[ax], tb = (high - o[ax]) / d[ax]
         if (ta > tb) [ta, tb] = [tb, ta]
         t0 = Math.max(t0, ta)
         t1 = Math.min(t1, tb)

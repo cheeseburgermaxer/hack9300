@@ -3,20 +3,18 @@ import { CATEGORIES, STATUS_COLORS } from '../config'
 import type { Issue, IssueStatus, NewIssue } from '../types'
 import { SEED_ISSUES } from './seedIssues'
 
-// Where issues are kept.
-//
-// Right now everything is saved in this browser (localStorage), so the app works
-// without a server. To share reports between people, write another class with the
-// same methods (e.g. using Supabase or Firebase) and swap it in at `store` below.
-
 export interface IssueStore {
   getAll(): Issue[]
+  hasVoted(id: string): boolean
   add(issue: NewIssue): Issue
   vote(id: string): void
+  subscribe(listener: () => void): () => void
+}
+
+interface MayorIssueStore extends IssueStore {
   setStatus(id: string, status: IssueStatus, prepare?: PrepareWeek, expected?: IssueStatus): boolean
   /** Mayor mode: everything that happens at the end of a week, saved in one write. Returns the new reports. */
   applyWeek(changes: WeekChanges, prepare?: PrepareWeek): Issue[]
-  subscribe(listener: () => void): () => void
 }
 
 /** Stages the Mayor save and returns a rollback for a failed issue write. */
@@ -32,8 +30,10 @@ export interface WeekChanges {
   add: (NewIssue & { votes: number })[]
 }
 
-const ISSUES_KEY = 'dobrich.issues.v1'
+const LEGACY_ISSUES_KEY = 'dobrich.issues.v1'
 const LEGACY_VOTED_KEY = 'dobrich.voted.v1'
+const LEGACY_MAYOR_KEY = 'dobrich.mayor.v1'
+const SEED_IDS = new Set(SEED_ISSUES.map((issue) => issue.id))
 
 interface SavedIssues {
   issues: Issue[]
@@ -90,12 +90,16 @@ function makeIssueId() {
 class LocalIssueStore implements IssueStore {
   private state = parseState(null, null)
   private listeners = new Set<() => void>()
+  private readonly key: string
+  private readonly simulation: boolean
 
-  constructor() {
+  constructor(key: string, simulation: boolean) {
+    this.key = key
+    this.simulation = simulation
     this.state = this.load()
     // Keep several open tabs in sync
     window.addEventListener('storage', (e) => {
-      if (e.key === ISSUES_KEY || e.key === LEGACY_VOTED_KEY || e.key === null) {
+      if (e.key === this.key || e.key === null) {
         this.state = this.load()
         this.emit()
       }
@@ -104,12 +108,15 @@ class LocalIssueStore implements IssueStore {
 
   private load(): SavedIssues {
     try {
-      const saved = parseJson(localStorage.getItem(ISSUES_KEY))
-      if (saved && typeof saved === 'object' && 'issues' in saved && 'votedIds' in saved) {
-        return parseState(saved.issues, saved.votedIds)
-      }
-      // Older versions saved the issue list and browser votes in separate keys.
-      return parseState(saved, parseJson(localStorage.getItem(LEGACY_VOTED_KEY)))
+      const saved = localStorage.getItem(this.key)
+      if (saved !== null) return readIssues(parseJson(saved))
+      if (this.simulation && !localStorage.getItem(LEGACY_MAYOR_KEY)) return parseState(null, null)
+      const legacy = readIssues(parseJson(localStorage.getItem(LEGACY_ISSUES_KEY)), parseJson(localStorage.getItem(LEGACY_VOTED_KEY)))
+      if (this.simulation) return { ...legacy, issues: legacy.issues.map((issue) => ({ ...issue, demo: true })) }
+      // Older saves can identify generated reports but cannot attribute their changes to votes or status.
+      const issues = legacy.issues.filter((issue) => !issue.demo || SEED_IDS.has(issue.id))
+      const ids = new Set(issues.map((issue) => issue.id))
+      return { issues, votedIds: legacy.votedIds.filter((id) => ids.has(id)) }
     } catch {
       return this.state
     }
@@ -119,7 +126,7 @@ class LocalIssueStore implements IssueStore {
     const rollback = prepare?.(next.issues, created)
     try {
       // One write keeps each issue and its vote marker in sync if storage fills up.
-      localStorage.setItem(ISSUES_KEY, JSON.stringify(next))
+      localStorage.setItem(this.key, JSON.stringify(next))
     } catch (error) {
       rollback?.()
       throw issueStorageError(error)
@@ -149,6 +156,7 @@ class LocalIssueStore implements IssueStore {
       status: 'new',
       votes: 1,
       createdAt: new Date().toISOString(),
+      ...(this.simulation ? { demo: true } : {}),
     }
     this.update({ issues: [issue, ...issues], votedIds: [...votedIds, issue.id] })
     return issue
@@ -193,22 +201,22 @@ export function issueStorageError(error: unknown) {
   return new IssueStorageError(quota ? 'quota' : 'unavailable')
 }
 
-const localStore = new LocalIssueStore()
-export const store: IssueStore = localStore
-
-/** One vote per issue per browser. */
-export function hasVoted(id: string) {
-  return localStore.hasVoted(id)
+function readIssues(saved: unknown, legacyVotes?: unknown) {
+  if (saved && typeof saved === 'object' && 'issues' in saved && 'votedIds' in saved) {
+    return parseState(saved.issues, saved.votedIds)
+  }
+  return parseState(saved, legacyVotes)
 }
 
+export const residentIssueStore: IssueStore = new LocalIssueStore('dobrich.issues.resident.v2', false)
+export const mayorIssueStore: MayorIssueStore = new LocalIssueStore('dobrich.issues.mayor.v2', true)
+
 /** React hook: the current list of issues, re-rendering when it changes. */
-export function useIssues() {
+export function useIssues(store: IssueStore) {
   const issues = useSyncExternalStore(store.subscribe, store.getAll)
   return {
     issues,
-    addIssue: useCallback((i: NewIssue) => store.add(i), []),
-    vote: useCallback((id: string) => store.vote(id), []),
-    setStatus: useCallback((id: string, s: IssueStatus) => store.setStatus(id, s), []),
-    applyWeek: useCallback((changes: WeekChanges) => store.applyWeek(changes), []),
+    addIssue: useCallback((i: NewIssue) => store.add(i), [store]),
+    vote: useCallback((id: string) => store.vote(id), [store]),
   }
 }

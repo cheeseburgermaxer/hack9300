@@ -4,9 +4,9 @@ Our project for **Hack 9300**, the Dobrich hackathon (11–12 December, Реги
 
 ## Пулс на Добрич / Dobrich Pulse
 
-A 3D map of Dobrich in a city-builder style, with a strategy game on top. Residents **report problems** (broken street lights, potholes, trash, broken playgrounds…) by picking a category and clicking the spot on the map, **support** other people's reports, and see **real places** in the city (playgrounds, parks, bus stops, schools, health, culture, sport) with accessibility data from OpenStreetMap. In **Mayor mode** you run the city yourself: a budget, repairs that take time, weekly turns and tough decisions.
+Dobrich Pulse pairs a civic reporting tool with a city management game and a detailed 3D map. Residents can report and support local issues and look up real places. In **Mayor mode**, you manage the budget, choose repairs and respond to events over a 12-week term.
 
-- **Main menu**: a title screen over the slowly turning city (Explore the city · Play as the mayor / Continue · New term · How to play · Settings · About). `Esc` on the map or the 9300 logo opens it again as a pause menu. Settings: language, sound, news pop-ups, reset all data.
+- **Main menu**: start a 12-week Mayor term or explore as a resident. Aim for 80% approval to earn the top grade. Open the 3D map when you need it. `Esc` or the 9300 logo opens the pause menu.
 - **Building details**: click any building for a card with its type, address, height, floors, footprint, what is inside, open reports and places within 100 m, a *Report a problem here* button and a link to OpenStreetMap. Details for ~6 800 buildings come from OpenStreetMap (`src/data/buildings.json`, loaded only on the first click; refresh with `npm run fetch-buildings`).
 - **3D city**: all ~13 400 buildings of Dobrich from OpenStreetMap with their exact outlines, drawn with WebGL: textured facades whose windows match each building's real floors (panel blocks, houses, shops, halls, garages, churches…), hipped tile roofs, flat roofs with parapets, ~43 000 trees, and windows that light up in the evening. Missing floor counts are taken from nearby buildings of the same kind. Over the aerial photo, zoom stops at 19.5 because the photos of Dobrich end at zoom 18. Refresh the data with `npm run fetch-city3d`.
 - **Info views** (top): Overview · Issues (heat map + 3D columns, taller = more votes) · Places · Buildings (colored by height) · Accessibility
@@ -14,8 +14,9 @@ A 3D map of Dobrich in a city-builder style, with a strategy game on top. Reside
 - **Bulgarian / English** switch (bottom right)
 - **City news pop-ups** in the style of strategy-game event windows: a drawn illustration, a dated headline, the story, its *effects on the city* and choice buttons. They come from real data: a welcome, a daily briefing, live weather alerts (ice, snow, heavy rain, storms), and changes to reports (fixed, work started, trending, milestones). All news is kept in the **news inbox** (newspaper button), where pop-ups can also be switched off.
 - **Search** (top right): find places and reports by name, even without Bulgarian accents
-- **Quick reporting**: category + spot on the map (+ optional photo), no typing needed. A report is named by its category and nearest landmark, e.g. *Пътна настилка · Отец Паисий*. The form shows the nearest landmark and distance, warns about a *similar report nearby* and offers to support it instead, **"Where am I"** button uses your location
-- **Report details**: nearest landmark, how many days it has been open, **copy link** (links like `#issue=demo-2` open that report directly)
+- **Quick reporting**: select a nearby landmark, use your location, or place a precise pin. Then choose a category and optionally attach a photo. The form warns about similar reports nearby and lets you support one instead.
+- **Report details**: copy a link to a read-only report snapshot for another device. Photos and later changes stay with the original report.
+- **Places and accessibility**: find OpenStreetMap tags and published access details in a searchable list. Save proposed corrections locally and download them for review.
 - **Keyboard shortcuts** (press `H` or `?`): `1`–`5` views, `N` report, `M` resident/mayor, `E` end the week, `F` search, `B` news, `C` camera, `Esc` close
 
 ### Mayor mode (the game)
@@ -86,10 +87,11 @@ See [RECOMMENDATIONS.md](RECOMMENDATIONS.md) for a prioritized plan: deploy a pu
 
 ### Good to know
 
-- Reports are saved **in each browser** (localStorage). To share reports between phones and laptops, replace `LocalIssueStore` in `src/data/issueStore.ts` with a database (e.g. Supabase); the rest of the app does not need to change.
+- Resident activity and the Mayor simulation have separate browser saves. Shared snapshots open on other devices. Live reports, votes and moderation would need a shared backend.
 - To reset the demo data and the game, run `localStorage.clear()` in the browser console and reload.
 - Reports added by Mayor mode are simulated and marked **Demo**, like the sample reports.
 - `npm run build` checks types and makes the production version in `dist/`.
+- `npm test` checks report sharing, save isolation, accessibility suggestions and 3D geometry.
 - Map: [MapLibre](https://maplibre.org) + free [OpenFreeMap](https://openfreemap.org) tiles (© OpenStreetMap contributors). Weather: [Open-Meteo](https://open-meteo.com). No API keys needed.
 
 ---

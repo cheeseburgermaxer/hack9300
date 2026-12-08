@@ -1,4 +1,4 @@
-// Facade and roof textures, drawn on a canvas when the map starts (no image files).
+// Facade and roof textures drawn on a canvas (no image files).
 // Each facade texture is 4 bays wide and 2 floors tall at about 2.3 cm per pixel. Its alpha channel says
 // what each pixel is: 255 = wall (takes the building's paint colour), 128 = frames, doors, metal
 // (kept as drawn), 0 = window glass (gets sky reflections and lights at night).
@@ -18,8 +18,8 @@ function rng(seed: number): Rand {
 
 /** Draws colour and the mask (what each pixel is) side by side. */
 class Painter {
-  readonly c: CanvasRenderingContext2D
-  readonly m: CanvasRenderingContext2D
+  readonly c: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
+  readonly m: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
   readonly w: number
   readonly h: number
   readonly rand: Rand
@@ -28,6 +28,11 @@ class Painter {
     this.h = h
     this.rand = rand
     const make = () => {
+      if (typeof document === 'undefined') {
+        const context = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })
+        if (!context) throw new Error('Texture canvas unavailable')
+        return context
+      }
       const canvas = document.createElement('canvas')
       canvas.width = w
       canvas.height = h

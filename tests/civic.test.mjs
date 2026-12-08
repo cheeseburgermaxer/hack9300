@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+import { registerHooks } from 'node:module'
+import { test } from 'node:test'
+
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier.startsWith('.') && context.parentURL) {
+      const tsUrl = new URL(specifier + '.ts', context.parentURL)
+      if (existsSync(tsUrl)) return next(tsUrl.href, context)
+    }
+    return next(specifier, context)
+  },
+})
+
+const data = new Map()
+const localStorage = {
+  getItem: (key) => data.get(key) ?? null,
+  setItem: (key, value) => data.set(key, value),
+}
+Object.defineProperties(globalThis, {
+  localStorage: { value: localStorage },
+  window: { value: new EventTarget() },
+})
+
+const report = { id: 'legacy-resident', category: 'road', lat: 43.57, lon: 27.83, photo: null, votes: 1, status: 'new', createdAt: '2026-12-01T10:00:00Z' }
+const simulated = { ...report, id: 'legacy-simulated', demo: true }
+localStorage.setItem('dobrich.issues.v1', JSON.stringify({ issues: [report, simulated], votedIds: [report.id] }))
+localStorage.setItem('dobrich.mayor.v1', JSON.stringify({ week: 2, budget: 6000 }))
+
+test('existing games retain their reports, and playing cannot change resident reports or votes', async () => {
+  const { residentIssueStore, mayorIssueStore } = await import('../src/data/issueStore.ts')
+  assert.deepEqual(residentIssueStore.getAll(), [report])
+  assert.deepEqual(mayorIssueStore.getAll(), [{ ...report, demo: true }, simulated])
+  assert.equal(residentIssueStore.hasVoted(report.id), true)
+  const currentResident = residentIssueStore.add({ ...report })
+  assert.equal(mayorIssueStore.getAll().some((issue) => issue.id === currentResident.id), false)
+  mayorIssueStore.setStatus(report.id, 'in_progress')
+  mayorIssueStore.applyWeek({ fix: [report.id], votes: { [report.id]: 4 }, add: [report] })
+  assert.equal(mayorIssueStore.getAll().find((issue) => issue.id === report.id)?.status, 'fixed')
+  assert.deepEqual(residentIssueStore.getAll().find((issue) => issue.id === report.id), report)
+  assert.equal(residentIssueStore.getAll().length, 2)
+})
+
+test('share links carry a valid report snapshot without including its photo', async () => {
+  const { reportLinkHash, readReportLink } = await import('../src/data/reportLink.ts')
+  const hash = reportLinkHash({ ...report, photo: 'data:image/jpeg;base64,private' })
+  assert.deepEqual(readReportLink(hash), { id: report.id, snapshot: report })
+  assert.deepEqual(readReportLink('#issue=demo-2'), { id: 'demo-2', snapshot: null })
+  assert.equal(readReportLink(reportLinkHash({ ...report, lat: 0 }))?.snapshot, null)
+  assert.equal(readReportLink('#issue=x&report=%7B%7D')?.snapshot, null)
+})
+
+test('an accessibility correction is saved separately and replaces the previous suggestion for that place', async () => {
+  const { readAccessibilitySuggestions, saveAccessibilitySuggestion } = await import('../src/data/accessibility.ts')
+  const placeId = 'node/123'
+  saveAccessibilitySuggestion({ placeId, access: 'yes', note: ' Ramp at the side. ' })
+  saveAccessibilitySuggestion({ placeId, access: 'limited', note: ' Ramp at the side, heavy door. ' })
+  const suggestions = readAccessibilitySuggestions()
+  assert.equal(suggestions.length, 1)
+  assert.equal(suggestions[0].placeId, placeId)
+  assert.equal(suggestions[0].access, 'limited')
+  assert.equal(suggestions[0].note, 'Ramp at the side, heavy door.')
+})
+
+test('frustum culling keeps geometry crossing a view edge and rejects fully offscreen geometry', async () => {
+  const { clipPlanes, boxInFrustum } = await import('../src/map/city3d/visibility.ts')
+  const identity = clipPlanes([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
+  assert.equal(boxInFrustum(identity, -0.5, -0.5, 0, 0.5, 0.5, 0.5), true)
+  assert.equal(boxInFrustum(identity, 0.9, -1.5, -0.5, 2, 0.3, 0.5), true)
+  assert.equal(boxInFrustum(identity, 1, 0, 0, 2, 1, 1), true)
+  assert.equal(boxInFrustum(identity, 1.01, 0, 0, 2, 1, 1), false)
+  assert.equal(boxInFrustum(identity, 0, 0, 1.01, 1, 1, 2), false)
+  const perspective = clipPlanes([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1.02, -1, 0, 0, -2.02, 0])
+  assert.equal(boxInFrustum(perspective, 0, 0, -5, 1, 1, -3), true)
+  assert.equal(boxInFrustum(perspective, 0, 0, 2, 1, 1, 3), false)
+})
+
+test('the 3D worker retains the entire geometry and original material IDs in its spatial chunks', async () => {
+  const city = readFileSync(new URL('../public/data/city3d.json', import.meta.url), 'utf8')
+  const file = JSON.parse(city)
+  let posted
+  const worker = { postMessage: (message) => { posted = message } }
+  Object.defineProperty(globalThis, 'self', { value: worker, configurable: true })
+  const url = URL.createObjectURL(new Blob([city], { type: 'application/json' }))
+  try {
+    await import('../src/map/city3d/city.worker.ts')
+    await worker.onmessage({ data: { url } })
+    assert.ok(posted.mesh, posted.error)
+    const mesh = posted.mesh
+    assert.equal(mesh.ids.length, file.b.length)
+    assert.equal(mesh.trees.length / 4, file.t.length / 5)
+    assert.ok(mesh.buildingChunks.length > 10)
+    for (let i = 0; i < mesh.ids.length; i++) assert.equal(mesh.ids[i], file.b[mesh.renderIds[i]][0])
+    let building = 0, wall = 0, roof = 0
+    for (const chunk of mesh.buildingChunks) {
+      assert.deepEqual([chunk.first, chunk.wallStart, chunk.roofStart], [building, wall, roof])
+      assert.ok(chunk.bounds.every(Number.isFinite))
+      building = chunk.end
+      wall = chunk.wallEnd
+      roof = chunk.roofEnd
+    }
+    assert.deepEqual([building, wall, roof], [mesh.ids.length, mesh.wallIndex.length, mesh.roofIndex.length])
+  } finally {
+    URL.revokeObjectURL(url)
+    delete globalThis.self
+  }
+})

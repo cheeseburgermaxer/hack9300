@@ -38,7 +38,7 @@ interface Props {
   onNewTerm: () => void
 }
 
-/** The title screen and pause menu, over the slowly turning city. */
+/** The title screen and pause menu. */
 export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onResume, onExplore, onPlay, onNewTerm }: Props) {
   const { t, tf, lang, setLang } = useLang()
   const muted = useMuted()
@@ -93,8 +93,8 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
               {mode === 'pause' && (
                 <MenuButton icon={Play} title={t('menuResume')} hint={`${t('menuResumeHint')} · ${tf('menuNowAs', { role: t(role) })}`} onClick={onResume} primary />
               )}
-              <MenuButton icon={MapIcon} title={t('menuExplore')} hint={t('menuExploreHint')} onClick={onExplore} primary={mode === 'start'} />
               <MenuButton icon={Landmark} title={t('menuPlay')} hint={playHint} onClick={state?.over ? onNewTerm : onPlay} gold />
+              <MenuButton icon={MapIcon} title={t('menuExplore')} hint={t('menuExploreHint')} onClick={onExplore} />
               {started && !state?.over && (
                 <MenuButton icon={RotateCcw} title={t('menuNewTerm')} hint={t('menuNewTermHint')} onClick={() => setScreen('confirmTerm')} />
               )}

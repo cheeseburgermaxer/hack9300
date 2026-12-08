@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { IssueStorageError, issueStorageError, store } from '../data/issueStore'
+import { IssueStorageError, issueStorageError, mayorIssueStore as store } from '../data/issueStore'
 import type { TKey } from '../i18n'
 import type { NewsItem } from '../news/news'
 import type { Issue, Place } from '../types'
@@ -25,11 +25,12 @@ import { isPolicyId, levelFor, MAX_LEVEL, policySlots, TUTORIAL, tutorialStep, u
 import { playSound } from './sound'
 import { NAMES, type Voice } from './voices'
 
-const KEY = 'dobrich.mayor.v1'
+const KEY = 'dobrich.mayor.v2'
+const LEGACY_KEY = 'dobrich.mayor.v1'
 
 function load(): MayorState | null {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<MayorState> | null
+    const raw = JSON.parse(localStorage.getItem(KEY) ?? localStorage.getItem(LEGACY_KEY) ?? 'null') as Partial<MayorState> | null
     if (!raw || typeof raw !== 'object' || !isCount(raw.week, 1) || !isCount(raw.budget)) return null
     const week = Math.min(raw.week, TERM_WEEKS)
     const over = week === TERM_WEEKS && (raw.over === true || raw.week > TERM_WEEKS)

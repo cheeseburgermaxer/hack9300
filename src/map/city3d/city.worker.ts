@@ -5,6 +5,7 @@
 
 import earcut from 'earcut'
 import { BAY, F, KINDS, R, ROOF_SIZE, type Kind } from './styles'
+import { drawTextures, type TextureImages } from './textures'
 
 interface CityFile {
   o: [number, number]
@@ -26,6 +27,7 @@ export interface MeshData {
   /** r g b layer */
   roofBytes: Uint8Array
   roofIndex: Uint32Array
+  buildingChunks: BuildingChunk[]
   /** per tree: x y radius height, sorted by chunk; deciduous then conifers */
   trees: Float32Array
   /** per chunk: start count minX minY maxX maxY maxH */
@@ -34,6 +36,8 @@ export interface MeshData {
   /** per building: minX minY maxX maxY base top ridge area */
   meta: Float32Array
   ids: Float64Array
+  /** Original building order, used by the shaders to keep lighting and weathering seeds stable. */
+  renderIds: Uint32Array
   kinds: Uint8Array
   levels: Uint8Array
   /** outer rings of all buildings, x y pairs */
@@ -42,6 +46,16 @@ export interface MeshData {
   ringStart: Uint32Array
   ringCount: Uint32Array
   origin: [number, number]
+}
+
+export interface BuildingChunk {
+  first: number
+  end: number
+  wallStart: number
+  wallEnd: number
+  roofStart: number
+  roofEnd: number
+  bounds: [number, number, number, number, number, number]
 }
 
 // ---------- Growable typed buffers ----------
@@ -475,13 +489,23 @@ function build(file: CityFile): MeshData {
   const count = file.b.length
   const meta = new Float32Array(count * 8)
   const ids = new Float64Array(count)
+  const renderIds = new Uint32Array(count)
   const kinds = new Uint8Array(count)
   const levelsOut = new Uint8Array(count)
   const ringStart = new Uint32Array(count)
   const ringCount = new Uint32Array(count)
   const ringPts = new Floats(1 << 18)
+  const buildingChunks: BuildingChunk[] = []
+  const ordered = file.b.map((row, renderId) => {
+    const [x, y] = row[10] as number[]
+    const key = Math.floor(x / (CHUNK * 10)) * 10000 + Math.floor(y / (CHUNK * 10))
+    return { row, key, renderId }
+  }).sort((a, b) => a.key - b.key)
+  let first = 0
+  let wallStart = 0, roofStart = 0
+  let wallVertex = 0, roofVertex = 0
 
-  file.b.forEach((row, bid) => {
+  ordered.forEach(({ row, key, renderId }, bid) => {
     const [id, kindIdx, topDm, baseDm, levels, shape, roofHDm, wallColour, roofColour, flags] = row as number[]
     const kind = KINDS[kindIdx] ?? 'house'
     const top = topDm / 10
@@ -530,7 +554,7 @@ function build(file: CityFile): MeshData {
           [ax, ay, wallTop, u0, v1, g0],
         ]
         for (const [x, y, z, u, v, g] of corners) {
-          walls.floats.push(x, y, z, nx, ny, u, v, g, bid, top)
+          walls.floats.push(x, y, z, nx, ny, u, v, g, renderId, top)
           walls.bytes.push(look.wall[0], look.wall[1], look.wall[2], 255, look.facade, look.ground, Math.min(255, levels), plain ? 1 : 0)
         }
         walls.index.push(first, first + 1, first + 2, first, first + 2, first + 3)
@@ -540,10 +564,10 @@ function build(file: CityFile): MeshData {
     // Roof
     let ridge = wallTop
     if (pitched) {
-      const rise = hippedRoof(roofs, outer, top, look, roofHDm > 0 ? roofHDm / 10 : null, bid)
+      const rise = hippedRoof(roofs, outer, top, look, roofHDm > 0 ? roofHDm / 10 : null, renderId)
       ridge = top + rise
     } else {
-      flatRoof(roofs, rings, top + (parapet ? 0.08 : 0), bid, top, look.roofTint, look.roof)
+      flatRoof(roofs, rings, top + (parapet ? 0.08 : 0), renderId, top, look.roofTint, look.roof)
     }
 
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
@@ -554,11 +578,33 @@ function build(file: CityFile): MeshData {
     const o = look.overhang
     meta.set([minX - o, minY - o, maxX + o, maxY + o, base, top, ridge, area], bid * 8)
     ids[bid] = id
+    renderIds[bid] = renderId
     kinds[bid] = kindIdx
     levelsOut[bid] = Math.min(255, levels)
     ringStart[bid] = ringPts.n / 2
     ringCount[bid] = outer.length / 2
     ringPts.push(...outer)
+
+    if (ordered[bid + 1]?.key !== key) {
+      const bounds: BuildingChunk['bounds'] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]
+      const extend = (vertices: Floats, start: number) => {
+        for (let i = start; i < vertices.n; i += 10) {
+          for (let axis = 0; axis < 3; axis++) {
+            const value = vertices.a[i + axis]
+            bounds[axis] = Math.min(bounds[axis], value)
+            bounds[axis + 3] = Math.max(bounds[axis + 3], value)
+          }
+        }
+      }
+      extend(walls.floats, wallVertex)
+      extend(roofs.floats, roofVertex)
+      buildingChunks.push({ first, end: bid + 1, wallStart, wallEnd: walls.index.n, roofStart, roofEnd: roofs.index.n, bounds })
+      first = bid + 1
+      wallStart = walls.index.n
+      roofStart = roofs.index.n
+      wallVertex = walls.floats.n
+      roofVertex = roofs.floats.n
+    }
   })
 
   return {
@@ -568,9 +614,11 @@ function build(file: CityFile): MeshData {
     roofFloats: roofs.floats.done(),
     roofBytes: roofs.bytes.done(),
     roofIndex: roofs.index.done(),
+    buildingChunks,
     ...treeData(file.t),
     meta,
     ids,
+    renderIds,
     kinds,
     levels: levelsOut,
     rings: ringPts.done(),
@@ -591,7 +639,16 @@ ctx.onmessage = async (event) => {
     if (!res.ok) throw new Error(`city data: ${res.status}`)
     const mesh = build((await res.json()) as CityFile)
     const transfer = Object.values(mesh).filter((v): v is ArrayBufferView & { buffer: ArrayBuffer } => ArrayBuffer.isView(v)).map((v) => v.buffer)
-    ctx.postMessage({ mesh }, transfer)
+    let images: TextureImages | undefined
+    if (typeof OffscreenCanvas !== 'undefined') {
+      try {
+        images = drawTextures()
+        transfer.push(images.facades.buffer as ArrayBuffer, images.roofs.buffer as ArrayBuffer)
+      } catch {
+        // The main thread can create textures if 2D contexts are unavailable in this worker.
+      }
+    }
+    ctx.postMessage({ mesh, images }, transfer)
   } catch (error) {
     ctx.postMessage({ error: String(error) }, [])
   }

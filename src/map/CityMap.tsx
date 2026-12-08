@@ -9,7 +9,7 @@ import { placeName } from '../geo'
 import { useLang } from '../i18n'
 import type { InfoView, Issue, Lang, Place, PlaceKind } from '../types'
 import { buildingTypeLabel, buildingUseLabel, findDetails, loadBuildingDetails, loadedBuildingDetails, type SelectedBuilding } from '../buildings'
-import { CityLayer, type CityBuildingInfo } from './city3d/CityLayer'
+import type { CityLayer, CityBuildingInfo } from './city3d/CityLayer'
 import { createBaseStyle, labelField, roadOpacity, satellitePaint } from './mapStyle'
 
 // Vite needs the map's background worker file to be given explicitly.
@@ -36,8 +36,8 @@ export interface CityMapProps {
   /** The clicked building, drawn in gold */
   selectedBuilding?: SelectedBuilding | null
   onSelectBuilding?: (building: SelectedBuilding | null) => void
-  /** Slowly turn the camera around the city (behind the main menu) */
-  spin?: boolean
+  onSelectPlace: (place: Place) => void
+  detailed: boolean
 }
 
 const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] }
@@ -135,16 +135,18 @@ function moveCamera(map: MapLibreMap, focus: CityMapProps['focus']) {
     // On a phone, aim above the issue panel at the bottom of the map.
     const { clientWidth, clientHeight } = map.getContainer()
     const offsetY = clientWidth <= 760 ? Math.min(0, Math.max(118, clientHeight / 3) - clientHeight / 2) : 0
-    map.flyTo({ center: [focus.lon, focus.lat], zoom: 17, pitch: 60, duration: 1400, offset: [0, offsetY] })
+    map.flyTo({ center: [focus.lon, focus.lat], zoom: 17, duration: 800, offset: [0, offsetY] })
   } else {
-    map.flyTo({ center: CITY.center, zoom: CITY.zoom, pitch: CITY.pitch, bearing: CITY.bearing, duration: 1400 })
+    map.flyTo({ center: CITY.center, zoom: CITY.zoom, bearing: 0, duration: 800 })
   }
 }
 
 export function CityMap(props: CityMapProps) {
   const { lang, t, issueTitle } = useLang()
   const issueTitleRef = useRef(issueTitle)
-  const [camera, setCamera] = useState({ pitch: CITY.pitch, bearing: CITY.bearing })
+  const [camera, setCamera] = useState({ pitch: 0, bearing: 0 })
+  const [baseReady, setBaseReady] = useState(false)
+  const [detailStatus, setDetailStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [satellite, setSatellite] = useState(readSatellite)
   const satelliteRef = useRef(satellite)
   const container = useRef<HTMLDivElement>(null)
@@ -152,6 +154,7 @@ export function CityMap(props: CityMapProps) {
   const cityRef = useRef<CityLayer | null>(null)
   const popupRef = useRef<Popup | null>(null)
   const readyRef = useRef(false)
+  const synced = useRef<{ props: CityMapProps; lang: Lang; satellite: boolean } | null>(null)
   const keyboardHintId = useId()
   // Latest props for the map's event handlers (registered once)
   const latest = useRef(props)
@@ -175,11 +178,11 @@ export function CityMap(props: CityMapProps) {
     try {
       map = new MapLibreMap({
         container: mapContainer,
-        style: createBaseStyle(latest.current.view, langRef.current, satelliteRef.current),
+        style: createBaseStyle(latest.current.view, langRef.current, false),
         center: CITY.center,
         zoom: CITY.zoom,
-        pitch: CITY.pitch,
-        bearing: CITY.bearing,
+        pitch: 0,
+        bearing: 0,
         maxBounds: CITY.bounds,
         maxPitch: 75,
         // The aerial photos over Dobrich stop at zoom 18; past ~19.5 they turn to mush.
@@ -229,6 +232,7 @@ export function CityMap(props: CityMapProps) {
     })
     map.on('webglcontextlost', () => {
       readyRef.current = false
+      setBaseReady(false)
       popup.remove()
       updateStatus('error')
     })
@@ -244,10 +248,6 @@ export function CityMap(props: CityMapProps) {
       map.addSource('places', { type: 'geojson', data: EMPTY })
       map.addSource('draft', { type: 'geojson', data: EMPTY })
       map.addSource('highlight', { type: 'geojson', data: EMPTY })
-      const city = new CityLayer(`${import.meta.env.BASE_URL}data/city3d.json`, () => syncAll())
-      cityRef.current = city
-      map.addLayer(city, 'road-labels')
-
       map.addLayer({
         id: 'issues-heat',
         type: 'heatmap',
@@ -364,6 +364,7 @@ export function CityMap(props: CityMapProps) {
       readyRef.current = true
       syncAll()
       if (latest.current.cameraToken) moveCamera(map, latest.current.focus)
+      setBaseReady(true)
       updateStatus('ready')
     })
 
@@ -409,6 +410,8 @@ export function CityMap(props: CityMapProps) {
       } else {
         p.onSelectIssue(null)
         p.onSelectBuilding?.(null)
+        const place = p.places.find((item) => item.id === String(hit.properties.id))
+        if (place) p.onSelectPlace(place)
         const el = document.createElement('div')
         const title = document.createElement('strong')
         title.textContent = String(hit.properties.name || tRef.current('unnamed'))
@@ -505,6 +508,7 @@ export function CityMap(props: CityMapProps) {
     return () => {
       disposed = true
       clearTimeout(loadTimeout)
+      cancelAnimationFrame(frame)
       readyRef.current = false
       popup.remove()
       popupRef.current = null
@@ -512,53 +516,105 @@ export function CityMap(props: CityMapProps) {
       if (canvasRef) canvasRef.current = null
       map.remove()
       mapRef.current = null
+      cityRef.current = null
+      synced.current = null
       if (import.meta.env.DEV && debugWindow.__map === map) delete debugWindow.__map
     }
     // The map is created only once; later prop changes are applied by the effects below.
   }, [])
 
-  /** Push current props into the map. Runs after load and whenever something changes. */
+  /** Update only the sources that changed. Setting data sends it through the tile workers again. */
   function syncAll() {
     const map = mapRef.current
     if (!map || !readyRef.current) return
     const p = latest.current
     const lang = langRef.current
-    map.getSource<GeoJSONSource>('issues')?.setData(issuesToGeoJSON(p.issues))
-    map.getSource<GeoJSONSource>('issue-columns')?.setData(issueColumns(p.issues))
-    map.getSource<GeoJSONSource>('places')?.setData(placesToGeoJSON(p.places, lang))
-    map.getSource<GeoJSONSource>('draft')?.setData(pointGeoJSON(p.draftLocation))
-    map.getSource<GeoJSONSource>('highlight')?.setData(pointGeoJSON(p.highlight ?? null))
-    map.setFilter('issue-selected', ['==', ['get', 'id'], p.selectedIssueId ?? ''])
-
-    for (const [layer, views] of Object.entries(VISIBLE)) {
-      map.setLayoutProperty(layer, 'visibility', views.includes(p.view) ? 'visible' : 'none')
+    const previous = synced.current
+    const before = previous?.props
+    if (before?.issues !== p.issues) {
+      map.getSource<GeoJSONSource>('issues')?.setData(issuesToGeoJSON(p.issues))
+      map.getSource<GeoJSONSource>('issue-columns')?.setData(issueColumns(p.issues))
     }
-    map.setPaintProperty('places-dot', 'circle-color', p.view === 'accessibility' ? ['get', 'wcColor'] : ['get', 'color'])
+    if (before?.places !== p.places || previous?.lang !== lang) map.getSource<GeoJSONSource>('places')?.setData(placesToGeoJSON(p.places, lang))
+    if (before?.draftLocation !== p.draftLocation) map.getSource<GeoJSONSource>('draft')?.setData(pointGeoJSON(p.draftLocation))
+    if (before?.highlight !== p.highlight) map.getSource<GeoJSONSource>('highlight')?.setData(pointGeoJSON(p.highlight ?? null))
+    if (before?.selectedIssueId !== p.selectedIssueId) map.setFilter('issue-selected', ['==', ['get', 'id'], p.selectedIssueId ?? ''])
+
+    if (before?.view !== p.view) {
+      for (const [layer, views] of Object.entries(VISIBLE)) {
+        map.setLayoutProperty(layer, 'visibility', views.includes(p.view) ? 'visible' : 'none')
+      }
+      map.setPaintProperty('places-dot', 'circle-color', p.view === 'accessibility' ? ['get', 'wcColor'] : ['get', 'color'])
+      const satPaint = satellitePaint(p.view)
+      map.setPaintProperty('satellite', 'raster-brightness-max', satPaint['raster-brightness-max'])
+      map.setPaintProperty('satellite', 'raster-saturation', satPaint['raster-saturation'])
+    }
     cityRef.current?.setMode(p.view === 'overview' ? 'real' : p.view === 'buildings' ? 'height' : 'muted')
     cityRef.current?.setSelected(p.selectedBuilding ? Number(p.selectedBuilding.id) : null)
-    const sat = satelliteRef.current
-    map.setLayoutProperty('satellite', 'visibility', sat ? 'visible' : 'none')
-    const satPaint = satellitePaint(p.view)
-    map.setPaintProperty('satellite', 'raster-brightness-max', satPaint['raster-brightness-max'])
-    map.setPaintProperty('satellite', 'raster-saturation', satPaint['raster-saturation'])
-    for (const layer of ['roads-minor', 'roads-major-casing', 'roads-major', 'road-centre']) map.setPaintProperty(layer, 'line-opacity', roadOpacity(sat))
-    for (const layer of ['road-labels', 'place-labels']) map.setLayoutProperty(layer, 'text-field', labelField(lang))
+    const sat = Boolean(p.detailed && satelliteRef.current)
+    if (previous?.satellite !== sat) {
+      map.setLayoutProperty('satellite', 'visibility', sat ? 'visible' : 'none')
+      for (const layer of ['roads-minor', 'roads-major-casing', 'roads-major', 'road-centre']) map.setPaintProperty(layer, 'line-opacity', roadOpacity(sat))
+    }
+    if (previous?.lang !== lang) {
+      for (const layer of ['road-labels', 'place-labels']) map.setLayoutProperty(layer, 'text-field', labelField(lang))
+    }
+    synced.current = { props: p, lang, satellite: sat }
   }
 
-  // A slow turn around the city behind the main menu.
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !props.spin || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    let frame = 0
-    let last = performance.now()
-    const turn = (now: number) => {
-      if (readyRef.current && !map.isMoving()) map.setBearing(map.getBearing() + (now - last) * 0.003)
-      last = now
-      frame = requestAnimationFrame(turn)
+    if (!map) return
+    if (!props.detailed) {
+      if (map.getPitch() !== 0) map.easeTo({ pitch: 0 })
+      return
     }
-    frame = requestAnimationFrame(turn)
-    return () => cancelAnimationFrame(frame)
-  }, [props.spin])
+    let active = true
+    let failed = false
+    let preparedLayer: CityLayer | null = null
+    const fail = () => {
+      failed = true
+      if (active) setDetailStatus('error')
+    }
+    const attachCity = () => {
+      if (!active || failed || !readyRef.current || !preparedLayer) return
+      cityRef.current = preparedLayer
+      try {
+        map.addLayer(preparedLayer, 'road-labels')
+      } catch {
+        fail()
+        preparedLayer.cancelPreparation()
+      }
+    }
+    void import('./city3d/CityLayer').then(({ CityLayer }) => {
+      if (!active) return
+      setDetailStatus('loading')
+      try {
+        preparedLayer = new CityLayer(`${import.meta.env.BASE_URL}data/city3d.json`, () => {
+          if (!active || !readyRef.current) return
+          syncAll()
+          setDetailStatus('ready')
+          map.easeTo({ pitch: CITY.pitch, bearing: CITY.bearing, duration: 550 })
+        }, fail)
+      } catch {
+        fail()
+        return
+      }
+      if (readyRef.current) attachCity()
+      else map.once('load', attachCity)
+    }, fail)
+    return () => {
+      active = false
+      preparedLayer?.cancelPreparation()
+      if (mapRef.current === map) {
+        map.off('load', attachCity)
+        if (map.getLayer('city-3d')) map.removeLayer('city-3d')
+      }
+      cityRef.current = null
+    }
+    // syncAll reads the latest values from refs.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.detailed])
 
   useEffect(() => {
     satelliteRef.current = satellite
@@ -572,7 +628,7 @@ export function CityMap(props: CityMapProps) {
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [satellite])
 
-  useEffect(syncAll, [props.issues, props.places, props.view, props.draftLocation, props.highlight, props.selectedIssueId, props.selectedBuilding, lang])
+  useEffect(syncAll, [props.issues, props.places, props.view, props.draftLocation, props.highlight, props.selectedIssueId, props.selectedBuilding, props.detailed, lang])
 
   useEffect(() => {
     const canvas = mapRef.current?.getCanvas()
@@ -607,7 +663,10 @@ export function CityMap(props: CityMapProps) {
   return (
     <>
       <div ref={container} className="city-map" aria-label={t('mapLabel')} role="region" />
-      <MapControls map={mapRef} pitch={camera.pitch} bearing={camera.bearing} satellite={satellite} onSatellite={setSatellite} />
+      {baseReady && <MapControls map={mapRef} pitch={camera.pitch} bearing={camera.bearing} detailed={props.detailed} satellite={satellite} onSatellite={setSatellite} />}
+      {baseReady && props.detailed && detailStatus !== 'ready' && (
+        <p className="map-detail-notice" role="status">{t(detailStatus === 'loading' ? 'mapDetailLoading' : 'mapDetailError')}</p>
+      )}
       {props.reportMode && <span id={keyboardHintId} hidden>{t('reportKeyboardHint')}</span>}
     </>
   )
@@ -622,10 +681,11 @@ function readSatellite() {
   }
 }
 
-function MapControls({ map, pitch, bearing, satellite, onSatellite }: {
+function MapControls({ map, pitch, bearing, detailed, satellite, onSatellite }: {
   map: RefObject<MapLibreMap | null>
   pitch: number
   bearing: number
+  detailed: boolean
   satellite: boolean
   onSatellite: (on: boolean) => void
 }) {
@@ -644,6 +704,7 @@ function MapControls({ map, pitch, bearing, satellite, onSatellite }: {
         <Compass size={18} aria-hidden style={{ transform: `rotate(${-bearing - 45}deg)` }} />
       </button>
       <button type="button" onClick={() => run((m) => m.easeTo({ bearing: m.getBearing() + 45 }))} aria-label={t('mapRotateRight')} title={t('mapRotateRight')}><RotateCw size={17} aria-hidden /></button>
+      {detailed && <>
       <span className="map-controls-gap" />
       <button
         type="button"
@@ -664,6 +725,7 @@ function MapControls({ map, pitch, bearing, satellite, onSatellite }: {
       >
         <Satellite size={17} aria-hidden />
       </button>
+      </>}
     </div>
   )
 }

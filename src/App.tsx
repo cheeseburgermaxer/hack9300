@@ -6,11 +6,14 @@ import { MainMenu } from './components/MainMenu'
 import type { SelectedBuilding } from './buildings'
 import { HelpDialog } from './components/HelpDialog'
 import { IssuePanel } from './components/IssuePanel'
+import { PlaceDirectory } from './components/PlaceDirectory'
 import { ReportForm } from './components/ReportForm'
+import { ReportLocation } from './components/ReportLocation'
 import { SearchBox } from './components/SearchBox'
 import { StatsPanel } from './components/StatsPanel'
 import { ViewMenu } from './components/ViewMenu'
-import { IssueStorageError, store, useIssues } from './data/issueStore'
+import { IssueStorageError, mayorIssueStore, residentIssueStore, useIssues } from './data/issueStore'
+import { readReportLink } from './data/reportLink'
 import { Advisor } from './game/Advisor'
 import { CityVoice } from './game/CityVoice'
 import { MayorPanel, MayorStrip } from './game/MayorPanel'
@@ -21,7 +24,7 @@ import placesData from './data/places.json'
 import { isInsideCity, type LatLon } from './geo'
 import { useWeather } from './hooks/useWeather'
 import { useLang, type TKey } from './i18n'
-import { CityMap, type MapStatus } from './map/CityMap'
+import type { CityMap, MapStatus } from './map/CityMap'
 import type { NewsAction } from './news/news'
 import { NewsInbox } from './news/NewsInbox'
 import { NewsPopup } from './news/NewsPopup'
@@ -32,41 +35,48 @@ const places = placesData as Place[]
 const VIEW_ORDER: InfoView[] = ['overview', 'issues', 'places', 'buildings', 'accessibility']
 const ISSUE_HASH = '#issue='
 
-/** Reads "#issue=<id>" from the address, used by shared links. */
-function issueIdFromHash(hash: string) {
-  if (!hash.startsWith(ISSUE_HASH)) return null
-  try {
-    return decodeURIComponent(hash.slice(ISSUE_HASH.length)) || null
-  } catch {
-    return null
-  }
-}
-
 export default function App() {
   const { t } = useLang()
-  const { issues, addIssue, vote } = useIssues()
+  const resident = useIssues(residentIssueStore)
+  const simulation = useIssues(mayorIssueStore)
   const weather = useWeather()
   const [role, setRole] = useState<Role>('resident')
   const isMayor = role === 'mayor'
-  const news = useNews(issues, weather, isMayor)
+  const store = isMayor ? mayorIssueStore : residentIssueStore
+  const { issues, addIssue, vote } = isMayor ? simulation : resident
+  const residentNews = useNews(resident.issues, weather)
+  const mayorNews = useNews(simulation.issues, null, true)
+  const news = isMayor ? mayorNews : residentNews
+  const setNewsPopups = (enabled: boolean) => {
+    residentNews.setPopups(enabled)
+    mayorNews.setPopups(enabled)
+  }
 
   const [view, setView] = useState<InfoView>('overview')
   const [reportMode, setReportMode] = useState(false)
+  const [pickOnMap, setPickOnMap] = useState(false)
   const [reportCategory, setReportCategory] = useState<IssueCategory | undefined>()
   const [draft, setDraft] = useState<LatLon | null>(null)
-  const [selectedId, setSelectedId] = useState(() => {
-    const id = issueIdFromHash(window.location.hash)
-    return issues.find((issue) => issue.id === id)?.id ?? null
+  const [initialReport] = useState(() => {
+    const link = readReportLink(window.location.hash)
+    return issues.find((issue) => issue.id === link?.id) ?? link?.snapshot ?? null
   })
+  const [selectedId, setSelectedId] = useState(initialReport?.id ?? null)
+  const [snapshot, setSnapshot] = useState(() => readReportLink(window.location.hash)?.snapshot ?? null)
+  const sharedIssue = !isMayor && snapshot && snapshot.id === selectedId && !issues.some((issue) => issue.id === selectedId) ? snapshot : null
+  const [selectedPlace, setSelectedPlace] = useState<Place | null>(null)
   const [highlight, setHighlight] = useState<LatLon | null>(null)
   const [camera, setCamera] = useState<{ token: number; focus: LatLon | null }>(() => ({
     token: selectedId === null ? 0 : 1,
-    focus: issues.find((issue) => issue.id === selectedId) ?? null,
+    focus: initialReport,
   }))
   const [toast, setToast] = useState<TKey | null>(() => (
     selectedId === null && window.location.hash.startsWith(ISSUE_HASH) ? 'issueLinkUnavailable' : null
   ))
   const [mapStatus, setMapStatus] = useState<MapStatus>('loading')
+  const [mapVisible, setMapVisible] = useState(false)
+  const [show3d, setShow3d] = useState(false)
+  const [MapView, setMapView] = useState<typeof CityMap | null>(null)
   const [mapAttempt, setMapAttempt] = useState(0)
   const [submitError, setSubmitError] = useState<TKey | null>(null)
   const [actionError, setActionError] = useState<TKey | null>(null)
@@ -74,10 +84,10 @@ export default function App() {
   const [helpOpen, setHelpOpen] = useState(false)
   const [policiesOpen, setPoliciesOpen] = useState(false)
   const [locating, setLocating] = useState(false)
-  const [menu, setMenu] = useState<'start' | 'pause' | null>('start')
+  const [menu, setMenu] = useState<'start' | 'pause' | null>(initialReport ? null : 'start')
   const [building, setBuilding] = useState<SelectedBuilding | null>(null)
   const weekBlocked = reportMode ? 'finishReportFirst' : newsOpen ? 'closeNewsFirst' : null
-  const mayor = useMayor(issues, places, isMayor, news.push, news.open, setToast, weekBlocked)
+  const mayor = useMayor(simulation.issues, places, isMayor, mayorNews.push, mayorNews.open, setToast, weekBlocked)
   const reportButtonRef = useRef<HTMLButtonElement>(null)
   const newsButtonRef = useRef<HTMLButtonElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -86,8 +96,10 @@ export default function App() {
   const lastHudFocus = useRef<HTMLElement | null>(null)
   const modalWasOpen = useRef(false)
   const pickingLocation = reportMode && !draft
+  const pickingOnMap = pickingLocation && pickOnMap && mapVisible && mapStatus === 'ready'
   const emptyPlacesView = places.length === 0 && (view === 'places' || view === 'accessibility')
-  const newsOnScreen = news.current && !menu && !reportMode && !helpOpen && !newsOpen && !policiesOpen ? news.current : null
+  const newsOnScreen = news.current && !menu && !reportMode && !helpOpen && !newsOpen && !policiesOpen &&
+    !(initialReport && selectedId === initialReport.id && !isMayor) ? news.current : null
   const modalOpen = Boolean(menu || newsOnScreen || helpOpen || policiesOpen)
   // Time runs only while the mayor can see the city: pop-ups, dialogs and reporting pause it.
   const { endWeek } = mayor
@@ -112,6 +124,16 @@ export default function App() {
   const flyTo = useCallback((focus: LatLon | null) => setCamera((c) => ({ token: c.token + 1, focus })), [])
 
   useEffect(() => {
+    if (!mapVisible || MapView) return
+    let active = true
+    void import('./map/CityMap').then(
+      (module) => { if (active) setMapView(() => module.CityMap) },
+      () => { if (active) setMapStatus('error') },
+    )
+    return () => { active = false }
+  }, [mapVisible, MapView, mapAttempt])
+
+  useEffect(() => {
     if (!toast) return
     const timer = setTimeout(() => setToast(null), 3500)
     return () => clearTimeout(timer)
@@ -126,22 +148,26 @@ export default function App() {
   }, [modalOpen])
 
   useEffect(() => {
-    if (pickingLocation && mapStatus === 'ready' && !modalOpen) canvasRef.current?.focus()
-  }, [pickingLocation, mapStatus, modalOpen])
+    if (pickingOnMap && !modalOpen) canvasRef.current?.focus()
+  }, [pickingOnMap, modalOpen])
 
   const selectIssue = useCallback((id: string | null) => {
     setSelectedId(id)
-    if (id !== null) setBuilding(null)
+    setSnapshot(null)
+    if (id !== null) {
+      setBuilding(null)
+      setSelectedPlace(null)
+    }
     setActionError(null)
     setHighlight(null)
     const url = new URL(window.location.href)
-    if (id !== null) url.hash = `${ISSUE_HASH}${encodeURIComponent(id)}`
+    if (id !== null) url.hash = isMayor ? '' : `${ISSUE_HASH}${encodeURIComponent(id)}`
     else if (url.hash.startsWith(ISSUE_HASH)) url.hash = ''
     if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url)
-  }, [])
+  }, [isMayor])
 
   useEffect(() => {
-    if (selectedId === null) return
+    if (selectedId === null || sharedIssue) return
     const onStorage = () => {
       if (store.getAll().some((issue) => issue.id === selectedId)) return
       selectIssue(null)
@@ -149,7 +175,7 @@ export default function App() {
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
-  }, [selectIssue, selectedId])
+  }, [selectIssue, selectedId, sharedIssue, store])
 
   const cancelLocationPick = useCallback(() => {
     if (!locationRequest.current?.forReport) return
@@ -160,6 +186,7 @@ export default function App() {
   const cancelReport = useCallback((restoreFocus = true) => {
     cancelLocationPick()
     setReportMode(false)
+    setPickOnMap(false)
     setDraft(null)
     setSubmitError(null)
     setReportCategory(undefined)
@@ -175,12 +202,17 @@ export default function App() {
   useEffect(() => {
     const onHashChange = () => {
       const { hash } = window.location
-      const id = issueIdFromHash(hash)
-      const issue = issues.find((item) => item.id === id)
+      if (isMayor) return
+      const link = readReportLink(hash)
+      const issue = issues.find((item) => item.id === link?.id) ?? link?.snapshot
+      setSnapshot(link?.snapshot ?? null)
       setSelectedId(issue?.id ?? null)
       setActionError(null)
       if (issue) {
         cancelReport(false)
+        setSelectedPlace(null)
+        setBuilding(null)
+        setMenu(null)
         setToast(null)
         focusIssue(issue)
       } else if (hash.startsWith(ISSUE_HASH)) {
@@ -189,22 +221,25 @@ export default function App() {
     }
     window.addEventListener('hashchange', onHashChange)
     return () => window.removeEventListener('hashchange', onHashChange)
-  }, [cancelReport, focusIssue, issues])
+  }, [cancelReport, focusIssue, isMayor, issues])
 
   useEffect(() => () => { locationRequest.current = null }, [])
 
   const pickReportLocation = (location: LatLon) => {
     cancelLocationPick()
+    setPickOnMap(false)
     setDraft(location)
   }
 
   const startReport = (category?: IssueCategory) => {
+    if (isMayor) return
     setToast(null)
     setNewsOpen(false)
     setReportCategory(category)
     setReportMode(true)
     selectIssue(null)
     setBuilding(null)
+    setSelectedPlace(null)
   }
 
   /** From a building's details: report a problem at that building. */
@@ -215,7 +250,7 @@ export default function App() {
 
   const toggleReport = () => {
     if (reportMode) cancelReport()
-    else if (mapStatus === 'ready') startReport()
+    else startReport()
   }
 
   const submitReport = (input: Parameters<typeof addIssue>[0]) => {
@@ -305,6 +340,7 @@ export default function App() {
     if (view !== 'places' && view !== 'accessibility') setView('places')
     selectIssue(null)
     setBuilding(null)
+    setSelectedPlace(place)
     setHighlight(place)
     flyTo(place)
   }
@@ -324,7 +360,44 @@ export default function App() {
     else setNewsOpen(true)
   }
 
-  const toggleRole = () => setRole((r) => (r === 'resident' ? 'mayor' : 'resident'))
+  const switchRole = (next: Role) => {
+    if (next === role) return
+    cancelReport(false)
+    selectIssue(null)
+    setNewsOpen(false)
+    setSelectedPlace(null)
+    setBuilding(null)
+    setView(next === 'mayor' ? 'issues' : 'overview')
+    setRole(next)
+  }
+  const toggleRole = () => switchRole(isMayor ? 'resident' : 'mayor')
+
+  const openMap = (detailed: boolean) => {
+    if (!mapVisible) {
+      setMapStatus('loading')
+      setShow3d(detailed)
+      setMapVisible(true)
+    }
+  }
+  const toggleMap = () => {
+    if (mapVisible) {
+      setMapVisible(false)
+      setPickOnMap(false)
+      setBuilding(null)
+    } else openMap(true)
+  }
+  const pickWithMap = () => {
+    setPickOnMap(true)
+    if (mapVisible && mapStatus === 'error') {
+      setMapStatus('loading')
+      setMapAttempt((attempt) => attempt + 1)
+    } else openMap(false)
+  }
+  const showIssueOnMap = (issue: Issue) => {
+    openMap(true)
+    focusIssue(issue)
+    if (issue === sharedIssue) setHighlight(issue)
+  }
 
   const repair = (issue: Issue, urgent: boolean) => {
     const result = mayor.repair(issue, urgent)
@@ -333,7 +406,6 @@ export default function App() {
 
   /** Close the menu; from the title screen, also turn the camera back to the usual view. */
   const leaveMenu = () => {
-    if (menu === 'start') flyTo(null)
     setMenu(null)
   }
 
@@ -356,7 +428,7 @@ export default function App() {
     news.dismiss()
     if (action.type === 'report') startReport(action.category)
     else if (action.type === 'view') setView(action.view)
-    else if (action.type === 'mayor' && action.choice === 'play') setRole('mayor')
+    else if (action.type === 'mayor' && action.choice === 'play') switchRole('mayor')
     else if (action.type === 'issue') {
       const issue = issues.find((i) => i.id === action.issueId)
       if (issue) pickIssue(issue)
@@ -381,7 +453,7 @@ export default function App() {
       if (e.shiftKey && e.code !== 'Slash') return
       const digit = /^Digit([1-5])$/.exec(e.code)
       if (digit) setView(VIEW_ORDER[Number(digit[1]) - 1])
-      else if (e.code === 'KeyN') toggleReport()
+      else if (e.code === 'KeyN' && !isMayor) toggleReport()
       else if (e.code === 'KeyM') toggleRole()
       else if ((e.code === 'KeyE' || ((!e.code || e.code === 'Unidentified') && e.key === 'e')) &&
         isMayor && !weekBlocked && mayor.state && !mayor.state.over) {
@@ -399,6 +471,8 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   })
 
+  const firstMayorIssue = isMayor ? issues.filter((issue) => issue.status === 'new').sort((a, b) => b.votes - a.votes)[0] : undefined
+
   return (
     <>
       <div
@@ -408,12 +482,11 @@ export default function App() {
           if (event.target instanceof HTMLElement) lastHudFocus.current = event.target
         }}
       >
-        <CityMap
+        {mapVisible && MapView && <MapView
           key={mapAttempt}
           issues={issues}
           places={places}
           view={view}
-          reportMode={pickingLocation}
           draftLocation={draft}
           highlight={highlight}
           selectedIssueId={selectedId}
@@ -425,8 +498,10 @@ export default function App() {
           canvasRef={canvasRef}
           selectedBuilding={building}
           onSelectBuilding={setBuilding}
-          spin={menu === 'start'}
-        />
+          onSelectPlace={pickPlace}
+          detailed={show3d}
+          reportMode={pickingOnMap}
+        />}
 
         <header className="top-left">
           <button type="button" className="logo menu-trigger" onClick={() => setMenu('pause')} aria-label={t('menuOpen')} title={t('menu')}>
@@ -439,7 +514,14 @@ export default function App() {
           </div>
         </header>
 
-        <ViewMenu view={view} onChange={setView} />
+        <ViewMenu view={view} onChange={(next) => {
+          if (next !== view) {
+            setSelectedPlace(null)
+            setBuilding(null)
+            selectIssue(null)
+          }
+          setView(next)
+        }} />
 
         <div className="top-right" hidden={reportMode}>
           <SearchBox issues={issues} places={places} inputRef={searchRef} onPickIssue={pickIssue} onPickPlace={pickPlace} />
@@ -452,14 +534,18 @@ export default function App() {
             : <StatsPanel issues={issues} places={places} view={view} />}
         </aside>
         {isMayor && !reportMode && <MayorStrip mayor={mayor} clock={clock} />}
-        {isMayor && !reportMode && <Advisor mayor={mayor} />}
+        {isMayor && !reportMode && <Advisor mayor={mayor} onFirstReport={firstMayorIssue ? () => pickIssue(firstMayorIssue) : undefined} />}
 
-        <aside className="right-column" hidden={pickingLocation}>
-          {draft ? (
+        <aside className="right-column" hidden={pickingOnMap}>
+          {pickingLocation ? (
+            <ReportLocation places={places} locating={locating} pickingOnMap={pickOnMap && mapStatus !== 'error'}
+              onLocate={locateMe} onPickOnMap={pickWithMap} onPickPlace={pickReportLocation} onCancel={() => cancelReport()} />
+          ) : draft ? (
             <ReportForm
               location={draft}
               issues={issues}
               places={places}
+              hasVoted={store.hasVoted}
               initialCategory={reportCategory}
               onSupportExisting={supportExisting}
               onSubmit={submitReport}
@@ -475,17 +561,27 @@ export default function App() {
               onClose={() => setBuilding(null)}
               onPickIssue={pickIssue}
               onPickPlace={pickPlace}
-              onReportHere={() => reportAtBuilding(building.center)}
+              onReportHere={isMayor ? undefined : () => reportAtBuilding(building.center)}
             />
+          ) : !isMayor && (view === 'places' || view === 'accessibility') ? (
+            <PlaceDirectory places={places} selected={selectedPlace} onSelect={(place) => {
+              if (place) pickPlace(place)
+              else {
+                setSelectedPlace(null)
+                setHighlight(null)
+              }
+            }} />
           ) : (
             <IssuePanel
               issues={issues}
               places={places}
               onCopyLink={() => setToast('linkCopied')}
               selectedId={selectedId}
+              sharedIssue={sharedIssue}
+              hasVoted={store.hasVoted}
               mayor={isMayor ? mayor : null}
               onSelect={selectIssue}
-              onFocus={focusIssue}
+              onFocus={selectedId ? showIssueOnMap : focusIssue}
               onVote={(id) => saveIssueChange(() => vote(id))}
               onRepair={repair}
               actionError={actionError}
@@ -494,12 +590,15 @@ export default function App() {
         </aside>
 
         <div className="map-feedback">
-          {mapStatus === 'loading' && (
+          {!mapVisible && <button type="button" className="btn map-launch" onClick={() => openMap(true)}>
+            <MapPin size={16} aria-hidden /> {t('openMap')}
+          </button>}
+          {mapVisible && mapStatus === 'loading' && (
             <div className="map-message" role="status">
               <LoaderCircle className="map-spinner" size={18} aria-hidden /> {t('mapLoading')}
             </div>
           )}
-          {mapStatus === 'error' && (
+          {mapVisible && mapStatus === 'error' && (
             <div className="map-message map-error">
               <p role="alert"><TriangleAlert size={18} aria-hidden /> {t('mapError')}</p>
               <button
@@ -514,7 +613,7 @@ export default function App() {
               </button>
             </div>
           )}
-          {pickingLocation && mapStatus === 'ready' && (
+          {pickingOnMap && (
             <div className="map-message hint-banner" role="status">
               <Crosshair size={16} aria-hidden /> {t('reportHint')}
             </div>
@@ -524,9 +623,11 @@ export default function App() {
               <LoaderCircle className="map-spinner" size={16} aria-hidden /> {t('locating')}
             </div>
           )}
-          {view === 'buildings' && !building && !reportMode && mapStatus === 'ready' && (
-            <div className="map-message building-hint" role="status">
-              <Building2 size={16} aria-hidden /> {t('buildingClickHint')}
+          {mapVisible && mapStatus === 'ready' && !pickingOnMap && (
+            <div className="map-view-tools">
+              <button type="button" className="btn btn-small" aria-pressed={show3d} onClick={() => setShow3d((on) => !on)}>
+                <Building2 size={15} aria-hidden /> {t(show3d ? 'mapDetailOff' : 'mapDetailOn')}
+              </button>
             </div>
           )}
           {emptyPlacesView && !reportMode && mapStatus === 'ready' && (
@@ -536,7 +637,7 @@ export default function App() {
           )}
           {isMayor && !reportMode && toastNotice}
         </div>
-        {pickingLocation && mapStatus === 'ready' && (
+        {pickingOnMap && (
           <div className="map-target" aria-hidden><Crosshair size={16} /></div>
         )}
         {(!isMayor || reportMode) && toastNotice}
@@ -546,7 +647,7 @@ export default function App() {
             items={news.items}
             issues={issues}
             popupsEnabled={news.popupsEnabled}
-            onTogglePopups={news.setPopups}
+            onTogglePopups={setNewsPopups}
             onOpen={(id) => {
               closeNews()
               news.open(id)
@@ -568,11 +669,11 @@ export default function App() {
           locating={locating}
           role={role}
           reportMode={reportMode}
-          reportDisabled={mapStatus !== 'ready' && !reportMode}
+          mapVisible={mapVisible}
           reportButtonRef={reportButtonRef}
           onToggleReport={toggleReport}
           onToggleRole={toggleRole}
-          onResetCamera={resetCamera}
+          onToggleMap={toggleMap}
         />
       </div>
 
@@ -585,20 +686,20 @@ export default function App() {
           role={role}
           mayor={mayor}
           popupsEnabled={news.popupsEnabled}
-          onTogglePopups={news.setPopups}
+          onTogglePopups={setNewsPopups}
           onResume={() => setMenu(null)}
           onExplore={() => {
-            setRole('resident')
+            switchRole('resident')
             leaveMenu()
           }}
           onPlay={() => {
-            setRole('mayor')
+            switchRole('mayor')
             leaveMenu()
           }}
           onNewTerm={() => {
             const result = mayor.restartTerm()
             if (result) setToast(result)
-            setRole('mayor')
+            switchRole('mayor')
             leaveMenu()
           }}
         />

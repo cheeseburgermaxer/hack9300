@@ -77,7 +77,7 @@ button[aria-disabled='true'] {
   height: 100%;
 }
 
-.city-map {
+.app > .city-map {
   position: absolute;
   inset: 0 0 var(--bar-h) 0;
   z-index: 0;
@@ -4077,4 +4077,99 @@ body[data-tutorial='level'] .milestone {
 .street-link {
   color: inherit;
   text-decoration: none;
+}
+
+/* Civic tools can run independently of the map canvas. */
+.app:has(.map-launch) {
+  background: radial-gradient(ellipse at 48% 24%, #172938, var(--bg) 62%);
+}
+
+.map-launch,
+.map-view-tools {
+  pointer-events: auto;
+}
+
+.map-detail-notice {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: calc(var(--bar-h) + 22px);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(320px, 85vw);
+  padding: 8px 12px;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  background: var(--panel-solid);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.civic-panel-body,
+.civic-form {
+  display: grid;
+  gap: 12px;
+}
+
+.civic-panel-body {
+  padding: 12px;
+}
+
+.civic-panel-body :is(h3, p) {
+  margin: 0;
+}
+
+.civic-form label,
+.civic-filter {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.civic-form :is(select, textarea),
+.civic-filter input {
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 8px;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  background: var(--panel-solid);
+  color: var(--text);
+  font: inherit;
+}
+
+.civic-form textarea {
+  resize: vertical;
+}
+
+.civic-places {
+  display: grid;
+  gap: 4px;
+  max-height: 280px;
+  margin: 0;
+  padding: 0 2px 0 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.civic-place-row {
+  justify-content: space-between;
+  text-align: start;
+}
+
+.civic-place-row .muted {
+  flex: none;
+}
+
+@media (max-width: 760px) {
+  .civic-form :is(select, textarea),
+  .civic-filter input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .map-detail-notice {
+    top: 200px;
+    bottom: auto;
+  }
 }

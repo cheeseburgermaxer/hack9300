@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CATEGORIES } from '../config'
+import { MAYOR_KINDS } from '../game/mayor'
 import type { Weather } from '../hooks/useWeather'
 import type { Issue } from '../types'
 import { briefingNews, changeNews, snapshot, TITLE_KEYS, today, weatherNews, welcomeNews, type NewsAction, type NewsItem, type VisitSnapshot } from './news'
@@ -7,7 +8,7 @@ import { briefingNews, changeNews, snapshot, TITLE_KEYS, today, weatherNews, wel
 // Runs the city news: creates stories, keeps the inbox in localStorage
 // and decides which story pops up next.
 
-const KEY = 'dobrich.news.v1'
+const LEGACY_KEY = 'dobrich.news.v1'
 const MAX_ITEMS = 40
 
 interface Saved {
@@ -53,16 +54,17 @@ function isSavedItem(value: unknown): value is NewsItem {
   )
 }
 
-function load(): Saved {
+function load(key: string, simulation: boolean): Saved {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Saved> | null
+    const stored = localStorage.getItem(key)
+    const raw = JSON.parse(stored ?? localStorage.getItem(LEGACY_KEY) ?? 'null') as Partial<Saved> | null
     if (raw && Array.isArray(raw.items)) {
       const lastVisit = raw.lastVisit
       return {
-        items: raw.items.filter(isSavedItem).slice(0, MAX_ITEMS),
+        items: raw.items.filter(isSavedItem).filter((item) => stored !== null || MAYOR_KINDS.includes(item.kind) === simulation).slice(0, MAX_ITEMS),
         popups: raw.popups !== false,
         welcomed: raw.welcomed === true,
-        lastVisit: lastVisit && typeof lastVisit.day === 'string' && Number.isFinite(lastVisit.total) && Number.isFinite(lastVisit.fixed) ? lastVisit : null,
+        lastVisit: stored !== null && lastVisit && typeof lastVisit.day === 'string' && Number.isFinite(lastVisit.total) && Number.isFinite(lastVisit.fixed) ? lastVisit : null,
         alerts: raw.alerts && typeof raw.alerts === 'object' ? raw.alerts : {},
       }
     }
@@ -72,9 +74,9 @@ function load(): Saved {
   return { items: [], popups: true, welcomed: false, lastVisit: null, alerts: {} }
 }
 
-function save(state: Saved) {
+function save(key: string, state: Saved) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(state))
+    localStorage.setItem(key, JSON.stringify(state))
   } catch {
     // News still works for this visit without storage
   }
@@ -95,19 +97,15 @@ function publish(state: NewsState, stories: NewsItem[], force = false, first = f
  * the game's weekly report tells them instead. Milestones still appear.
  */
 export function useNews(issues: Issue[], weather: Weather | null, quiet = false) {
-  const [{ saved, queue, shownInGroup }, setState] = useState<NewsState>(() => ({ saved: load(), queue: [], shownInGroup: 0 }))
+  const key = quiet ? 'dobrich.news.mayor.v2' : 'dobrich.news.resident.v2'
+  const [{ saved, queue, shownInGroup }, setState] = useState<NewsState>(() => ({ saved: load(key, quiet), queue: [], shownInGroup: 0 }))
   const started = useRef(false)
   const previousIssues = useRef<Issue[] | null>(null)
-  const quietRef = useRef(quiet)
-  useEffect(() => {
-    quietRef.current = quiet
-  }, [quiet])
-
-  useEffect(() => save(saved), [saved])
+  useEffect(() => save(key, saved), [key, saved])
 
   // Once per visit: a welcome for new visitors, or a daily briefing for returning ones.
   useEffect(() => {
-    if (started.current) return
+    if (quiet || started.current) return
     started.current = true
     const day = today()
     let story: NewsItem | null = null
@@ -115,7 +113,7 @@ export function useNews(issues: Issue[], weather: Weather | null, quiet = false)
     else if (saved.lastVisit && saved.lastVisit.day !== day) story = briefingNews(issues, saved.lastVisit)
     const lastVisit = snapshot(issues, day)
     setState((s) => publish({ ...s, saved: { ...s.saved, welcomed: true, lastVisit } }, story ? [story] : []))
-  }, [issues, saved.welcomed, saved.lastVisit])
+  }, [issues, quiet, saved.welcomed, saved.lastVisit])
 
   // Weather warnings, at most once a day each.
   useEffect(() => {
@@ -137,10 +135,10 @@ export function useNews(issues: Issue[], weather: Weather | null, quiet = false)
     const before = previousIssues.current
     previousIssues.current = issues
     if (!before || before === issues) return
-    const stories = changeNews(before, issues).filter((story) => !quietRef.current || story.kind === 'milestone')
+    const stories = changeNews(before, issues).filter((story) => !quiet || story.kind === 'milestone')
     const lastVisit = snapshot(issues, today())
     setState((s) => publish({ ...s, saved: { ...s.saved, lastVisit } }, stories))
-  }, [issues])
+  }, [issues, quiet])
 
   const currentId = queue[0]
   const current = saved.items.find((item) => item.id === currentId) ?? null
