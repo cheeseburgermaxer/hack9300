@@ -787,16 +787,19 @@ export default function App() {
           onResume={() => setMenu(null)}
           onExplore={() => {
             switchRole('resident')
+            openMap(true)
             leaveMenu()
           }}
           onPlay={() => {
             switchRole('mayor')
+            openMap(true)
             leaveMenu()
           }}
           onNewTerm={() => {
             const result = mayor.restartTerm()
             if (result) setToast(result)
             switchRole('mayor')
+            openMap(true)
             leaveMenu()
           }}
         />

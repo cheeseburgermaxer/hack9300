@@ -69,21 +69,34 @@ class Painter {
     // Low-frequency blotches
     const gw = 9, gh = 9
     const blot = Array.from({ length: gw * gh }, () => rand())
-    const blotAt = (x: number, y: number) => {
-      const fx = (x / w) * (gw - 1), fy = (y / h) * (gh - 1)
-      const ix = Math.min(gw - 2, Math.floor(fx)), iy = Math.min(gh - 2, Math.floor(fy))
-      const tx = fx - ix, ty = fy - iy
-      const a = blot[iy * gw + ix], b = blot[iy * gw + ix + 1], c = blot[(iy + 1) * gw + ix], d = blot[(iy + 1) * gw + ix + 1]
-      return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty
+    // Reuse horizontal interpolation coordinates for every row of this texture.
+    const columns = new Uint8Array(w)
+    const horizontalMix = new Float64Array(w)
+    for (let x = 0; x < w; x++) {
+      const fx = (x / w) * (gw - 1)
+      const ix = Math.min(gw - 2, Math.floor(fx))
+      columns[x] = ix
+      horizontalMix[x] = fx - ix
     }
     for (let y = 0; y < h; y++) {
+      const fy = (y / h) * (gh - 1)
+      const iy = Math.min(gh - 2, Math.floor(fy))
+      const ty = fy - iy
+      const row = iy * gw
       // Rain streaks: a little darker below window sills, and towards the bottom.
       for (let x = 0; x < w; x++) {
         const i = (y * w + x) * 4
         const mask = msk[i]
         const wall = mask > 200
         const n = (rand() - 0.5) * grain * (wall ? 1 : 0.4)
-        const s = wall ? (blotAt(x, y) - 0.5) * stains : 0
+        let s = 0
+        if (wall && stains) {
+          const at = row + columns[x]
+          const tx = horizontalMix[x]
+          const a = blot[at], b = blot[at + 1], c = blot[at + gw], d = blot[at + gw + 1]
+          const shade = (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty
+          s = (shade - 0.5) * stains
+        }
         const f = 1 + n + s
         out[i] = Math.max(0, Math.min(255, col[i] * f))
         out[i + 1] = Math.max(0, Math.min(255, col[i + 1] * f))

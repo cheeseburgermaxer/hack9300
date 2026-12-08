@@ -6,7 +6,7 @@ Our project for **Hack 9300**, the Dobrich hackathon (11–12 December, Реги
 
 Dobrich Pulse pairs a civic reporting tool with a city management game and a detailed 3D map. Residents can report and support local issues and look up real places. In **Mayor mode**, you manage the budget, choose repairs and respond to events over a 12-week term.
 
-- **Main menu**: start a 12-week Mayor term or explore as a resident. Aim for 80% approval to earn the top grade. Open the 3D map when you need it. `Esc` or the 9300 logo opens the pause menu.
+- **Main menu**: start a 12-week Mayor term or explore as a resident. Aim for 80% approval to earn the top grade. The map opens when you enter the city and can be closed from the toolbar. `Esc` or the 9300 logo opens the pause menu.
 - **Building details**: click any building for a card with its type, address, height, floors, footprint, what is inside, open reports and places within 100 m, a *Report a problem here* button and a link to OpenStreetMap. Details for ~6 800 buildings come from OpenStreetMap (`src/data/buildings.json`, loaded only on the first click; refresh with `npm run fetch-buildings`).
 - **3D city**: all ~13 400 buildings of Dobrich from OpenStreetMap with their exact outlines, drawn with WebGL: textured facades whose windows match each building's real floors (panel blocks, houses, shops, halls, garages, churches…), hipped tile roofs, flat roofs with parapets, ~43 000 trees, and windows that light up in the evening. Missing floor counts are taken from nearby buildings of the same kind. Over the aerial photo, zoom stops at 19.5 because the photos of Dobrich end at zoom 18. Refresh the data with `npm run fetch-city3d`.
 - **Info views** (top): Overview · Issues (heat map + 3D columns, taller = more votes) · Places · Buildings (colored by height) · Accessibility
@@ -86,6 +86,7 @@ Open the address it prints (usually http://localhost:5173).
 - Open the map and use **Map time of day** to preview dawn, day, dusk or night. **Live time** follows the sun over Dobrich.
 - At night, moonlight and lit windows preserve facade and roof detail while the satellite imagery darkens and main roads stay readable.
 - Press **K** while the map is open to enter Photo mode and save a picture. The city still uses the full worker-generated 3D building and tree data.
+- The map can display buildings, reports and places while satellite and street tiles load. Reporting by landmark or current location also works with the map closed.
 
 ### Mayor actions and meters
 

@@ -76,6 +76,35 @@ test('frustum culling keeps geometry crossing a view edge and rejects fully offs
   assert.equal(boxInFrustum(perspective, 0, 0, 2, 1, 1, 3), false)
 })
 
+test('the first map frame uses an inline style with no remote tile sources', async () => {
+  const { createBaseStyle, createLocalStyle } = await import('../src/map/mapStyle.ts')
+  const full = createBaseStyle('overview', 'bg', false)
+  const local = createLocalStyle(full)
+  assert.deepEqual(Object.keys(local.sources), [])
+  assert.deepEqual(local.layers.map((layer) => layer.id), ['background', 'night-tint'])
+  assert.ok(full.sources.omt && full.sources.satellite)
+})
+
+test('visible trees keep their original coordinates and detail when combined into three draw batches', async () => {
+  const { VisibleTreeBatches } = await import('../src/map/city3d/treeBatches.ts')
+  const { clipPlanes } = await import('../src/map/city3d/visibility.ts')
+  const trees = new Float32Array([10, 0, 2, 8, 800, 0, 3, 10, 300, 0, 2, 15, 1500, 0, 2, 4])
+  const chunks = new Float32Array([
+    0, 1, 8, -2, 12, 2, 8,
+    1, 1, 797, -3, 803, 3, 10,
+    2, 1, 298, -2, 302, 2, 15,
+    3, 1, 1498, -2, 1502, 2, 4,
+  ])
+  const planes = clipPlanes([0.001, 0, 0, 0, 0, 0.001, 0, 0, 0, 0, 0.001, 0, 0, 0, 0, 1])
+  const batches = new VisibleTreeBatches(trees, chunks, 2)
+  assert.equal(batches.update(planes, [0, 0, 0]), true)
+  assert.deepEqual(batches.counts, [1, 1, 1])
+  assert.deepEqual([...batches.data.slice(0, 12)], [...trees.slice(0, 12)])
+  assert.equal(batches.update(planes, [0, 0, 0]), false)
+  assert.equal(batches.update(planes, [800, 0, 0]), true)
+  assert.deepEqual([...batches.data.slice(0, 8)], [...trees.slice(4, 8), ...trees.slice(0, 4)])
+})
+
 test('map time previews and the Dobrich clock use the same night lighting scale', async () => {
   const { nightForMapTime } = await import('../src/map/mapTime.ts')
   assert.equal(nightForMapTime('day'), 0)

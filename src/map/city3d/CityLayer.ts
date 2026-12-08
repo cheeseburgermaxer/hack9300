@@ -2,6 +2,7 @@ import { MercatorCoordinate, type CustomLayerInterface, type CustomRenderMethodI
 import type { BuildingChunk, MeshData } from './city.worker'
 import { FACADE_COUNT, KINDS, ROOF_COUNT, type Kind } from './styles'
 import { drawTextures, type TextureImages } from './textures'
+import { VisibleTreeBatches } from './treeBatches'
 import { boxInFrustum, clipPlanes } from './visibility'
 
 // The 3D city drawn straight with WebGL inside the map: real building outlines from OpenStreetMap,
@@ -390,7 +391,8 @@ interface GpuMesh {
   buffers: WebGLBuffer[]
 }
 
-type UploadData = Pick<MeshData, 'wallFloats' | 'wallBytes' | 'wallIndex' | 'roofFloats' | 'roofBytes' | 'roofIndex' | 'trees'>
+type UploadData = Pick<MeshData, 'wallFloats' | 'wallBytes' | 'wallIndex' | 'roofFloats' | 'roofBytes' | 'roofIndex'>
+type CityInfo = Omit<MeshData, keyof UploadData | 'trees' | 'treeChunks' | 'conifersFrom'>
 
 export class CityLayer implements CustomLayerInterface {
   readonly id = 'city-3d'
@@ -398,7 +400,7 @@ export class CityLayer implements CustomLayerInterface {
   readonly renderingMode = '3d' as const
 
   private map: MapLibreMap | null = null
-  private mesh: Omit<MeshData, keyof UploadData> | null = null
+  private mesh: CityInfo | null = null
   private uploadData: UploadData | null = null
   private images: TextureImages | null = null
   private uploaded = false
@@ -406,6 +408,7 @@ export class CityLayer implements CustomLayerInterface {
   private roofs: GpuMesh | null = null
   private treeShapes: { near: GpuMesh; far: GpuMesh; conifer: GpuMesh } | null = null
   private treeBuffer: WebGLBuffer | null = null
+  private treeBatches: VisibleTreeBatches | null = null
   private facadeTex: WebGLTexture | null = null
   private roofTex: WebGLTexture | null = null
   private programs: { wall: Program; roof: Program; tree: Program } | null = null
@@ -463,8 +466,9 @@ export class CityLayer implements CustomLayerInterface {
       }
       this.worker?.terminate()
       this.worker = null
-      const { wallFloats, wallBytes, wallIndex, roofFloats, roofBytes, roofIndex, trees, ...info } = e.data.mesh
-      this.uploadData = { wallFloats, wallBytes, wallIndex, roofFloats, roofBytes, roofIndex, trees }
+      const { wallFloats, wallBytes, wallIndex, roofFloats, roofBytes, roofIndex, trees, treeChunks, conifersFrom, ...info } = e.data.mesh
+      this.uploadData = { wallFloats, wallBytes, wallIndex, roofFloats, roofBytes, roofIndex }
+      this.treeBatches = new VisibleTreeBatches(trees, treeChunks, conifersFrom)
       this.mesh = info
       this.origin = MercatorCoordinate.fromLngLat(info.origin)
       this.scale = this.origin.meterInMercatorCoordinateUnits()
@@ -631,8 +635,10 @@ export class CityLayer implements CustomLayerInterface {
       gl.bindVertexArray(null)
       this.roofs = { vao, count: mesh.roofIndex.length, buffers: [f, b, i] }
     }
-    // Trees: one instance buffer, re-pointed per block of trees when drawing.
-    this.treeBuffer = buffer(gl.ARRAY_BUFFER, mesh.trees)
+    // One dynamic buffer holds up to three consecutive batches of visible instances.
+    this.treeBuffer = gl.createBuffer()
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.treeBuffer)
+    gl.bufferData(gl.ARRAY_BUFFER, this.treeBatches!.data.byteLength, gl.DYNAMIC_DRAW)
     const shape = (m: { data: Float32Array; index: Uint16Array }): GpuMesh => {
       const vao = gl.createVertexArray()!
       gl.bindVertexArray(vao)
@@ -737,32 +743,25 @@ export class CityLayer implements CustomLayerInterface {
   }
 
   private drawTrees(gl: WebGL2RenderingContext, p: Program, setCommon: (p: Program) => void, planes: Float64Array) {
-    const mesh = this.mesh!
-    const shapes = this.treeShapes!
+    const batches = this.treeBatches!
+    const { near, far, conifer } = this.treeShapes!
+    const changed = batches.update(planes, this.camera)
+    const [nearCount, farCount, coniferCount] = batches.counts
+    const total = nearCount + farCount + coniferCount
+    if (!total) return
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.treeBuffer)
+    if (changed) gl.bufferSubData(gl.ARRAY_BUFFER, 0, batches.data, 0, total * 4)
     setCommon(p)
-    const chunks = mesh.treeChunks
-    const [cx, cy, cz] = this.camera
-    const near = 380 + Math.max(0, cz - 250) * 0.4
-    const far = 3200
-    let current: GpuMesh | null = null
-    for (let i = 0; i < chunks.length; i += 7) {
-      const start = chunks[i], count = chunks[i + 1]
-      const minX = chunks[i + 2], minY = chunks[i + 3], maxX = chunks[i + 4], maxY = chunks[i + 5], maxH = chunks[i + 6]
-      const dx = Math.max(minX - cx, 0, cx - maxX), dy = Math.max(minY - cy, 0, cy - maxY)
-      const dist = Math.hypot(dx, dy, Math.max(0, cz - maxH))
-      if (dist > far) continue
-      if (!boxInFrustum(planes, minX, minY, 0, maxX, maxY, maxH)) continue
-      const conifer = start >= mesh.conifersFrom
-      const shape = conifer ? shapes.conifer : dist < near ? shapes.near : shapes.far
-      if (shape !== current) {
-        gl.bindVertexArray(shape.vao)
-        gl.uniform1f(p.uniforms.uConifer, conifer ? 1 : 0)
-        current = shape
-      }
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.treeBuffer)
+    const draw = (shape: GpuMesh, count: number, start: number, isConifer: boolean) => {
+      if (count === 0) return
+      gl.bindVertexArray(shape.vao)
+      gl.uniform1f(p.uniforms.uConifer, isConifer ? 1 : 0)
       gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 16, start * 16)
       gl.drawElementsInstanced(gl.TRIANGLES, shape.count, gl.UNSIGNED_SHORT, 0, count)
     }
+    draw(near, nearCount, 0, false)
+    draw(far, farCount, nearCount, false)
+    draw(conifer, coniferCount, nearCount + farCount, true)
   }
 
   /** The building under a point of the map canvas (CSS pixels), or -1. */

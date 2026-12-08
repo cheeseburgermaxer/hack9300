@@ -12,7 +12,7 @@ import type { InfoView, Issue, Lang, Place, PlaceKind } from '../types'
 import { buildingTypeLabel, buildingUseLabel, findDetails, loadBuildingDetails, loadedBuildingDetails, type SelectedBuilding } from '../buildings'
 import type { CityLayer, CityBuildingInfo } from './city3d/CityLayer'
 import { nightForMapTime, type MapTime } from './mapTime'
-import { createBaseStyle, labelField, roadOpacity, satellitePaint } from './mapStyle'
+import { createBaseStyle, createLocalStyle, labelField, roadOpacity, satellitePaint } from './mapStyle'
 
 // Vite needs the map's background worker file to be given explicitly.
 setWorkerUrl(workerUrl)
@@ -181,11 +181,12 @@ export function CityMap(props: CityMapProps) {
     const { canvasRef, mapHandle, onStatusChange } = latest.current
     onStatusChange('loading')
 
+    const baseStyle = createBaseStyle(latest.current.view, langRef.current, false)
     let map: MapLibreMap
     try {
       map = new MapLibreMap({
         container: mapContainer,
-        style: createBaseStyle(latest.current.view, langRef.current, false),
+        style: createLocalStyle(baseStyle),
         center: CITY.center,
         zoom: CITY.zoom,
         pitch: 0,
@@ -218,9 +219,8 @@ export function CityMap(props: CityMapProps) {
     const popup = new Popup({ closeButton: false, className: 'city-popup', offset: 10 })
     popupRef.current = popup
 
-    // MapLibre can emit "load" even when the tile requests finished with errors.
+    // The local style is ready without a tile response. Imagery and street tiles arrive independently.
     let status: MapStatus = 'loading'
-    let hasBaseTile = false
     let disposed = false
     const updateStatus = (next: MapStatus) => {
       if (disposed || next === status) return
@@ -229,13 +229,8 @@ export function CityMap(props: CityMapProps) {
       canvas.tabIndex = next === 'ready' ? 0 : -1
       latest.current.onStatusChange(next)
     }
-    const loadTimeout = setTimeout(() => updateStatus('error'), 35_000)
-    map.on('sourcedata', (event) => {
-      if (event.sourceId === 'omt' && event.tile?.state === 'loaded') hasBaseTile = true
-    })
+    const loadTimeout = setTimeout(() => updateStatus('error'), 15_000)
     map.on('error', (event) => {
-      // An individual failed tile can coexist with a usable map.
-      if (status === 'loading' && !('tile' in event)) updateStatus('error')
       if (import.meta.env.DEV) console.error(event.error)
     })
     map.on('webglcontextlost', () => {
@@ -247,10 +242,12 @@ export function CityMap(props: CityMapProps) {
 
     map.once('load', () => {
       if (disposed) return
-      if (!hasBaseTile) {
-        updateStatus('error')
-        return
-      }
+      for (const [id, source] of Object.entries(baseStyle.sources)) map.addSource(id, source)
+      baseStyle.layers.forEach((layer, index) => {
+        if (map.getLayer(layer.id)) return
+        const anchor = baseStyle.layers.slice(index + 1).find((next) => map.getLayer(next.id))
+        map.addLayer(layer, anchor?.id)
+      })
       map.addSource('issues', { type: 'geojson', data: EMPTY })
       map.addSource('issue-columns', { type: 'geojson', data: EMPTY })
       map.addSource('places', { type: 'geojson', data: EMPTY })
@@ -476,7 +473,7 @@ export function CityMap(props: CityMapProps) {
     map.on('mousemove', (e) => {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
-        if (!readyRef.current || latest.current.reportMode) return hideHover()
+        if (!readyRef.current || latest.current.reportMode || map.isMoving()) return hideHover()
         const layers = CLICKABLE_LAYERS.filter((l) => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none')
         const hit = map.queryRenderedFeatures(e.point, { layers })[0]
         const cityHit = hit ? null : (cityRef.current?.info(cityRef.current.pick(e.point.x, e.point.y)) ?? null)

@@ -16,6 +16,11 @@ interface CityFile {
   t: number[]
 }
 
+function finished<T extends Float32Array | Uint8Array | Uint32Array>(buffer: T, count: number) {
+  // Avoid copying a large buffer that is already mostly full. The GPU receives only the used view.
+  return buffer.length <= count * 1.25 ? buffer.subarray(0, count) : buffer.slice(0, count)
+}
+
 export interface MeshData {
   /** x y z  nx ny  u v  uGround  building  top */
   wallFloats: Float32Array
@@ -72,7 +77,7 @@ class Floats {
     }
     for (const x of v) this.a[this.n++] = x
   }
-  done() { return this.a.slice(0, this.n) }
+  done() { return finished(this.a, this.n) as Float32Array }
 }
 class Bytes {
   a: Uint8Array
@@ -86,7 +91,7 @@ class Bytes {
     }
     for (const x of v) this.a[this.n++] = x
   }
-  done() { return this.a.slice(0, this.n) }
+  done() { return finished(this.a, this.n) as Uint8Array }
 }
 class Indices {
   a: Uint32Array
@@ -100,7 +105,7 @@ class Indices {
     }
     for (const x of v) this.a[this.n++] = x
   }
-  done() { return this.a.slice(0, this.n) }
+  done() { return finished(this.a, this.n) as Uint32Array }
 }
 
 // ---------- Small helpers ----------
@@ -635,19 +640,21 @@ const ctx = self as unknown as {
 
 ctx.onmessage = async (event) => {
   try {
-    const res = await fetch(event.data.url)
-    if (!res.ok) throw new Error(`city data: ${res.status}`)
-    const mesh = build((await res.json()) as CityFile)
-    const transfer = Object.values(mesh).filter((v): v is ArrayBufferView & { buffer: ArrayBuffer } => ArrayBuffer.isView(v)).map((v) => v.buffer)
+    // The local atlas can be painted while the city data downloads.
+    const download = fetch(event.data.url)
     let images: TextureImages | undefined
     if (typeof OffscreenCanvas !== 'undefined') {
       try {
         images = drawTextures()
-        transfer.push(images.facades.buffer as ArrayBuffer, images.roofs.buffer as ArrayBuffer)
       } catch {
         // The main thread can create textures if 2D contexts are unavailable in this worker.
       }
     }
+    const res = await download
+    if (!res.ok) throw new Error(`city data: ${res.status}`)
+    const mesh = build((await res.json()) as CityFile)
+    const transfer = Object.values(mesh).filter((v): v is ArrayBufferView & { buffer: ArrayBuffer } => ArrayBuffer.isView(v)).map((v) => v.buffer)
+    if (images) transfer.push(images.facades.buffer as ArrayBuffer, images.roofs.buffer as ArrayBuffer)
     ctx.postMessage({ mesh, images }, transfer)
   } catch (error) {
     ctx.postMessage({ error: String(error) }, [])

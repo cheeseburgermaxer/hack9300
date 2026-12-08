@@ -202,3 +202,8 @@ export function createBaseStyle(view: InfoView, lang: Lang, satelliteOn: boolean
 export function labelField(lang: Lang) {
   return nameField(lang)
 }
+
+/** Draw the local 3D city and report layers before asking services for the basemap. */
+export function createLocalStyle(style: StyleSpecification): StyleSpecification {
+  return { ...style, sources: {}, layers: style.layers.filter((layer) => !('source' in layer)) }
+}

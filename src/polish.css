@@ -15,6 +15,16 @@
     0 0 0 1px rgba(0, 0, 0, 0.35);
 }
 
+/* Live blur over the WebGL canvas forces a separate composition pass under every panel. */
+.app:has(> .city-map) :is(.panel, .view-menu, .map-controls, .bottom-bar, .search-box input, .search-results, .map-message, .toast, .advisor, .mayor-strip, .news-inbox) {
+  backdrop-filter: none;
+  background-color: var(--glass-flat);
+}
+
+.app:has(> .city-map) .report-btn::after {
+  animation: none;
+}
+
 /* ---------- Glass: a soft lit edge along the top of every surface ---------- */
 
 .panel,
