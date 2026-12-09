@@ -131,7 +131,7 @@ export function approval(issues: Issue[], mood: number) {
 
 /** Taxes for one week: a happier city pays more. Policies can lower taxes and cost upkeep. */
 export function weeklyIncome(approvalValue: number, policies: PolicyId[] = [], power = POWER_START) {
-  const taxes = Math.round(((800 + approvalValue * 20) * taxRate(policies)) / 10) * 10
+  const taxes = Math.round(((700 + approvalValue * 18) * taxRate(policies)) / 10) * 10
   return taxes - policyUpkeep(policies) + powerIncome(power)
 }
 
@@ -291,7 +291,7 @@ export function planWeek(state: MayorState, issues: Issue[], places: Place[], ra
   }
 
   // New reports from around the city
-  const count = 2 + Math.floor(random() * 3)
+  const count = 3 + Math.floor(random() * 3)
   const add = Array.from({ length: count }, () => randomReport(places, random))
     .filter((r) => r !== null)
     // A cleaning policy prevents half of the litter and greenery problems

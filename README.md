@@ -25,7 +25,7 @@ Press **M** (or the role button, or "Play as the mayor" in the welcome pop-up). 
 
 - **Budget** starts at 6 000 €. Every report has a repair **cost** and **time** (a street light 450 € / 1 week, a road 2 200 € / 2 weeks…). **Urgent** repairs (from level 2) cost double but finish this week.
 - **Approval** drops for every open problem, more for problems with many votes; repairs underway count half.
-- **End the week** (`E`): repairs finish, taxes come in (more when approval is high), residents file 2–4 new reports and keep voting on old ones.
+- **End the week** (`E`): repairs finish, taxes come in (more when approval is high), residents file 3–5 new reports and keep voting on old ones.
 - **Time controls**: pause / play / fast (`Space` or `P` pauses). With time running, the day bar fills and the week ends by itself; the routine weekly report then goes to the news inbox, while events and level-ups still pop up. Pop-ups and dialogs pause time.
 - **Tutorial**: Vera, the mayor's advisor, guides a new mayor through 4 steps (open a report → start a repair → end a week → reach level 2), with small budget rewards. The part of the screen she talks about pulses. It can be skipped.
 - **Milestones**: finished repairs raise your **level** (1 Newcomer → 5 Legend of Dobrich), kept across terms. Each level brings a grant from the region and unlocks something: urgent repairs, then **policies**, then more policy slots.
@@ -35,7 +35,7 @@ Press **M** (or the role button, or "Play as the mayor" in the welcome pop-up). 
 - **City events** pop up as news with choices: a state subsidy, a storm, a festival, a cold snap, a petition, a donation.
 - After 12 weeks the city gives you a **grade**, from *Градът иска промяна* to *Легендарен кмет*. Then start a new term.
 
-The rules are plain functions in `src/game/mayor.ts` and `src/game/progress.ts` (levels, policies, tutorial), easy to tweak. With smart play (most votes per euro first), approval stays around 55–85 %; doing nothing ends at 0 %.
+The rules are plain functions in `src/game/mayor.ts` and `src/game/progress.ts` (levels, policies, tutorial), easy to tweak. With steady play (most votes per euro first) a term ends around 50–85 % approval (median about 65 %); the top grade also needs the mayor's actions, policies and good event choices. Doing nothing ends at 0 %. `node tests/sim.mjs` plays 40 terms per strategy and prints the numbers, and `npm test` keeps them in range.
 
 ### Demo tips for the jury
 
