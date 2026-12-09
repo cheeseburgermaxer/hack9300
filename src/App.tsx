@@ -802,6 +802,13 @@ export default function App() {
             openMap(true)
             leaveMenu()
           }}
+          onStartDemo={() => {
+            const result = mayor.startDemo()
+            if (result) setToast(result)
+            switchRole('mayor')
+            openMap(true)
+            leaveMenu()
+          }}
         />
       )}
       {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}

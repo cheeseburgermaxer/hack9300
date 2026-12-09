@@ -39,6 +39,8 @@ The rules are plain functions in `src/game/mayor.ts` and `src/game/progress.ts` 
 
 ### Demo tips for the jury
 
+**Repeatable run:** Settings → *Jury demo* → *Start the demo*. It starts a fresh term from the sample reports with a fixed seed, so the same choices bring the same new reports, votes and city events every time you rehearse or present. Your resident reports are kept.
+
 1. Open the app fresh: the welcome pop-up appears, then a weather alert if it is cold or raining.
 2. Press **N**, click near an existing report: the app warns about it and offers to support it instead.
 3. Press **M** to become the mayor and follow Vera's tutorial: open the report with the most votes, start a repair (watch the budget drop, approval rise and a resident comment in "Voice of the city"), then press **E** to end the week: the weekly report shows taxes, finished repairs and new reports. End week 2 too: the sample repairs finish and you reach **level 2** (fireworks). Then press fast-forward and let the weeks run until a city event asks for a decision.

@@ -16,3 +16,19 @@ test('steady repairs keep approval in the middle band, so the top grade needs mo
   // The last milestone is a goal for a second term, not something one term hands out.
   assert.ok(median(runs.map((r) => r.level)) < 5)
 })
+
+test('the jury demo term repeats: same seed and choices give the same week', async () => {
+  const M = await import('../src/game/mayor.ts')
+  const { SEED_ISSUES } = await import('../src/data/seedIssues.ts')
+  const { readFileSync } = await import('node:fs')
+  const places = JSON.parse(readFileSync(new URL('../src/data/places.json', import.meta.url), 'utf8'))
+  const state = { ...M.newTerm(SEED_ISSUES, null, M.DEMO_SEED), week: 3 }
+  assert.equal(state.seed, M.DEMO_SEED)
+  const once = () => M.planWeek(state, SEED_ISSUES, places, M.randomFor(state, 'week'))
+  const [a, b] = [once(), once()]
+  assert.deepEqual(a.changes, b.changes)
+  assert.equal(a.event, b.event)
+  // A normal term is not seeded, and a new term keeps the demo seed.
+  assert.equal(M.newTerm(SEED_ISSUES, null).seed, undefined)
+  assert.equal(M.newTerm(SEED_ISSUES, state).seed, M.DEMO_SEED)
+})

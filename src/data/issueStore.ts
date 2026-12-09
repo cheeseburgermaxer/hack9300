@@ -15,6 +15,8 @@ interface MayorIssueStore extends IssueStore {
   setStatus(id: string, status: IssueStatus, prepare?: PrepareWeek, expected?: IssueStatus): boolean
   /** Mayor mode: everything that happens at the end of a week, saved in one write. Returns the new reports. */
   applyWeek(changes: WeekChanges, prepare?: PrepareWeek): Issue[]
+  /** Mayor mode: starts over from these reports (the repeatable demo term). */
+  reset(issues: Issue[], prepare?: PrepareWeek): void
 }
 
 /** Stages the Mayor save and returns a rollback for a failed issue write. */
@@ -185,6 +187,10 @@ class LocalIssueStore implements IssueStore {
     })
     this.update({ issues: [...created, ...changed], votedIds }, prepare, created)
     return created
+  }
+
+  reset(issues: Issue[], prepare?: PrepareWeek) {
+    this.update({ issues: issues.map((issue) => ({ ...issue })), votedIds: [] }, prepare)
   }
 
   setStatus(id: string, status: IssueStatus, prepare?: PrepareWeek, expected?: IssueStatus) {

@@ -1,4 +1,4 @@
-import { Bell, BellOff, CloudRain, Languages, Sparkles, Trash2, Volume2, VolumeX, type LucideIcon } from 'lucide-react'
+import { Bell, BellOff, CloudRain, Languages, Presentation, Sparkles, Trash2, Volume2, VolumeX, type LucideIcon } from 'lucide-react'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { levelName } from '../game/progress'
 import { playSound, setMuted, useMuted } from '../game/sound'
@@ -14,7 +14,7 @@ import './menu.css'
 
 const CollectionSky = lazy(() => import('./CollectionSky').then(({ CollectionSky }) => ({ default: CollectionSky })))
 
-type Screen = 'main' | 'how' | 'settings' | 'about' | 'confirmTerm' | 'confirmReset' | 'collection'
+type Screen = 'main' | 'how' | 'settings' | 'about' | 'confirmTerm' | 'confirmReset' | 'confirmDemo' | 'collection'
 
 interface Props {
   /** "start" when the app opens, "pause" when opened from the map (shows Resume) */
@@ -27,6 +27,8 @@ interface Props {
   onExplore: () => void
   onPlay: () => void
   onNewTerm: () => void
+  /** Starts the repeatable demo term (same reports and events every time) */
+  onStartDemo: () => void
 }
 
 interface Item {
@@ -44,7 +46,7 @@ interface Item {
 const LAUNCH_MS = 420
 
 /** Title screen and pause menu with an illustrated night sky. */
-export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onResume, onExplore, onPlay, onNewTerm }: Props) {
+export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onResume, onExplore, onPlay, onNewTerm, onStartDemo }: Props) {
   const { t, tf, lang, setLang } = useLang()
   const muted = useMuted()
   const [screen, setScreen] = useState<Screen>('main')
@@ -112,7 +114,7 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
     if (e.key === 'Escape') {
       e.preventDefault()
       e.stopPropagation()
-      if (screen === 'confirmReset') setScreen('settings')
+      if (screen === 'confirmReset' || screen === 'confirmDemo') setScreen('settings')
       else if (screen !== 'main') setScreen('main')
       else if (mode === 'pause') onResume()
       return
@@ -274,6 +276,9 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
                   label={t('settingsPopups')}
                 />
               </SettingRow>
+              <SettingRow icon={Presentation} label={t('settingsDemo')} hint={t('settingsDemoHint')}>
+                <button type="button" className="nx-link nx-gold-link" onClick={() => setScreen('confirmDemo')}>{t('settingsDemoButton')}</button>
+              </SettingRow>
               <SettingRow icon={Trash2} label={t('settingsReset')} hint={t('settingsResetHint')}>
                 <button type="button" className="nx-link nx-danger" onClick={() => setScreen('confirmReset')}>{t('settingsResetButton')}</button>
               </SettingRow>
@@ -288,6 +293,16 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
               <p>{t('aboutHow')}</p>
               <p className="nx-note">{t('aboutData')}</p>
               <p className="nx-note">{t('aboutStorage')}</p>
+            </div>
+          </SubScreen>
+        )}
+
+        {screen === 'confirmDemo' && (
+          <SubScreen title={t('settingsDemo')} onBack={() => setScreen('settings')}>
+            <p className="nx-prose">{t('settingsDemoConfirm')}</p>
+            <div className="nx-actions">
+              <button type="button" className="nx-link" onClick={() => setScreen('settings')}>{t('cancel')}</button>
+              <button type="button" className="nx-link nx-gold-link" onClick={onStartDemo}>{t('settingsDemoButton')}</button>
             </div>
           </SubScreen>
         )}
