@@ -803,6 +803,7 @@ export default function App() {
             leaveMenu()
           }}
           onStartDemo={() => {
+            mayorNews.clear()
             const result = mayor.startDemo()
             if (result) setToast(result)
             switchRole('mayor')

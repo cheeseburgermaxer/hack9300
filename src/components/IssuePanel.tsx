@@ -121,7 +121,7 @@ export function IssuePanel({ issues, places, onCopyLink, selectedId, sharedIssue
             >
               <CategoryIcon category={i.category} />
               <span className="issue-row-text">
-                <span className="issue-row-title">{issueTitle(i)}</span>
+                <span className="issue-row-title" title={issueTitle(i)}>{issueTitle(i)}</span>
                 <span className="issue-row-meta">
                   <StatusBadge status={i.status} /> · {shortDate(i.createdAt, lang)}
                   {mayor && i.status === 'new' && <span className="cost-chip">{euro(repairPrice(i, false, mayor.state?.policies), lang)}</span>}

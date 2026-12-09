@@ -192,8 +192,14 @@ export function useNews(issues: Issue[], weather: Weather | null, quiet = false)
     })
   }, [])
 
+  /** Empties the inbox and the pop-up queue (a fresh demo term starts with no old stories). */
+  const clear = useCallback(() => {
+    setState((s) => ({ saved: { ...s.saved, items: [] }, queue: [], shownInGroup: 0 }))
+  }, [])
+
   return {
     push,
+    clear,
     items: saved.items,
     unread: saved.items.filter((item) => !item.read).length,
     popupsEnabled: saved.popups,
