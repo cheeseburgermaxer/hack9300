@@ -115,12 +115,15 @@ export function NewsPopup({ item, issues, position, onAction, onSkipAll }: Props
               <button
                 key={i}
                 type="button"
-                className={`news-option ${i === 0 ? 'primary' : ''}`}
+                className={`news-option ${i === 0 && !o.risky ? 'primary' : ''} ${o.risky ? 'risky' : ''}`}
                 aria-disabled={Boolean(o.disabledReason)}
                 onClick={() => { if (!o.disabledReason) setActionError(onAction(o.action) ?? null) }}
               >
                 <span className="news-option-text">
-                  <span className="news-option-label">{o.label}</span>
+                  <span className="news-option-label">
+                    {o.label}
+                    {o.risky && <span className="risky-tag">{t('riskyTag')}</span>}
+                  </span>
                   {o.hint && <span className="news-option-hint">{o.hint}</span>}
                   {o.disabledReason && <span className="news-option-hint">{o.disabledReason}</span>}
                 </span>

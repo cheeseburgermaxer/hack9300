@@ -1,0 +1,228 @@
+/* =====================================================================
+   Photo mode: the HUD fades away, letterbox bars slide in, the city takes the screen.
+   ===================================================================== */
+
+.app.app-photo > :not(.city-map, .photo-mode, .weather-fx) {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.5s;
+}
+
+.photo-mode {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+
+.photo-wash {
+  position: absolute;
+  inset: 0;
+  transition: background 1.2s;
+}
+
+.photo-mode[data-time='dawn'] .photo-wash {
+  background: linear-gradient(180deg, rgba(255, 150, 175, 0.3), rgba(255, 190, 120, 0.12) 50%, transparent);
+}
+
+.photo-mode[data-time='day'] .photo-wash {
+  background: linear-gradient(180deg, rgba(150, 205, 255, 0.22), transparent 45%);
+}
+
+.photo-mode[data-time='dusk'] .photo-wash {
+  background: linear-gradient(180deg, rgba(70, 35, 100, 0.5), rgba(255, 120, 50, 0.22) 55%, rgba(255, 160, 80, 0.1));
+}
+
+.photo-mode[data-time='night'] .photo-wash {
+  background: linear-gradient(180deg, rgba(10, 20, 70, 0.55), rgba(20, 40, 110, 0.25) 60%, rgba(255, 170, 80, 0.08));
+}
+
+.city-map .maplibregl-canvas {
+  transition: filter 1.2s;
+}
+
+.photo-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 9vh;
+  background: #000;
+  animation: photo-bar 0.9s cubic-bezier(0.2, 0.7, 0.1, 1) both;
+}
+
+.photo-bar-top {
+  top: 0;
+  transform-origin: top;
+}
+
+.photo-bar-bottom {
+  bottom: 0;
+  transform-origin: bottom;
+}
+
+@keyframes photo-bar {
+  from { transform: scaleY(0); }
+}
+
+/* Viewfinder corners */
+.photo-frame {
+  position: absolute;
+  inset: calc(9vh + 18px) 24px;
+  animation: photo-fade 1.2s 0.4s both;
+}
+
+.photo-frame i {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  border: 0 solid rgba(239, 233, 220, 0.7);
+}
+
+.photo-frame i:nth-child(1) { left: 0; top: 0; border-width: 1px 0 0 1px; }
+.photo-frame i:nth-child(2) { right: 0; top: 0; border-width: 1px 1px 0 0; }
+.photo-frame i:nth-child(3) { left: 0; bottom: 0; border-width: 0 0 1px 1px; }
+.photo-frame i:nth-child(4) { right: 0; bottom: 0; border-width: 0 1px 1px 0; }
+
+.photo-title {
+  position: absolute;
+  left: 44px;
+  bottom: calc(9vh + 36px);
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.8);
+  animation: photo-rise 1.2s 0.6s cubic-bezier(0.2, 0.7, 0.1, 1) both;
+}
+
+.photo-title span {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 600;
+  font-size: clamp(26px, 3.2vw, 44px);
+  line-height: 1;
+  color: #efe9dc;
+}
+
+.photo-title small {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #ffb35c;
+}
+
+@keyframes photo-fade {
+  from { opacity: 0; }
+}
+
+@keyframes photo-rise {
+  from { opacity: 0; transform: translateY(12px); }
+}
+
+.photo-flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  animation: photo-flash 0.6s ease-out forwards;
+}
+
+@keyframes photo-flash {
+  from { opacity: 0.85; }
+  to { opacity: 0; }
+}
+
+.photo-saved {
+  position: absolute;
+  top: calc(9vh + 24px);
+  left: 50%;
+  margin: 0;
+  padding: 8px 16px;
+  translate: -50% 0;
+  border: 1px solid rgba(123, 224, 166, 0.5);
+  border-radius: 3px;
+  background: rgba(8, 9, 15, 0.85);
+  color: #7be0a6;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  animation: photo-rise 0.4s both;
+}
+
+/* ---------- Controls, on the bottom bar ---------- */
+
+.photo-controls {
+  position: absolute;
+  left: 50%;
+  bottom: calc(4.5vh - 22px);
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  translate: -50% 0;
+  pointer-events: auto;
+  animation: photo-fade 0.8s 0.5s both;
+}
+
+.photo-times {
+  display: flex;
+  gap: 4px;
+}
+
+.photo-controls button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: rgba(239, 233, 220, 0.55);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  transition: color 0.25s, background 0.25s;
+}
+
+.photo-controls button:hover {
+  color: #efe9dc;
+}
+
+.photo-controls button.active {
+  color: #ffb35c;
+}
+
+.photo-shutter {
+  width: 44px;
+  justify-content: center;
+  border-radius: 50% !important;
+  padding: 0 !important;
+  background: #efe9dc !important;
+  color: #05060b !important;
+  box-shadow: 0 0 0 3px #000, 0 0 0 4px rgba(239, 233, 220, 0.7);
+  transition: transform 0.2s !important;
+}
+
+.photo-shutter:hover {
+  transform: scale(1.08);
+}
+
+.photo-shutter:active {
+  transform: scale(0.92);
+}
+
+@media (max-width: 760px) {
+  .photo-times span,
+  .photo-orbit span {
+    display: none;
+  }
+
+  .photo-controls {
+    gap: 8px;
+  }
+
+  .photo-title {
+    left: 22px;
+  }
+}

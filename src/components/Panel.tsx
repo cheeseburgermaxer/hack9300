@@ -10,13 +10,31 @@ interface PanelProps {
   onClose?: () => void
   /** Shows a collapse arrow in the header */
   collapsible?: boolean
+  /** With collapsible: remember open/closed in this browser under this name */
+  rememberAs?: string
+  /** With collapsible: start closed until the user opens it */
+  startClosed?: boolean
   focusHeading?: boolean
 }
 
 /** The dark glass window used for every panel, with a header bar like a city-builder info window. */
-export function Panel({ title, icon, className = '', children, onClose, collapsible, focusHeading }: PanelProps) {
+export function Panel({ title, icon, className = '', children, onClose, collapsible, rememberAs, startClosed, focusHeading }: PanelProps) {
   const { t } = useLang()
-  const [open, setOpen] = useState(true)
+  const [open, setOpenState] = useState(() => {
+    const saved = rememberAs ? readSaved(rememberAs) : null
+    return saved ?? !startClosed
+  })
+  const setOpen = (update: (open: boolean) => boolean) => setOpenState((current) => {
+    const next = update(current)
+    if (rememberAs) {
+      try {
+        localStorage.setItem(`panel:${rememberAs}`, next ? 'open' : 'closed')
+      } catch {
+        // Still works for this visit.
+      }
+    }
+    return next
+  })
   const titleId = useId()
   const bodyId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
@@ -76,4 +94,13 @@ export function DistributionBar({ parts }: { parts: { value: number; color: stri
       )}
     </div>
   )
+}
+
+function readSaved(name: string) {
+  try {
+    const value = localStorage.getItem(`panel:${name}`)
+    return value === 'open' ? true : value === 'closed' ? false : null
+  } catch {
+    return null
+  }
 }

@@ -1,4 +1,4 @@
-import { CircleQuestionMark, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, Compass, Landmark, LocateFixed, Megaphone, Moon, Newspaper, Sun, User, X } from 'lucide-react'
+import { Camera, CircleQuestionMark, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, Landmark, LocateFixed, Map as MapIcon, Megaphone, Moon, Newspaper, Sun, User, X } from 'lucide-react'
 import { useEffect, useState, type Ref } from 'react'
 import { weatherKind, type Weather } from '../hooks/useWeather'
 import { useLang } from '../i18n'
@@ -17,14 +17,16 @@ interface Props {
   role: Role
   reportMode: boolean
   reportButtonRef?: Ref<HTMLButtonElement>
-  reportDisabled?: boolean
+  mapVisible: boolean
   onToggleReport: () => void
   onToggleRole: () => void
-  onResetCamera: () => void
+  onToggleMap: () => void
+  onPhoto: () => void
+  photoDisabled?: boolean
 }
 
 /** Bottom toolbar: city name, clock, weather, key numbers and the main tools. */
-export function BottomBar({ issues, weather, unreadNews, newsOpen, newsButtonRef, onToggleNews, onHelp, onLocate, locating, role, reportMode, reportButtonRef, reportDisabled, onToggleReport, onToggleRole, onResetCamera }: Props) {
+export function BottomBar({ issues, weather, unreadNews, newsOpen, newsButtonRef, onToggleNews, onHelp, onLocate, locating, role, reportMode, reportButtonRef, mapVisible, onToggleReport, onToggleRole, onToggleMap, onPhoto, photoDisabled }: Props) {
   const { t, tf, lang, setLang } = useLang()
   const now = useClock()
   const open = issues.filter((i) => i.status !== 'fixed').length
@@ -66,17 +68,17 @@ export function BottomBar({ issues, weather, unreadNews, newsOpen, newsButtonRef
       <div className="bar-spacer" />
 
       <div className="bar-section tools">
-        <button
+        {role === 'resident' && <button
           ref={reportButtonRef}
           className={`tool-btn report-btn ${reportMode ? 'active' : ''}`}
           onClick={onToggleReport}
           aria-label={reportLabel}
           title={reportLabel}
-          disabled={reportDisabled}
         >
           {reportMode ? <X size={18} /> : <Megaphone size={18} />}
-          <span>{reportLabel}</span>
-        </button>
+          <span className="report-label">{reportLabel}</span>
+          <span className="report-label-short" aria-hidden>{reportMode ? t('cancel') : t('reportShort')}</span>
+        </button>}
         <button className={`tool-btn role-btn ${role === 'mayor' ? 'mayor-on' : ''}`} onClick={onToggleRole} title={t('roleHint')} aria-label={t('mayorMode')} aria-pressed={role === 'mayor'}>
           {role === 'mayor' ? <Landmark size={18} /> : <User size={18} />}
           <span>{t(role)}</span>
@@ -92,6 +94,7 @@ export function BottomBar({ issues, weather, unreadNews, newsOpen, newsButtonRef
           title={t('news')}
         >
           <Newspaper size={18} aria-hidden />
+          <span className="tool-label" aria-hidden>{t('news')}</span>
           {unreadNews > 0 && <span className="badge-count" aria-hidden>{unreadNews > 9 ? '9+' : unreadNews}</span>}
         </button>
         <button
@@ -104,10 +107,24 @@ export function BottomBar({ issues, weather, unreadNews, newsOpen, newsButtonRef
           aria-disabled={locating}
         >
           <LocateFixed size={18} aria-hidden className={locating ? 'pulse-icon' : ''} />
+          <span className="tool-label" aria-hidden>{t('myLocationShort')}</span>
         </button>
-        <button className="tool-btn icon-only camera-btn" onClick={onResetCamera} title={t('resetCamera')} aria-label={t('resetCamera')}>
-          <Compass size={18} />
+        <button type="button" className="tool-btn icon-only" onClick={onToggleMap} title={t(mapVisible ? 'hideMap' : 'openMap')} aria-label={t(mapVisible ? 'hideMap' : 'openMap')} aria-pressed={mapVisible}>
+          <MapIcon size={18} aria-hidden />
+          <span className="tool-label" aria-hidden>{t(mapVisible ? 'hideMap' : 'openMap')}</span>
         </button>
+        {mapVisible && <button
+          type="button"
+          className="tool-btn icon-only photo-btn"
+          onClick={onPhoto}
+          disabled={photoDisabled}
+          title={`${t('photoMode')} (K)`}
+          aria-label={t('photoMode')}
+          aria-keyshortcuts="K"
+        >
+          <Camera size={18} aria-hidden />
+          <span className="tool-label" aria-hidden>{t('photoModeShort')}</span>
+        </button>}
         <button
           type="button"
           className="tool-btn icon-only"
@@ -120,6 +137,7 @@ export function BottomBar({ issues, weather, unreadNews, newsOpen, newsButtonRef
           aria-haspopup="dialog"
         >
           <CircleQuestionMark size={18} aria-hidden />
+          <span className="tool-label" aria-hidden>{t('helpShort')}</span>
         </button>
         <div className="lang-toggle" role="group" aria-label={t('language')}>
           {(['bg', 'en'] as const).map((l) => (

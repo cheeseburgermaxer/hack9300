@@ -9,9 +9,9 @@ const FONT = ['Noto Sans Regular']
 const C = {
   background: '#0d1219',
   land: '#111821',
-  park: '#13261f',
-  water: '#0a2536',
-  waterLine: '#12405c',
+  park: '#1f4a32',
+  water: '#13466b',
+  waterLine: '#2a6f9c',
   road: '#263241',
   roadMajor: '#34465c',
   rail: '#2b3340',
@@ -19,22 +19,19 @@ const C = {
   labelHalo: '#0d1219',
 }
 
-/** Building colors in every info view. In "buildings" view, color shows height (blue = low, orange = high). */
-export function buildingColor(view: InfoView): ExpressionSpecification | string {
-  const h: ExpressionSpecification = ['coalesce', ['get', 'render_height'], 6]
-  switch (view) {
-    case 'buildings':
-      return ['interpolate', ['linear'], h, 3, '#1556c9', 8, '#1e9bdc', 14, '#3fd0d4', 20, '#ffb547', 32, '#ff7a1a', 50, '#ff4d1a']
-    case 'overview':
-      return ['interpolate', ['linear'], h, 3, '#2c3d52', 12, '#3d5675', 25, '#55779f', 45, '#7096c2']
-    default:
-      // Keep rooflines visible against the ground while the data layers stand out.
-      return ['interpolate', ['linear'], h, 3, '#2b394b', 30, '#42546a']
+/** The real aerial photo under the city: bright in the overview, dimmed in the data views. */
+export function satellitePaint(view: InfoView, night = 0) {
+  return {
+    'raster-brightness-max': (view === 'overview' ? 0.95 : 0.4) * (1 - 0.46 * night),
+    'raster-brightness-min': 0.045 * night,
+    'raster-saturation': (view === 'overview' ? 0 : -0.5) - 0.33 * night,
+    'raster-contrast': 0.05 + 0.12 * night,
   }
 }
 
-export function buildingOpacity(view: InfoView) {
-  return view === 'buildings' || view === 'overview' ? 0.95 : 0.88
+/** Over the aerial photo, roads are see-through guides that fade out up close, where the photo shows the real street. */
+export function roadOpacity(satelliteOn: boolean): ExpressionSpecification | number {
+  return satelliteOn ? ['interpolate', ['linear'], ['zoom'], 15, 0.45, 17.5, 0.18, 19, 0.06] : 1
 }
 
 function nameField(lang: Lang): ExpressionSpecification {
@@ -43,14 +40,24 @@ function nameField(lang: Lang): ExpressionSpecification {
     : ['coalesce', ['get', 'name:bg'], ['get', 'name']]
 }
 
-export function createBaseStyle(view: InfoView, lang: Lang): StyleSpecification {
+export function createBaseStyle(view: InfoView, lang: Lang, satelliteOn: boolean): StyleSpecification {
   return {
     version: 8,
     glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     sources: {
       omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: '© OpenStreetMap · OpenFreeMap' },
+      satellite: {
+        type: 'raster',
+        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+        tileSize: 256,
+        // Over Dobrich the real photos stop at zoom 18; deeper tiles say "Map data not yet available".
+        // Capped here, the map enlarges the zoom-18 photo instead.
+        maxzoom: 18,
+        attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
+      },
     },
-    light: { anchor: 'viewport', color: '#ffffff', intensity: 0.45, position: [1.4, 210, 35] },
+    // Light fixed to the map, like a low sun from the south-west: walls facing it are brighter as the camera turns.
+    light: { anchor: 'map', color: '#fff4e0', intensity: 0.5, position: [1.5, 210, 40] },
     sky: {
       'sky-color': '#0b1a2c',
       'horizon-color': '#1d3550',
@@ -93,6 +100,18 @@ export function createBaseStyle(view: InfoView, lang: Lang): StyleSpecification 
         paint: { 'line-color': C.waterLine, 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.5, 17, 3] },
       },
       {
+        id: 'satellite',
+        type: 'raster',
+        source: 'satellite',
+        layout: { visibility: satelliteOn ? 'visible' : 'none' },
+        paint: { ...satellitePaint(view), 'raster-resampling': 'linear', 'raster-fade-duration': 120 },
+      },
+      {
+        id: 'night-tint',
+        type: 'background',
+        paint: { 'background-color': '#182b55', 'background-opacity': 0 },
+      },
+      {
         id: 'roads-minor',
         type: 'line',
         source: 'omt',
@@ -102,6 +121,19 @@ export function createBaseStyle(view: InfoView, lang: Lang): StyleSpecification 
         paint: {
           'line-color': C.road,
           'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 13, 0.5, 18, 10],
+        },
+      },
+      {
+        id: 'roads-major-casing',
+        type: 'line',
+        source: 'omt',
+        'source-layer': 'transportation',
+        filter: ['in', ['get', 'class'], ['literal', ['primary', 'secondary', 'tertiary', 'trunk', 'motorway']]],
+        minzoom: 14,
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#45586f',
+          'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 14, 4, 18, 26],
         },
       },
       {
@@ -117,26 +149,21 @@ export function createBaseStyle(view: InfoView, lang: Lang): StyleSpecification 
         },
       },
       {
+        id: 'road-centre',
+        type: 'line',
+        source: 'omt',
+        'source-layer': 'transportation',
+        filter: ['in', ['get', 'class'], ['literal', ['primary', 'secondary', 'trunk']]],
+        minzoom: 16,
+        paint: { 'line-color': 'rgba(255, 214, 140, 0.35)', 'line-width': 1, 'line-dasharray': [6, 6] },
+      },
+      {
         id: 'rail',
         type: 'line',
         source: 'omt',
         'source-layer': 'transportation',
         filter: ['==', ['get', 'class'], 'rail'],
         paint: { 'line-color': C.rail, 'line-width': 1.5, 'line-dasharray': [3, 3] },
-      },
-      {
-        id: 'buildings-3d',
-        type: 'fill-extrusion',
-        source: 'omt',
-        'source-layer': 'building',
-        minzoom: 13,
-        paint: {
-          'fill-extrusion-color': buildingColor(view),
-          'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 13, 0, 14.5, ['coalesce', ['get', 'render_height'], 6]],
-          'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-          'fill-extrusion-opacity': buildingOpacity(view),
-          'fill-extrusion-vertical-gradient': true,
-        },
       },
       {
         id: 'road-labels',
@@ -174,4 +201,9 @@ export function createBaseStyle(view: InfoView, lang: Lang): StyleSpecification 
 /** Label language changes without reloading the map. */
 export function labelField(lang: Lang) {
   return nameField(lang)
+}
+
+/** Draw the local 3D city and report layers before asking services for the basemap. */
+export function createLocalStyle(style: StyleSpecification): StyleSpecification {
+  return { ...style, sources: {}, layers: style.layers.filter((layer) => !('source' in layer)) }
 }

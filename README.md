@@ -4,15 +4,19 @@ Our project for **Hack 9300**, the Dobrich hackathon (11–12 December, Реги
 
 ## Пулс на Добрич / Dobrich Pulse
 
-A 3D map of Dobrich in a city-builder style, with a strategy game on top. Residents **report problems** (broken street lights, potholes, trash, broken playgrounds…) by picking a category and clicking the spot on the map, **support** other people's reports, and see **real places** in the city (playgrounds, parks, bus stops, schools, health, culture, sport) with accessibility data from OpenStreetMap. In **Mayor mode** you run the city yourself: a budget, repairs that take time, weekly turns and tough decisions.
+Dobrich Pulse pairs a civic reporting tool with a city management game and a detailed 3D map. Residents can report and support local issues and look up real places. In **Mayor mode**, you manage the budget, choose repairs and respond to events over a 12-week term.
 
+- **Main menu**: start a 12-week Mayor term or explore as a resident. Aim for 80% approval to earn the top grade. The map opens when you enter the city and can be closed from the toolbar. `Esc` or the 9300 logo opens the pause menu.
+- **Building details**: click any building for a card with its type, address, height, floors, footprint, what is inside, open reports and places within 100 m, a *Report a problem here* button and a link to OpenStreetMap. Details for ~6 800 buildings come from OpenStreetMap (`src/data/buildings.json`, loaded only on the first click; refresh with `npm run fetch-buildings`).
+- **3D city**: all ~13 400 buildings of Dobrich from OpenStreetMap with their exact outlines, drawn with WebGL: textured facades whose windows match each building's real floors (panel blocks, houses, shops, halls, garages, churches…), hipped tile roofs, flat roofs with parapets, ~43 000 trees, and windows that light up in the evening. Missing floor counts are taken from nearby buildings of the same kind. Over the aerial photo, zoom stops at 19.5 because the photos of Dobrich end at zoom 18. Refresh the data with `npm run fetch-city3d`.
 - **Info views** (top): Overview · Issues (heat map + 3D columns, taller = more votes) · Places · Buildings (colored by height) · Accessibility
 - **Stats panel** (left), **issue list / details** (right), **toolbar** (bottom) with live clock and Dobrich weather
 - **Bulgarian / English** switch (bottom right)
 - **City news pop-ups** in the style of strategy-game event windows: a drawn illustration, a dated headline, the story, its *effects on the city* and choice buttons. They come from real data: a welcome, a daily briefing, live weather alerts (ice, snow, heavy rain, storms), and changes to reports (fixed, work started, trending, milestones). All news is kept in the **news inbox** (newspaper button), where pop-ups can also be switched off.
-- **Search** (top right): find places and reports by name, even without Bulgarian accents
-- **Quick reporting**: category + spot on the map (+ optional photo), no typing needed. A report is named by its category and nearest landmark, e.g. *Пътна настилка · Отец Паисий*. The form shows the nearest landmark and distance, warns about a *similar report nearby* and offers to support it instead, **"Where am I"** button uses your location
-- **Report details**: nearest landmark, how many days it has been open, **copy link** (links like `#issue=demo-2` open that report directly)
+- **Search** (top right): find places and reports by name or description, in Cyrillic or Latin letters (`Dobrich`, `stariya orekh`, `jordan jovkov` all work)
+- **Quick reporting**: select a nearby landmark, use your location, or place a precise pin. Then choose a category, optionally describe the problem in your own words (up to 280 characters, kept in share links) and attach a photo. The form warns about similar reports nearby and lets you support one instead.
+- **Report details**: copy a link to a read-only report snapshot for another device. Photos and later changes stay with the original report.
+- **Places and accessibility**: find OpenStreetMap tags and published access details in a searchable list. Save proposed corrections locally and download them for review.
 - **Keyboard shortcuts** (press `H` or `?`): `1`–`5` views, `N` report, `M` resident/mayor, `E` end the week, `F` search, `B` news, `C` camera, `Esc` close
 
 ### Mayor mode (the game)
@@ -21,9 +25,10 @@ Press **M** (or the role button, or "Play as the mayor" in the welcome pop-up). 
 
 - **Budget** starts at 6 000 €. Every report has a repair **cost** and **time** (a street light 450 € / 1 week, a road 2 200 € / 2 weeks…). **Urgent** repairs (from level 2) cost double but finish this week.
 - **Approval** drops for every open problem, more for problems with many votes; repairs underway count half.
-- **End the week** (`E`): repairs finish, taxes come in (more when approval is high), residents file 2–4 new reports and keep voting on old ones.
+- **End the week** (`E`): repairs finish, taxes come in (more when approval is high), residents file 3–5 new reports and keep voting on old ones.
 - **Time controls**: pause / play / fast (`Space` or `P` pauses). With time running, the day bar fills and the week ends by itself; the routine weekly report then goes to the news inbox, while events and level-ups still pop up. Pop-ups and dialogs pause time.
 - **Tutorial**: Vera, the mayor's advisor, guides a new mayor through 4 steps (open a report → start a repair → end a week → reach level 2), with small budget rewards. The part of the screen she talks about pulses. It can be skipped.
+- **Advisor tips**: after the tutorial Vera comes back with one tip when something needs attention (rising scandal, tired crews, a free policy slot, an empty treasury, a report with 30+ votes, unused meetings) and a button that opens the right place. Rules in `src/game/advice.ts`.
 - **Milestones**: finished repairs raise your **level** (1 Newcomer → 5 Legend of Dobrich), kept across terms. Each level brings a grant from the region and unlocks something: urgent repairs, then **policies**, then more policy slots.
 - **Policies** (from level 3): LED lighting, Road crew, Clean city, Open city hall, Lower taxes. Each has a weekly upkeep and an effect (cheaper or faster repairs, fewer reports, more approval).
 - **Voice of the city**: invented residents comment on your repairs, waiting problems and approval. Click a message to open its report.
@@ -31,9 +36,11 @@ Press **M** (or the role button, or "Play as the mayor" in the welcome pop-up). 
 - **City events** pop up as news with choices: a state subsidy, a storm, a festival, a cold snap, a petition, a donation.
 - After 12 weeks the city gives you a **grade**, from *Градът иска промяна* to *Легендарен кмет*. Then start a new term.
 
-The rules are plain functions in `src/game/mayor.ts` and `src/game/progress.ts` (levels, policies, tutorial), easy to tweak. With smart play (most votes per euro first), approval stays around 55–85 %; doing nothing ends at 0 %.
+The rules are plain functions in `src/game/mayor.ts` and `src/game/progress.ts` (levels, policies, tutorial), easy to tweak. With steady play (most votes per euro first) a term ends around 50–85 % approval (median about 65 %); the top grade also needs the mayor's actions, policies and good event choices. Doing nothing ends at 0 %. `node tests/sim.mjs` plays 40 terms per strategy and prints the numbers, and `npm test` keeps them in range.
 
 ### Demo tips for the jury
+
+**Repeatable run:** Settings → *Jury demo* → *Start the demo*. It starts a fresh term from the sample reports with a fixed seed, so the same choices bring the same new reports, votes and city events every time you rehearse or present. Your resident reports are kept.
 
 1. Open the app fresh: the welcome pop-up appears, then a weather alert if it is cold or raining.
 2. Press **N**, click near an existing report: the app warns about it and offers to support it instead.
@@ -64,13 +71,33 @@ Open the address it prints (usually http://localhost:5173).
 | `src/components/` | Panels: `StatsPanel`, `IssuePanel`, `ReportForm`, `ViewMenu`, `BottomBar`, `SearchBox`, `HelpDialog` |
 | `src/news/` | News pop-ups: `news.ts` decides *when* a story appears, `useNews.ts` keeps the queue and inbox, `NewsPopup` / `NewsInbox` / `NewsArt` draw them |
 | `src/game/` | Mayor mode: `mayor.ts` (rules and numbers), `progress.ts` (levels, policies, tutorial), `voices.ts` (residents' messages), `useMayor.ts` (game state), `useWeekClock.ts` (pause / play / fast), `sound.ts` (sound effects), and the UI: `MayorPanel`, `PoliciesDialog`, `CityVoice`, `Advisor` |
+| `src/components/MainMenu.tsx` | Title screen, pause menu, settings, how to play |
+| `src/components/BuildingPanel.tsx`, `src/buildings.ts` | Building details card; matching a clicked building to its OpenStreetMap data |
 | `src/geo.ts` | Distances, nearest landmark, similar reports nearby |
 | `src/i18n.tsx` | **Every text in both languages.** Add new texts here |
 | `src/config.ts` | City position, category colors and icons |
 | `src/data/issueStore.ts` | Where reports are saved (in the browser for now) |
 | `src/data/seedIssues.ts` | Demo reports shown on first launch |
 | `src/data/places.json` | Real places from OpenStreetMap. Refresh with `npm run fetch-places` |
+| `src/data/buildings.json` | Building details from OpenStreetMap. Refresh with `npm run fetch-buildings` |
+| `src/map/city3d/` | The 3D city: `CityLayer.ts` (WebGL drawing, hover/click), `city.worker.ts` (walls, roofs, trees), `textures.ts` (facades and roofs drawn in code), `styles.ts` |
+| `public/data/city3d.json` | Building outlines, floors, roofs and trees. Refresh with `npm run fetch-city3d` |
 | `src/styles.css` | All styling |
+
+### Map lighting and photo mode
+
+- Open the map and use **Map time of day** to preview dawn, day, dusk or night. **Live time** follows the sun over Dobrich.
+- At night, moonlight and lit windows preserve facade and roof detail while the satellite imagery darkens and main roads stay readable.
+- The 3D city is lit from the sun's real direction for the chosen time (`src/map/sun.ts`, `mapTime.ts`), and buildings cast shadows on the ground (`shadows.ts`).
+- Life on the map (`src/map/ambience.ts`): traffic on the streets by day, headlights and street lamps at night.
+- Up close in the overview, the blurry aerial photo gets asphalt streets with pavements and centre lines, paved footpaths, grass texture and a dark seam where walls meet the ground (`src/map/ground.ts`).
+- Reports stand on the map as beacons (`src/map/IssueBeacons.tsx`): a pin with the category icon and a beam that grows with the votes.
+- Press **K** while the map is open to enter Photo mode and save a picture. The city still uses the full worker-generated 3D building and tree data.
+- The map can display buildings, reports and places while satellite and street tiles load. Reporting by landmark or current location also works with the map closed.
+
+### Mayor actions and meters
+
+Four meters (`src/game/actions.ts`, `Meters.tsx`, `ActionsDialog.tsx`): **political power**, **public opinion**, **trust** and **staff morale**. Press **A** (or the actions button) for the mayor's desk: 13 actions paid with money, power or morale (some free), each raising some meters and lowering others. Three meetings per week, with cooldowns.
 
 ### What to do next
 
@@ -78,10 +105,11 @@ See [RECOMMENDATIONS.md](RECOMMENDATIONS.md) for a prioritized plan: deploy a pu
 
 ### Good to know
 
-- Reports are saved **in each browser** (localStorage). To share reports between phones and laptops, replace `LocalIssueStore` in `src/data/issueStore.ts` with a database (e.g. Supabase); the rest of the app does not need to change.
+- Resident activity and the Mayor simulation have separate browser saves. Shared snapshots open on other devices. Live reports, votes and moderation would need a shared backend.
 - To reset the demo data and the game, run `localStorage.clear()` in the browser console and reload.
 - Reports added by Mayor mode are simulated and marked **Demo**, like the sample reports.
 - `npm run build` checks types and makes the production version in `dist/`.
+- `npm test` checks report sharing, save isolation, accessibility suggestions and 3D geometry.
 - Map: [MapLibre](https://maplibre.org) + free [OpenFreeMap](https://openfreemap.org) tiles (© OpenStreetMap contributors). Weather: [Open-Meteo](https://open-meteo.com). No API keys needed.
 
 ---

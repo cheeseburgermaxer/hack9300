@@ -1,0 +1,426 @@
+/* =====================================================================
+   Polish: the last layer over styles.css and theme.css.
+   Deeper glass with a lit top edge, a dock that never wraps, tactile
+   buttons, and a cleaner frame around the city.
+   ===================================================================== */
+
+:root {
+  --glass: linear-gradient(180deg, rgba(20, 22, 32, 0.78), rgba(8, 9, 15, 0.82));
+  --glass-flat: rgba(10, 11, 18, 0.8);
+  --edge-light: rgba(255, 236, 205, 0.14);
+  --hair: rgba(239, 225, 196, 0.13);
+  --shadow:
+    0 24px 60px -12px rgba(0, 0, 0, 0.7),
+    0 8px 18px -6px rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+
+/* Live blur over the WebGL canvas forces a separate composition pass under every panel. */
+.app:has(> .city-map) :is(.panel, .view-menu, .map-controls, .bottom-bar, .search-box input, .search-results, .map-message, .toast, .advisor, .mayor-strip, .news-inbox) {
+  backdrop-filter: none;
+  background-color: var(--glass-flat);
+}
+
+.app:has(> .city-map) .report-btn::after {
+  animation: none;
+}
+
+/* ---------- Glass: a soft lit edge along the top of every surface ---------- */
+
+.panel,
+.view-menu,
+.map-controls,
+.bottom-bar,
+.search-box input,
+.toast,
+.map-message {
+  background-color: var(--glass-flat);
+  backdrop-filter: blur(20px) saturate(150%);
+  box-shadow: var(--shadow), inset 0 1px 0 var(--edge-light);
+}
+
+.panel,
+.bottom-bar {
+  background-color: var(--glass-flat);
+  /* Keep the amber corner ticks, add a faint warm wash from the top. */
+  background-image:
+    linear-gradient(var(--tick), var(--tick)), linear-gradient(var(--tick), var(--tick)),
+    linear-gradient(var(--tick), var(--tick)), linear-gradient(var(--tick), var(--tick)),
+    linear-gradient(var(--tick), var(--tick)), linear-gradient(var(--tick), var(--tick)),
+    linear-gradient(var(--tick), var(--tick)), linear-gradient(var(--tick), var(--tick)),
+    linear-gradient(180deg, rgba(255, 190, 120, 0.045), transparent 90px);
+  background-size: 10px 1px, 1px 10px, 10px 1px, 1px 10px, 10px 1px, 1px 10px, 10px 1px, 1px 10px, 100% 100%;
+  background-position: 0 0, 0 0, 100% 0, 100% 0, 0 100%, 0 100%, 100% 100%, 100% 100%, 0 0;
+  background-repeat: no-repeat;
+}
+
+.panel-header {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent);
+}
+
+.panel-header h2 {
+  font-size: 11.5px;
+  letter-spacing: 0.2em;
+}
+
+/* ---------- Dock: one calm row, never wrapping ---------- */
+
+.bottom-bar {
+  height: 60px;
+  left: 16px;
+  right: 16px;
+}
+
+.bar-section {
+  padding: 0 14px;
+}
+
+.tools {
+  gap: 6px;
+  padding: 0 8px 0 12px;
+}
+
+.tool-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  letter-spacing: 0.08em;
+  padding: 0 12px;
+}
+
+.tool-btn > span {
+  white-space: nowrap;
+}
+
+/* The secondary tools are 40 × 40 icons; their names stay in the tooltip and for screen readers. */
+.tool-btn.icon-only {
+  width: 40px;
+  padding: 0;
+  justify-content: center;
+}
+
+.tool-btn.icon-only .tool-label {
+  display: none;
+}
+
+/* Only on very wide screens is there room to name them. */
+@media (min-width: 1720px) {
+  .tool-btn.icon-only {
+    width: auto;
+    padding: 0 12px;
+  }
+
+  .tool-btn.icon-only .tool-label {
+    display: inline;
+    font-size: 12px;
+  }
+}
+
+.report-btn {
+  padding: 0 16px;
+  letter-spacing: 0.1em;
+  position: relative;
+  overflow: hidden;
+}
+
+/* A slow sheen across the main call to action */
+.report-btn:not(.active)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.45) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: polish-sheen 6s 2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes polish-sheen {
+  0%, 70% { transform: translateX(-120%); }
+  100% { transform: translateX(120%); }
+}
+
+.news-btn .badge-count {
+  box-shadow: 0 0 0 2px #0a0b12, 0 0 12px rgba(255, 154, 60, 0.7);
+}
+
+/* ---------- Tactile buttons ---------- */
+
+.tool-btn,
+.btn,
+.view-btn,
+.map-controls button,
+.issue-row,
+.icon-btn {
+  transition: background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.25s, transform 0.12s;
+}
+
+.tool-btn:active:not(:disabled),
+.btn:active:not(:disabled),
+.map-controls button:active,
+.icon-btn:active {
+  transform: translateY(1px) scale(0.97);
+}
+
+.btn-primary,
+.report-btn:not(.active) {
+  box-shadow: 0 0 22px rgba(255, 154, 60, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -2px 0 rgba(120, 50, 0, 0.25);
+}
+
+/* ---------- View menu: a lit active tab ---------- */
+
+.view-btn.active {
+  background: linear-gradient(180deg, transparent, rgba(255, 179, 92, 0.1));
+  text-shadow: 0 0 14px rgba(255, 179, 92, 0.6);
+}
+
+.view-btn.active::after {
+  height: 2px;
+}
+
+/* ---------- Issue list: rows that feel like cards ---------- */
+
+.issue-row:hover {
+  background: linear-gradient(90deg, rgba(255, 179, 92, 0.09), transparent 80%);
+}
+
+.issue-row.selected,
+.issue-row[aria-current='true'] {
+  background: linear-gradient(90deg, rgba(255, 179, 92, 0.16), rgba(255, 179, 92, 0.03));
+  box-shadow: inset 2px 0 var(--accent);
+}
+
+/* ---------- Map controls: a slim vertical rail ---------- */
+
+.map-controls {
+  border-radius: 22px;
+}
+
+/* ---------- Toasts and hints slide in with a little spring ---------- */
+
+@keyframes nx-toast {
+  0% { opacity: 0; translate: 0 14px; scale: 0.96; filter: blur(4px); }
+  60% { opacity: 1; translate: 0 -2px; scale: 1.01; filter: blur(0); }
+  100% { translate: 0 0; scale: 1; }
+}
+
+@media (max-width: 760px) {
+  .bottom-bar {
+    left: 0;
+    right: 0;
+    height: var(--bar-h);
+  }
+}
+
+:root[data-motion='calm'] .report-btn::after {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .report-btn::after {
+    display: none;
+  }
+}
+
+/* ---------- Keep the view menu clear of the logo and the search box ---------- */
+
+/* The spaced capitals make the menu about 700px wide, so tighten them on
+   mid-size screens and give the search box only the room that is left. */
+@media (min-width: 1101px) and (max-width: 1599px) {
+  .view-btn {
+    padding-inline: 9px;
+    letter-spacing: 0.08em;
+  }
+}
+
+@media (min-width: 1101px) {
+  .top-right {
+    width: clamp(200px, calc(50% - 344px), 360px);
+  }
+}
+
+@media (min-width: 1101px) and (max-width: 1299px) {
+  .view-btn span {
+    display: none;
+  }
+}
+
+/* Headings and notes that only receive focus from code (so screen readers read
+   them) are not controls: no focus ring around them. */
+:is(h1, h2, h3, p, div, section)[tabindex='-1']:focus,
+:is(h1, h2, h3, p, div, section)[tabindex='-1']:focus-visible {
+  outline: none;
+}
+
+/* When the left column is short, the residents' comments give up their room
+   before the mayor's numbers do. */
+.app:has(.mayor-panel) .left-column .voice-panel {
+  flex: 0 6 auto;
+  min-height: 96px;
+}
+
+.app:has(.mayor-panel) .left-column .voice-panel.collapsed,
+.app:has(.mayor-panel) .left-column .voice-panel:has(> .panel-body[hidden]) {
+  min-height: 0;
+}
+
+/* ---------- Phones: tabs below the logo, a toolbar that fits ---------- */
+
+.report-label-short {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  /* theme.css moves the menu to the top for wide screens; on a phone it sits under the logo. */
+  .view-menu {
+    top: calc(56px + var(--safe-top));
+    padding: 3px;
+  }
+
+  .view-btn {
+    padding: 4px 1px 6px;
+    font-size: clamp(9px, 2.6vw, 11px);
+    letter-spacing: 0.01em;
+    text-transform: none;
+  }
+
+  .view-btn::after {
+    left: 22%;
+    right: 22%;
+  }
+
+  /* The language switch moves up beside the weather, so the tools get the whole row. */
+  .bottom-bar .tools .lang-toggle {
+    position: absolute;
+    top: 1px;
+    right: max(6px, env(safe-area-inset-right));
+    height: 27px;
+  }
+
+  .bottom-bar .tools .lang-toggle button {
+    height: 27px;
+    min-width: 36px;
+  }
+}
+
+@media (max-width: 430px) {
+  .tools .report-btn {
+    letter-spacing: 0.04em;
+  }
+
+  .tools .report-btn .report-label {
+    display: none;
+  }
+
+  .tools .report-btn .report-label-short {
+    display: inline;
+  }
+}
+
+@media (max-width: 760px) {
+  .top-left {
+    top: calc(4px + var(--safe-top));
+  }
+}
+
+/* ---------- Report description ---------- */
+
+.note-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.note-field > span {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-dim);
+}
+
+.note-field textarea {
+  width: 100%;
+  min-height: 58px;
+  max-height: 160px;
+  padding: 8px 10px;
+  border: 1px solid var(--hair, var(--panel-border));
+  border-radius: var(--radius, 6px);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.4;
+  resize: vertical;
+  field-sizing: content;
+}
+
+.note-field textarea::placeholder {
+  color: var(--text-dim);
+  opacity: 0.75;
+}
+
+.note-field textarea:focus {
+  border-color: rgba(255, 179, 92, 0.6);
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(255, 179, 92, 0.15);
+}
+
+.note-count {
+  min-height: 0;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.note-count:empty {
+  display: none;
+}
+
+.note-count.near-limit {
+  color: #ffb35c;
+}
+
+.issue-note {
+  display: flex;
+  gap: 8px;
+  margin: 2px 0 0;
+  padding: 9px 11px;
+  border-left: 2px solid var(--accent);
+  border-radius: 0 6px 6px 0;
+  background: rgba(255, 179, 92, 0.06);
+  color: var(--text);
+}
+
+.issue-note svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+.issue-note p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  font-style: italic;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* The page never scrolls. `hidden` still lets focus() and scrollIntoView() shift the
+   whole app (leaving a black strip at the bottom); `clip` does not. */
+#root,
+.app {
+  overflow: hidden;
+  overflow: clip;
+}
+
+@media (max-width: 760px) {
+  /* The list sits 36px above the toolbar, so leave that out of its height too;
+     otherwise it slides under the map chips when the advisor is showing. */
+  .app:has(.mayor-strip) .right-column {
+    max-height: min(47%, max(88px, calc(100% - var(--bar-h) - 36px - var(--mayor-feedback-top) - var(--mayor-feedback-room))));
+  }
+
+  /* A tip wraps to four lines on narrow phones; keep the chips clear of it. */
+  .app:has(.mayor-strip):has(.advisor) {
+    --mayor-feedback-top: calc(var(--search-top) + 244px);
+  }
+}

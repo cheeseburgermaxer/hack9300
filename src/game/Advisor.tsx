@@ -1,6 +1,8 @@
-import { Gift, X } from 'lucide-react'
-import { useEffect } from 'react'
+import { Gift, Lightbulb, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { useLang, type TKey } from '../i18n'
+import type { Issue } from '../types'
+import { adviceFor, type Tip } from './advice'
 import { euro } from './mayor'
 import { TUTORIAL } from './progress'
 import type { Mayor } from './useMayor'
@@ -9,7 +11,14 @@ import type { Mayor } from './useMayor'
  * The first-time tutorial: the mayor's advisor explains one step at a time.
  * The part of the screen the step talks about pulses (CSS, via body[data-tutorial]).
  */
-export function Advisor({ mayor }: { mayor: Mayor }) {
+export function Advisor({ mayor, issues, onFirstReport, onPolicies, onActions, onPickIssue }: {
+  mayor: Mayor
+  issues: Issue[]
+  onFirstReport?: () => void
+  onPolicies: () => void
+  onActions: () => void
+  onPickIssue: (issue: Issue) => void
+}) {
   const { t, tf, lang } = useLang()
   const state = mayor.state
   const step = state && !state.over ? state.tutorial : null
@@ -22,7 +31,9 @@ export function Advisor({ mayor }: { mayor: Mayor }) {
     }
   }, [step])
 
-  if (step === null) return null
+  if (step === null) {
+    return state ? <AdvisorTip key={`${state.term}:${state.week}`} tip={adviceFor(state, issues)} issues={issues} onPolicies={onPolicies} onActions={onActions} onPickIssue={onPickIssue} /> : null
+  }
   const { reward } = TUTORIAL[step]
   return (
     <aside className="advisor" aria-label={t('tutAdvisor')}>
@@ -33,6 +44,9 @@ export function Advisor({ mayor }: { mayor: Mayor }) {
           <span>{tf('tutStep', { n: step + 1, total: TUTORIAL.length })}</span>
         </p>
         <p className="advisor-text" aria-live="polite">{t(`tut_${step}` as TKey)}</p>
+        {step === 0 && onFirstReport && (
+          <button type="button" className="btn btn-small btn-gold" onClick={onFirstReport}>{t('firstMayorReport')}</button>
+        )}
         <div className="advisor-foot">
           <span className="advisor-dots" aria-hidden>
             {TUTORIAL.map((_, i) => <i key={i} className={i < step ? 'done' : i === step ? 'now' : ''} />)}
@@ -41,6 +55,47 @@ export function Advisor({ mayor }: { mayor: Mayor }) {
         </div>
       </div>
       <button type="button" className="icon-btn advisor-skip" onClick={mayor.skipTutorial} aria-label={t('tutSkip')} title={t('tutSkip')}>
+        <X size={15} aria-hidden />
+      </button>
+    </aside>
+  )
+}
+
+/**
+ * One tip from the advisor after the tutorial. Keyed by the week, so a tip closed
+ * with × stays away until next week.
+ */
+function AdvisorTip({ tip, issues, onPolicies, onActions, onPickIssue }: {
+  tip: Tip | null
+  issues: Issue[]
+  onPolicies: () => void
+  onActions: () => void
+  onPickIssue: (issue: Issue) => void
+}) {
+  const { t, tf, lang, issueTitle } = useLang()
+  const [closed, setClosed] = useState<string[]>([])
+  if (!tip || closed.includes(tip.id)) return null
+  const issue = tip.issueId ? issues.find((item) => item.id === tip.issueId) : undefined
+  if (tip.action === 'issue' && !issue) return null
+  const text = tip.id === 'loud' && issue ? tf('tip_loud', { title: issueTitle(issue), votes: tip.votes ?? issue.votes }) : t(`tip_${tip.id}` as TKey)
+  const go = () => {
+    setClosed((list) => [...list, tip.id])
+    if (tip.action === 'policies') onPolicies()
+    else if (tip.action === 'actions') onActions()
+    else if (issue) onPickIssue(issue)
+  }
+  return (
+    <aside className="advisor advisor-tip" aria-label={t('tutAdvisor')}>
+      <span className="advisor-avatar" aria-hidden>{lang === 'bg' ? 'В' : 'V'}</span>
+      <div className="advisor-body">
+        <p className="advisor-name">
+          <b>{t('tutAdvisor')}</b>
+          <span><Lightbulb size={11} aria-hidden /> {t('tipLabel')}</span>
+        </p>
+        <p className="advisor-text" aria-live="polite">{text}</p>
+        <button type="button" className="btn btn-small btn-gold" onClick={go}>{t(`tipGo_${tip.action}` as TKey)}</button>
+      </div>
+      <button type="button" className="icon-btn advisor-skip" onClick={() => setClosed((list) => [...list, tip.id])} aria-label={t('tipClose')} title={t('tipClose')}>
         <X size={15} aria-hidden />
       </button>
     </aside>

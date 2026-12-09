@@ -18,9 +18,9 @@ export interface Level {
 export const LEVELS: Level[] = [
   { need: 0, reward: 0, unlock: null },
   { need: 3, reward: 1_500, unlock: 'unlock_urgent' },
-  { need: 8, reward: 2_500, unlock: 'unlock_policies' },
-  { need: 15, reward: 4_000, unlock: 'unlock_slot' },
-  { need: 25, reward: 6_000, unlock: 'unlock_slot' },
+  { need: 10, reward: 2_000, unlock: 'unlock_policies' },
+  { need: 25, reward: 3_000, unlock: 'unlock_slot' },
+  { need: 60, reward: 4_000, unlock: 'unlock_slot' },
 ]
 
 export const MAX_LEVEL = LEVELS.length

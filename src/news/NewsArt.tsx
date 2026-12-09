@@ -38,15 +38,27 @@ const PALETTES: Record<NewsKind, Palette> = {
   petition: { skyTop: '#2b1a12', skyBottom: '#c0643a', city: '#1a0f0a', window: '#ffd0a0', glow: { x: 140, y: 120, r: 26, color: '#ffb35c' } },
   frost: { skyTop: '#06101f', skyBottom: '#2b5884', city: '#08121f', window: '#8fe3ff', glow: { x: 120, y: 46, r: 16, color: '#e6f4ff' } },
   donor: { skyTop: '#1d2f5c', skyBottom: '#f0c070', city: '#111a33', window: '#ffe7a8', glow: { x: 130, y: 104, r: 26, color: '#ffd36b' } },
+  envelope: { skyTop: '#0a0b12', skyBottom: '#3b2a1a', city: '#07070c', window: '#ffb35c', glow: { x: 420, y: 70, r: 14, color: '#ffe2a8' } },
+  statue: { skyTop: '#2a1a08', skyBottom: '#e0a040', city: '#1a1006', window: '#ffe29a', glow: { x: 280, y: 90, r: 40, color: '#ffd36b' } },
+  cheapAsphalt: { skyTop: '#1a1a1f', skyBottom: '#6a5a4a', city: '#111114', window: '#ffcf8a' },
+  fireworks: { skyTop: '#07041a', skyBottom: '#3a1450', city: '#06040f', window: '#ffb3e6' },
+  parkSale: { skyTop: '#16261a', skyBottom: '#8a8a7a', city: '#0e140f', window: '#d8ffd0' },
+  cousin: { skyTop: '#0b0f1a', skyBottom: '#4a3a2a', city: '#080a10', window: '#ffd27a', glow: { x: 150, y: 80, r: 18, color: '#ffcf8a' } },
+  falloutEnvelope: { skyTop: '#1a0508', skyBottom: '#6b1a22', city: '#0c0306', window: '#ff8a8a' },
+  falloutAsphalt: { skyTop: '#151517', skyBottom: '#4a4038', city: '#0b0b0c', window: '#ffb37a' },
+  falloutCousin: { skyTop: '#1a0508', skyBottom: '#5a2a1a', city: '#0c0306', window: '#ff9a7a' },
+  falloutFireworks: { skyTop: '#0c0a14', skyBottom: '#3a3350', city: '#08070d', window: '#c9b8ff' },
+  falloutStatue: { skyTop: '#2b3340', skyBottom: '#9aa3b0', city: '#161b22', window: '#ffe2a8' },
+  impeached: { skyTop: '#12030a', skyBottom: '#7a1020', city: '#080205', window: '#ff6a6a', glow: { x: 280, y: 96, r: 30, color: '#ff4d4d' } },
 }
 
-const STARS = new Set<NewsKind>(['levelUp', 'ice', 'milestone', 'storm', 'trending', 'term', 'festival', 'frost', 'stormDamage'])
-const FIREWORKS = new Set<NewsKind>(['milestone', 'term', 'festival', 'levelUp'])
+const STARS = new Set<NewsKind>(['levelUp', 'ice', 'milestone', 'storm', 'trending', 'term', 'festival', 'frost', 'stormDamage', 'envelope', 'fireworks', 'impeached'])
+const FIREWORKS = new Set<NewsKind>(['milestone', 'term', 'festival', 'levelUp', 'fireworks'])
 const BARS = new Set<NewsKind>(['trending', 'petition'])
-const COINS = new Set<NewsKind>(['week', 'subsidy', 'donor'])
-const HALL = new Set<NewsKind>(['mayorIntro', 'term'])
+const COINS = new Set<NewsKind>(['week', 'subsidy', 'donor', 'envelope', 'cousin'])
+const HALL = new Set<NewsKind>(['mayorIntro', 'term', 'impeached', 'statue'])
 const CRYSTALS = new Set<NewsKind>(['ice', 'frost'])
-const LIGHTNING = new Set<NewsKind>(['storm', 'stormDamage'])
+const LIGHTNING = new Set<NewsKind>(['storm', 'stormDamage', 'falloutEnvelope', 'falloutCousin'])
 
 /** Small deterministic random generator, so each kind always gets the same skyline. */
 function seeded(seed: string) {

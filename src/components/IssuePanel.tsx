@@ -1,7 +1,7 @@
-import { ArrowLeft, CircleCheck, Clock, HardHat, Link, Locate, Lock, MapPin, Megaphone, ThumbsUp, Zap } from 'lucide-react'
+import { ArrowLeft, CircleCheck, Clock, HardHat, Link, Locate, Lock, MapPin, Megaphone, MessageSquareQuote, ThumbsUp, Zap } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { CATEGORIES, STATUS_COLORS } from '../config'
-import { hasVoted } from '../data/issueStore'
+import { reportLinkHash } from '../data/reportLink'
 import { nearestNamedPlace, placeName, roundMeters } from '../geo'
 import { dueText, euro, repairDueWeek, repairPrice } from '../game/mayor'
 import { urgentUnlocked } from '../game/progress'
@@ -15,6 +15,8 @@ interface Props {
   places: Place[]
   onCopyLink: (issue: Issue) => void
   selectedId: string | null
+  sharedIssue: Issue | null
+  hasVoted: (id: string) => boolean
   /** Set in Mayor mode: repairs replace the status buttons */
   mayor: Mayor | null
   onSelect: (id: string | null) => void
@@ -27,7 +29,7 @@ interface Props {
 type Sort = 'newest' | 'votes'
 
 /** Right window: the list of issues, or the details of the selected one. */
-export function IssuePanel({ issues, places, onCopyLink, selectedId, mayor, onSelect, onFocus, onVote, onRepair, actionError }: Props) {
+export function IssuePanel({ issues, places, onCopyLink, selectedId, sharedIssue, hasVoted, mayor, onSelect, onFocus, onVote, onRepair, actionError }: Props) {
   const { t, lang, issueTitle } = useLang()
   const [category, setCategory] = useState<IssueCategory | 'all'>('all')
   const [status, setStatus] = useState<IssueStatus | 'all'>('all')
@@ -38,7 +40,7 @@ export function IssuePanel({ issues, places, onCopyLink, selectedId, mayor, onSe
   const sortSelect = useRef<HTMLSelectElement>(null)
   const previousIssueId = useRef<string | null>(null)
 
-  const selected = issues.find((i) => i.id === selectedId)
+  const selected = issues.find((i) => i.id === selectedId) ?? sharedIssue
   const openIssueId = selected?.id ?? null
 
   // Keep keyboard focus in the panel when its list is replaced by details or vice versa.
@@ -58,6 +60,8 @@ export function IssuePanel({ issues, places, onCopyLink, selectedId, mayor, onSe
         <IssueDetails
           key={selected.id}
           issue={selected}
+          voted={hasVoted(selected.id)}
+          shared={selected === sharedIssue}
           places={places}
           onCopyLink={onCopyLink}
           mayor={mayor}
@@ -117,7 +121,7 @@ export function IssuePanel({ issues, places, onCopyLink, selectedId, mayor, onSe
             >
               <CategoryIcon category={i.category} />
               <span className="issue-row-text">
-                <span className="issue-row-title">{issueTitle(i)}</span>
+                <span className="issue-row-title" title={issueTitle(i)}>{issueTitle(i)}</span>
                 <span className="issue-row-meta">
                   <StatusBadge status={i.status} /> · {shortDate(i.createdAt, lang)}
                   {mayor && i.status === 'new' && <span className="cost-chip">{euro(repairPrice(i, false, mayor.state?.policies), lang)}</span>}
@@ -137,6 +141,8 @@ export function IssuePanel({ issues, places, onCopyLink, selectedId, mayor, onSe
 
 function IssueDetails({
   issue,
+  voted,
+  shared,
   places,
   onCopyLink,
   mayor,
@@ -148,6 +154,8 @@ function IssueDetails({
   actionError,
 }: {
   issue: Issue
+  voted: boolean
+  shared: boolean
   places: Place[]
   onCopyLink: (issue: Issue) => void
   mayor: Mayor | null
@@ -159,7 +167,6 @@ function IssueDetails({
   actionError?: TKey | null
 }) {
   const { t, tf, lang } = useLang()
-  const voted = hasVoted(issue.id)
   const landmark = nearestNamedPlace(issue, places)
   const daysOpen = daysSince(issue.createdAt)
   const isOpen = issue.status !== 'fixed'
@@ -176,7 +183,7 @@ function IssueDetails({
   const copyLink = async () => {
     if (copying.current) return
     const url = new URL(window.location.href)
-    url.hash = `issue=${encodeURIComponent(issue.id)}`
+    url.hash = reportLinkHash(issue)
     copying.current = true
     try {
       await navigator.clipboard.writeText(url.href)
@@ -207,6 +214,13 @@ function IssueDetails({
         </span>
       </div>
 
+      {issue.note && (
+        <blockquote className="issue-note" lang={/[а-яА-Я]/.test(issue.note) ? 'bg' : undefined}>
+          <MessageSquareQuote size={14} aria-hidden />
+          <p>{issue.note}</p>
+        </blockquote>
+      )}
+
       {mayor && <RepairBox issue={issue} mayor={mayor} onRepair={onRepair} />}
 
       {(landmark || isOpen) && (
@@ -225,22 +239,23 @@ function IssueDetails({
         </ul>
       )}
 
+      {shared && <p className="muted small">{t('sharedReportSnapshot')}</p>}
       {actionError && <p className="error" role="alert">{t(actionError)}</p>}
       <div className="btn-row">
-        <button
+        {!shared && <button
           className={`btn ${voted ? 'btn-done' : 'btn-primary'}`}
           onClick={() => { if (!voted) onVote(issue.id) }}
           aria-disabled={voted}
           aria-label={`${supportLabel} · ${issue.votes} ${t(issue.votes === 1 ? 'vote' : 'votes')}`}
         >
           <ThumbsUp size={15} /> {supportLabel} · {issue.votes}
-        </button>
+        </button>}
         <button className="btn" onClick={() => onFocus(issue)}>
           <Locate size={15} /> {t('showOnMap')}
         </button>
-        <button type="button" className="btn" onClick={() => void copyLink()}>
+        {!mayor && <button type="button" className="btn" onClick={() => void copyLink()}>
           <Link size={15} aria-hidden /> {t('copyLink')}
-        </button>
+        </button>}
       </div>
 
       {manualLink && (
@@ -315,7 +330,7 @@ function RepairBox({ issue, mayor, onRepair }: { issue: Issue; mayor: Mayor; onR
               >
                 <span className="repair-action-title">{locked ? <Lock size={15} aria-hidden /> : <Icon size={15} aria-hidden />} {t(urgent ? 'urgentRepair' : 'startRepair')}</span>
                 <strong>{locked ? t('urgentLockedShort') : euro(price, lang)}</strong>
-                <span className="repair-timing">{dueText(repairDueWeek(state.week, issue, urgent, state.policies), state, t, tf)}</span>
+                <span className="repair-timing">{dueText(repairDueWeek(state.week, issue, urgent, state.policies, state.morale), state, t, tf)}</span>
               </button>
               {!sharedReason && reason && <p id={ownReasonId} className="repair-reason small">{t(reason)}</p>}
             </div>

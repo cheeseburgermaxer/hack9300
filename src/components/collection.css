@@ -1,0 +1,311 @@
+/* =====================================================================
+   Collection: achievements as stars, and the "new star" banner.
+   ===================================================================== */
+
+.ach {
+  --c-explorer: #9fd8ff;
+  --c-citizen: #7be0a6;
+  --c-mayor: #ffd27a;
+  --c-rogue: #ff7a7a;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ach-explorer { --c: var(--c-explorer, #9fd8ff); }
+.ach-citizen { --c: var(--c-citizen, #7be0a6); }
+.ach-mayor { --c: var(--c-mayor, #ffd27a); }
+.ach-rogue { --c: var(--c-rogue, #ff7a7a); }
+
+.ach-count {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: rgba(239, 233, 220, 0.56);
+}
+
+.ach-count b {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 30px;
+  letter-spacing: 0;
+  color: #ffd27a;
+}
+
+.ach-count span {
+  margin-left: 6px;
+  text-transform: uppercase;
+}
+
+.ach-sky {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 46vh;
+  border-top: 1px solid rgba(239, 233, 220, 0.08);
+  border-bottom: 1px solid rgba(239, 233, 220, 0.08);
+  background: radial-gradient(80% 90% at 50% 50%, rgba(80, 90, 140, 0.12), transparent 70%);
+}
+
+.ach-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.ach-lines line {
+  stroke: rgba(239, 233, 220, 0.1);
+  stroke-width: 1;
+  stroke-dasharray: 0.03 0.04;
+}
+
+.ach-lines line.lit {
+  stroke: var(--c);
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0.75;
+  filter: drop-shadow(0 0 3px var(--c));
+  animation: ach-draw 1.4s 0.2s cubic-bezier(0.3, 0.6, 0.2, 1) forwards;
+}
+
+@keyframes ach-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+.ach-group {
+  position: absolute;
+  transform: translateY(-50%);
+  font-size: 10px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--c);
+  opacity: 0.55;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.ach-star {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.ach-star i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(239, 233, 220, 0.28);
+  transition: transform 0.3s, box-shadow 0.3s, background 0.3s;
+}
+
+.ach-star.major i {
+  width: 7px;
+  height: 7px;
+}
+
+.ach-star.on i {
+  background: #fff;
+  box-shadow: 0 0 6px 1px var(--c), 0 0 18px 3px color-mix(in srgb, var(--c) 50%, transparent);
+  animation: ach-twinkle 3.2s var(--d) ease-in-out infinite;
+}
+
+.ach-star.on.major i {
+  box-shadow: 0 0 8px 2px var(--c), 0 0 26px 6px color-mix(in srgb, var(--c) 55%, transparent);
+}
+
+@keyframes ach-twinkle {
+  50% { transform: scale(0.75); opacity: 0.75; }
+}
+
+.ach-star:hover i,
+.ach-star:focus-visible i,
+.ach-star.picked i {
+  transform: scale(1.8);
+}
+
+.ach-star.picked::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1px solid var(--c);
+  border-radius: 50%;
+  opacity: 0.7;
+  animation: ach-ring 2s ease-out infinite;
+}
+
+@keyframes ach-ring {
+  from { transform: scale(0.6); opacity: 0.8; }
+  to { transform: scale(1.5); opacity: 0; }
+}
+
+.ach-star:focus-visible {
+  outline: none;
+}
+
+.ach-card {
+  min-height: 108px;
+  padding-left: 14px;
+  border-left: 1px solid color-mix(in srgb, var(--c) 60%, transparent);
+}
+
+.ach-card-group {
+  font-size: 10px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--c);
+}
+
+.ach-card h3 {
+  margin: 4px 0 6px;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 26px;
+  line-height: 1.05;
+  color: #efe9dc;
+}
+
+.ach-card:not(.on) h3 {
+  color: rgba(239, 233, 220, 0.5);
+}
+
+.ach-card p {
+  margin: 0;
+  max-width: 52ch;
+  font-size: 14px;
+  line-height: 1.5;
+  color: rgba(239, 233, 220, 0.75);
+}
+
+.ach-card .ach-card-meta {
+  margin-top: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: rgba(239, 233, 220, 0.45);
+}
+
+.ach-card.on .ach-card-meta {
+  color: var(--c);
+}
+
+/* ---------- "New star" banner ---------- */
+
+.ach-toast {
+  --c: #ffd27a;
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 22px 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+  border-radius: 3px;
+  background: rgba(8, 9, 15, 0.88);
+  box-shadow: 0 0 40px color-mix(in srgb, var(--c) 22%, transparent), 0 18px 50px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(18px);
+  translate: -50% 0;
+  animation: ach-toast 4.6s cubic-bezier(0.2, 0.7, 0.1, 1) both;
+  pointer-events: none;
+}
+
+.ach-toast-rogue {
+  --c: #ff7a7a;
+}
+
+@keyframes ach-toast {
+  0% { opacity: 0; transform: translateY(-30px) scale(0.96); filter: blur(6px); }
+  10% { opacity: 1; transform: none; filter: none; }
+  88% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-14px); }
+}
+
+.ach-toast-star {
+  position: relative;
+  width: 34px;
+  height: 34px;
+}
+
+.ach-toast-star i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 10px 3px var(--c);
+}
+
+.ach-toast-star i:nth-child(2),
+.ach-toast-star i:nth-child(3) {
+  width: 34px;
+  height: 1px;
+  margin: 0 0 0 -17px;
+  border-radius: 0;
+  background: linear-gradient(90deg, transparent, var(--c), transparent);
+  box-shadow: none;
+  animation: ach-flare 4.6s ease-out both;
+}
+
+.ach-toast-star i:nth-child(3) {
+  transform: rotate(90deg);
+}
+
+@keyframes ach-flare {
+  0% { scale: 0; }
+  12% { scale: 1.4; }
+  30% { scale: 1; }
+  100% { scale: 1; rotate: 45deg; }
+}
+
+.ach-toast-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ach-toast-text small {
+  font-size: 10px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--c);
+}
+
+.ach-toast-text b {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 22px;
+  line-height: 1.1;
+  color: #efe9dc;
+}
+
+:root[data-motion='calm'] .ach-toast,
+:root[data-motion='calm'] .ach-lines line.lit,
+:root[data-motion='calm'] .ach-star i {
+  animation-duration: 0.01s !important;
+}
+
+:root[data-motion='calm'] .ach-toast {
+  animation: none !important;
+}
+
+:root[data-motion='calm'] .ach-lines line.lit {
+  stroke-dashoffset: 0;
+}

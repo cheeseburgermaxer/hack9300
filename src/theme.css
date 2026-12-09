@@ -1,0 +1,617 @@
+/* =====================================================================
+   Nocturne: the look of the whole app, on top of styles.css.
+   Ink-black glass with hairline borders and corner ticks, moonlight text,
+   sodium-lamp amber for what matters, serif italics for names.
+   ===================================================================== */
+
+:root {
+  font-size: 14.5px;
+  letter-spacing: 0.01em;
+  --glass: rgba(8, 9, 15, 0.72);
+  --glass-strong: rgba(8, 9, 15, 0.9);
+  --hair: rgba(239, 225, 196, 0.12);
+  --tick: rgba(255, 179, 92, 0.75);
+  --ease-out: cubic-bezier(0.2, 0.7, 0.1, 1);
+}
+
+::selection {
+  background: rgba(255, 179, 92, 0.35);
+  color: #fff;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 179, 92, 0.28) transparent;
+}
+
+:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* ---------- Glass: panels and floating pieces ---------- */
+
+.panel,
+.view-menu,
+.map-controls,
+.bottom-bar,
+.search-box input,
+.toast,
+.map-message {
+  background: var(--glass);
+  border: 1px solid var(--hair);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(18px) saturate(140%);
+}
+
+/* Corner ticks: little amber "L"s on the corners of every panel, like a viewfinder. */
+.panel,
+.bottom-bar {
+  background-image:
+    linear-gradient(var(--tick), var(--tick)), linear-gradient(var(--tick), var(--tick)),
+    linear-gradient(var(--tick), var(--tick)), linear-gradient(var(--tick), var(--tick)),
+    linear-gradient(var(--tick), var(--tick)), linear-gradient(var(--tick), var(--tick)),
+    linear-gradient(var(--tick), var(--tick)), linear-gradient(var(--tick), var(--tick));
+  background-size: 10px 1px, 1px 10px, 10px 1px, 1px 10px, 10px 1px, 1px 10px, 10px 1px, 1px 10px;
+  background-position: 0 0, 0 0, 100% 0, 100% 0, 0 100%, 0 100%, 100% 100%, 100% 100%;
+  background-repeat: no-repeat;
+  background-color: var(--glass);
+}
+
+.panel-header {
+  padding: 11px 14px 10px;
+  background: transparent;
+  border-bottom: 1px solid var(--line);
+}
+
+.panel-header h2 {
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.26em;
+  color: var(--text);
+}
+
+.panel-icon {
+  color: var(--accent);
+  filter: drop-shadow(0 0 6px rgba(255, 179, 92, 0.5));
+}
+
+.panel-body {
+  padding: 12px 14px 14px;
+}
+
+.panel-body h3 {
+  font-size: 10.5px;
+  letter-spacing: 0.24em;
+  color: var(--accent);
+  opacity: 0.85;
+}
+
+/* ---------- Brand (top left) ---------- */
+
+.top-left {
+  top: 16px;
+  left: 18px;
+  gap: 14px;
+}
+
+.logo {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 179, 92, 0.55);
+  background: radial-gradient(circle at 50% 40%, rgba(255, 179, 92, 0.22), rgba(8, 9, 15, 0.85) 70%);
+  box-shadow: 0 0 24px rgba(255, 179, 92, 0.25), inset 0 0 12px rgba(255, 179, 92, 0.15);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+}
+
+/* A slow orbit around the monogram */
+.logo::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 1px dashed rgba(255, 179, 92, 0.3);
+  animation: nx-orbit 40s linear infinite;
+}
+
+@keyframes nx-orbit {
+  to { transform: rotate(360deg); }
+}
+
+.top-left h1 {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 27px;
+  line-height: 1;
+  letter-spacing: 0;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.9);
+}
+
+.top-left p {
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.32em;
+  color: var(--accent);
+}
+
+/* ---------- View menu (top centre): words with an underline ---------- */
+
+.view-menu {
+  top: 16px;
+  gap: 2px;
+  padding: 3px 6px;
+}
+
+.view-btn {
+  position: relative;
+  padding: 9px 13px;
+  border: 0;
+  border-radius: 0;
+  font-size: 12px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: var(--text-dim);
+}
+
+.view-btn::after {
+  content: '';
+  position: absolute;
+  left: 13px;
+  right: 13px;
+  bottom: 2px;
+  height: 1px;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+  transform: scaleX(0);
+  transition: transform 0.4s var(--ease-out);
+}
+
+.view-btn:hover {
+  background: transparent;
+  color: var(--text);
+}
+
+.view-btn.active {
+  background: transparent;
+  border: 0;
+  color: var(--accent);
+}
+
+.view-btn.active::after {
+  transform: scaleX(1);
+}
+
+.view-btn svg {
+  transition: transform 0.4s var(--ease-out);
+}
+
+.view-btn:hover svg {
+  transform: translateY(-1px) scale(1.08);
+}
+
+/* ---------- Dock (bottom) ---------- */
+
+.bottom-bar {
+  left: 14px;
+  right: 14px;
+  bottom: 12px;
+  height: 58px;
+  padding: 0 4px;
+}
+
+.bar-section {
+  border-right-color: var(--line);
+}
+
+.city-name {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 19px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.health {
+  height: 2px;
+  border-radius: 0;
+}
+
+.clock .time,
+.weather {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.clock .date {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.tool-btn {
+  height: 38px;
+  border-radius: var(--radius);
+  background: transparent;
+  border-color: var(--hair);
+  font-weight: 500;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  transition: background-color 0.25s, border-color 0.25s, color 0.25s, box-shadow 0.25s;
+}
+
+.tool-btn:hover:not(:disabled) {
+  background: rgba(255, 179, 92, 0.08);
+  border-color: rgba(255, 179, 92, 0.45);
+  color: #fff;
+}
+
+.report-btn {
+  background: linear-gradient(180deg, #ffc27a, #ff9a3c);
+  border-color: transparent;
+  color: #1a0e02;
+  font-weight: 600;
+  box-shadow: 0 0 22px rgba(255, 154, 60, 0.35);
+}
+
+.report-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ffd49c, #ffaa55);
+  box-shadow: 0 0 30px rgba(255, 154, 60, 0.55);
+}
+
+.lang-toggle {
+  border-radius: var(--radius);
+  border-color: var(--hair);
+}
+
+.lang-toggle button {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+/* ---------- Buttons ---------- */
+
+.btn {
+  border-radius: var(--radius);
+  background: transparent;
+  border-color: var(--hair);
+  font-size: 12.5px;
+  letter-spacing: 0.06em;
+  transition: background-color 0.25s, border-color 0.25s, color 0.25s, box-shadow 0.25s;
+}
+
+.btn:hover:not(:disabled, [aria-disabled='true']) {
+  background: rgba(255, 179, 92, 0.08);
+  border-color: rgba(255, 179, 92, 0.45);
+}
+
+.btn-primary {
+  background: linear-gradient(180deg, #ffc27a, #ff9a3c);
+  border-color: transparent;
+  color: #1a0e02;
+  box-shadow: 0 0 18px rgba(255, 154, 60, 0.3);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ffd49c, #ffaa55);
+}
+
+/* The flat .btn above would leave the gold button's dark text on a dark panel. */
+.btn-gold {
+  background: linear-gradient(180deg, #ecca8a, #c99a4b);
+  border-color: transparent;
+  color: #1d1406;
+  box-shadow: 0 0 16px rgba(230, 194, 126, 0.28);
+}
+
+.btn-gold:hover:not(:disabled) {
+  background: linear-gradient(180deg, #f4d9a4, #d6aa5c);
+}
+
+.icon-btn {
+  border-radius: 50%;
+}
+
+/* ---------- Search ---------- */
+
+.search-box input {
+  height: 40px;
+  font-size: 13.5px;
+  letter-spacing: 0.02em;
+}
+
+.search-box input:focus {
+  border-color: rgba(255, 179, 92, 0.6);
+  box-shadow: var(--shadow), 0 0 0 3px rgba(255, 179, 92, 0.12);
+}
+
+.search-results {
+  border-radius: var(--radius);
+  background: var(--glass-strong);
+  backdrop-filter: blur(18px);
+}
+
+/* ---------- Camera buttons ---------- */
+
+.map-controls {
+  padding: 4px;
+}
+
+.map-controls button {
+  border-radius: 50%;
+  transition: background-color 0.2s, color 0.2s, transform 0.2s;
+}
+
+.map-controls button:hover {
+  background: rgba(255, 179, 92, 0.1);
+  color: var(--accent);
+  transform: scale(1.06);
+}
+
+.map-controls button.active {
+  color: var(--accent);
+  background: rgba(255, 179, 92, 0.12);
+}
+
+.map-controls-tilt span {
+  font-family: var(--font-mono);
+}
+
+/* ---------- Map messages, toast, tooltip ---------- */
+
+.toast {
+  border-left: 2px solid var(--accent);
+  color: var(--text);
+  font-size: 13.5px;
+  letter-spacing: 0.02em;
+  animation: nx-toast 0.5s var(--ease-out) both;
+}
+
+.toast {
+  bottom: calc(var(--bar-h) + 28px);
+}
+
+@keyframes nx-toast {
+  from { opacity: 0; translate: 0 12px; filter: blur(4px); }
+}
+
+.map-tooltip {
+  padding: 6px 11px;
+  border-radius: var(--radius);
+  background: rgba(8, 9, 15, 0.88);
+  border: 1px solid rgba(159, 216, 255, 0.35);
+  box-shadow: 0 0 18px rgba(159, 216, 255, 0.15), var(--shadow);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: #e9f6ff;
+  backdrop-filter: blur(10px);
+  pointer-events: none;
+}
+
+.city-popup .maplibregl-popup-content {
+  border-radius: var(--radius);
+  background: var(--glass-strong);
+  backdrop-filter: blur(14px);
+}
+
+/* ---------- Numbers read better in mono ---------- */
+
+.stat-value,
+.mayor-value,
+.money-value,
+.vote-count,
+.badge-count,
+.policies-count,
+.strip-week,
+.strip-money,
+.strip-approval {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+.mayor-value {
+  font-weight: 500;
+}
+
+/* ---------- Mayor: suspicion meter ---------- */
+
+.scandal-meter {
+  --heat: #ffb35c;
+  margin: 10px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--heat) 35%, transparent);
+  border-radius: var(--radius);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--heat) 10%, transparent), transparent);
+}
+
+.scandal-rumours { --heat: #ffb35c; }
+.scandal-hot { --heat: #ff7a4a; }
+.scandal-critical {
+  --heat: #ff4d5e;
+  animation: nx-alarm 1.4s ease-in-out infinite;
+}
+
+@keyframes nx-alarm {
+  50% { box-shadow: 0 0 22px rgba(255, 77, 94, 0.45); border-color: rgba(255, 77, 94, 0.9); }
+}
+
+.scandal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  color: var(--heat);
+}
+
+.scandal-head span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.scandal-head b {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.scandal-bar {
+  height: 3px;
+  margin: 8px 0 6px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.scandal-bar span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #ffb35c, var(--heat));
+  box-shadow: 0 0 10px var(--heat);
+  transition: width 0.8s var(--ease-out);
+}
+
+.scandal-meter p {
+  margin: 0;
+  color: var(--text-dim);
+}
+
+/* ---------- News: risky choices ---------- */
+
+.news-option.risky {
+  border-color: rgba(255, 92, 92, 0.45);
+  background: linear-gradient(90deg, rgba(120, 20, 20, 0.35), #2a1d1a 60%);
+  box-shadow: inset 3px 0 #ff5c5c;
+}
+
+.news-option.risky:hover,
+.news-option.risky:focus-visible {
+  border-color: #ff7a7a;
+  box-shadow: inset 3px 0 #ff5c5c, 0 0 18px rgba(255, 92, 92, 0.25);
+}
+
+.risky-tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border: 1px solid rgba(255, 122, 122, 0.6);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  vertical-align: 2px;
+  color: #ff9a9a;
+}
+
+/* ---------- The HUD arrives after the title screen ---------- */
+
+.app:not(.app-intro) .top-left {
+  animation: hud-down 0.9s 0.1s var(--ease-out) both;
+}
+
+.app:not(.app-intro) .view-menu {
+  animation: hud-down-centre 0.9s 0.2s var(--ease-out) both;
+}
+
+.app:not(.app-intro) .top-right {
+  animation: hud-down 0.9s 0.3s var(--ease-out) both;
+}
+
+.app:not(.app-intro) .left-column > * {
+  animation: hud-left 0.9s calc(0.3s + var(--stagger, 0s)) var(--ease-out) both;
+}
+
+.app:not(.app-intro) .left-column > :nth-child(2) {
+  --stagger: 0.12s;
+}
+
+.app:not(.app-intro) .right-column > * {
+  animation: hud-right 0.9s 0.35s var(--ease-out) both;
+}
+
+.app:not(.app-intro) .bottom-bar {
+  animation: hud-up 0.9s 0.15s var(--ease-out) both;
+}
+
+.app:not(.app-intro) .map-controls {
+  animation: hud-right 0.9s 0.45s var(--ease-out) both;
+}
+
+@keyframes hud-down {
+  from { opacity: 0; transform: translateY(-16px); filter: blur(6px); }
+}
+
+@keyframes hud-down-centre {
+  from { opacity: 0; transform: translate(-50%, -16px); filter: blur(6px); }
+}
+
+@keyframes hud-left {
+  from { opacity: 0; transform: translateX(-24px); filter: blur(6px); }
+}
+
+@keyframes hud-right {
+  from { opacity: 0; transform: translateX(24px); filter: blur(6px); }
+}
+
+@keyframes hud-up {
+  from { opacity: 0; transform: translateY(18px); filter: blur(6px); }
+}
+
+/* Panels open and close softly. */
+.panel-body:not([hidden]) {
+  animation: nx-panel-open 0.35s var(--ease-out);
+}
+
+@keyframes nx-panel-open {
+  from { opacity: 0; transform: translateY(-4px); }
+}
+
+/* Rows light up from the left on hover. */
+.issue-row,
+.work-row,
+.voice-row,
+.search-results li {
+  transition: background-color 0.25s, box-shadow 0.25s;
+}
+
+.issue-row:hover,
+.work-row:hover {
+  box-shadow: inset 2px 0 var(--accent);
+}
+
+@media (max-width: 760px) {
+  .bottom-bar {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: var(--bar-h);
+    border-radius: 0;
+    border-width: 1px 0 0;
+  }
+
+  .top-left h1 {
+    font-size: 22px;
+  }
+}
+
+:root[data-motion='calm'] .app * {
+  animation-duration: 0.01s !important;
+  animation-delay: 0s !important;
+}

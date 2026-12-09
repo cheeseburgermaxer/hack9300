@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { IssueStorageError, issueStorageError, store } from '../data/issueStore'
+import { IssueStorageError, issueStorageError, mayorIssueStore as store } from '../data/issueStore'
 import type { TKey } from '../i18n'
 import type { NewsItem } from '../news/news'
 import type { Issue, Place } from '../types'
@@ -7,13 +7,17 @@ import {
   applyChoice,
   approval,
   choiceCost,
+  DEMO_SEED,
   eventNews,
   finishWeek,
   introNews,
   isEventKind,
+  isFalloutKind,
   moodOf,
+  SCANDAL_MAX,
   newTerm,
   planWeek,
+  randomFor,
   startRepair,
   TERM_WEEKS,
   togglePolicy,
@@ -23,16 +27,19 @@ import {
 } from './mayor'
 import { isPolicyId, levelFor, MAX_LEVEL, policySlots, TUTORIAL, tutorialStep, urgentUnlocked, type PolicyId, type TutorialEvent } from './progress'
 import { playSound } from './sound'
+import { ACTIONS, actionProblem, AGENDA, applyAction, isActionId, MORALE_START, POWER_START, type ActionId } from './actions'
 import { NAMES, type Voice } from './voices'
+import { SEED_ISSUES } from '../data/seedIssues'
 
-const KEY = 'dobrich.mayor.v1'
+const KEY = 'dobrich.mayor.v2'
+const LEGACY_KEY = 'dobrich.mayor.v1'
 
 function load(): MayorState | null {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<MayorState> | null
+    const raw = JSON.parse(localStorage.getItem(KEY) ?? localStorage.getItem(LEGACY_KEY) ?? 'null') as Partial<MayorState> | null
     if (!raw || typeof raw !== 'object' || !isCount(raw.week, 1) || !isCount(raw.budget)) return null
     const week = Math.min(raw.week, TERM_WEEKS)
-    const over = week === TERM_WEEKS && (raw.over === true || raw.week > TERM_WEEKS)
+    const over = raw.week > TERM_WEEKS || (raw.over === true && (week === TERM_WEEKS || raw.impeached === true))
     const works = new Map<string, Work>()
     if (Array.isArray(raw.works)) {
       for (const work of raw.works) {
@@ -64,6 +71,20 @@ function load(): MayorState | null {
       policies,
       feed: Array.isArray(raw.feed) ? raw.feed.filter(isVoice).slice(0, 30) : [],
       tutorial: isCount(raw.tutorial) && raw.tutorial < TUTORIAL.length ? raw.tutorial : null,
+      scandal: isCount(raw.scandal) ? Math.min(raw.scandal, SCANDAL_MAX) : 0,
+      fallout: Array.isArray(raw.fallout)
+        ? raw.fallout.filter((f) => f && isFalloutKind(f.kind) && isCount(f.due, 1)).slice(0, 20)
+        : [],
+      deeds: Array.isArray(raw.deeds) ? raw.deeds.filter(isEventKind).slice(0, 30) : [],
+      impeached: over && raw.impeached === true ? true : undefined,
+      // Saves from before the meters existed start them in the middle.
+      power: isCount(raw.power) ? Math.min(raw.power, 100) : POWER_START,
+      morale: isCount(raw.morale) ? Math.min(raw.morale, 100) : MORALE_START,
+      agenda: isCount(raw.agenda) ? Math.min(raw.agenda, AGENDA) : AGENDA,
+      used: raw.used && typeof raw.used === 'object'
+        ? Object.fromEntries(Object.entries(raw.used).filter(([id, week]) => isActionId(id) && isCount(week, 1))) as Partial<Record<ActionId, number>>
+        : {},
+      ...(isCount(raw.seed) ? { seed: raw.seed } : {}),
     }
   } catch {
     return null
@@ -169,7 +190,7 @@ export function useMayor(
     const liveIssue = store.getAll().find((item) => item.id === issue.id)
     if (!liveIssue || liveIssue.status !== 'new') return 'repairUnavailable'
     if (urgent && !urgentUnlocked(current.level)) return 'urgentLocked'
-    const next = startRepair(current, liveIssue, urgent)
+    const next = startRepair(current, liveIssue, urgent, randomFor(current, `repair:${issue.id}`))
     if (!next) return 'notEnoughMoney'
     try {
       if (!store.setStatus(issue.id, 'in_progress', () => stage(next), 'new')) return 'repairUnavailable'
@@ -192,11 +213,12 @@ export function useMayor(
         update(next)
         return true
       }
-      const plan = planWeek(current, store.getAll(), places)
+      const random = randomFor(current, 'week')
+      const plan = planWeek(current, store.getAll(), places, random)
       let next = current
       let stories: NewsItem[] = []
       store.applyWeek(plan.changes, (after, created) => {
-        const turn = finishWeek(plan, after, created)
+        const turn = finishWeek(plan, after, created, random)
         next = turn.state
         stories = turn.stories
         return stage(next)
@@ -206,7 +228,8 @@ export function useMayor(
       if (quiet.length) push(quiet, true)
       push(stories.filter((story) => !quiet.includes(story)))
       const kinds = new Set(stories.map((story) => story.kind))
-      playSound(kinds.has('levelUp') || kinds.has('term') ? 'level' : stories.length > 1 ? 'event' : next.tutorial !== current.tutorial ? 'success' : 'week')
+      const caught = [...kinds].some((kind) => kind.startsWith('fallout') || kind === 'impeached')
+      playSound(caught ? 'scandal' : kinds.has('levelUp') || kinds.has('term') ? 'level' : stories.length > 1 ? 'event' : next.tutorial !== current.tutorial ? 'success' : 'week')
       if (current.tutorial !== null && next.tutorial === null) onError('tutorialDone')
       return true
     } catch (error) {
@@ -234,6 +257,21 @@ export function useMayor(
     playSound('click')
     return save(next)
   }, [save])
+
+  /** A mayor action (press conference, lobbying…): it moves the meters and takes one meeting. */
+  const act = useCallback((id: ActionId): MayorResult => {
+    const current = stateRef.current
+    if (!current || !active) return 'mayorRequired'
+    const problem = actionProblem(current, id)
+    if (problem) return problem
+    const next = applyAction(current, id)
+    if (!next) return 'choiceMade'
+    const saved = save(next)
+    if (saved) return saved
+    const { money = 0 } = ACTIONS[id].effect
+    playSound(money > 0 ? 'coin' : 'success')
+    return 'actionDone'
+  }, [active, save])
 
   /** Something happened that a tutorial step may be waiting for. */
   const tutorial = useCallback((event: TutorialEvent) => {
@@ -265,7 +303,7 @@ export function useMayor(
       }
       const [kind, option] = choice.split(':')
       if (!isEventKind(kind)) return 'choiceMade'
-      const result = applyChoice(current, kind, option, places)
+      const result = applyChoice(current, kind, option, places, randomFor(current, `choice:${choice}`))
       if (!result) return 'notEnoughMoney'
       if (result.add.length) {
         store.applyWeek({ fix: [], votes: {}, add: result.add }, () => stage(result.state))
@@ -279,18 +317,51 @@ export function useMayor(
     }
   }
 
+  /** From the menu: give up the current term and start week 1 again. Level and policies stay. */
+  const restartTerm = useCallback((): MayorResult => {
+    const current = stateRef.current
+    if (!current) return null
+    try {
+      const next = newTerm(store.getAll(), current)
+      stage(next)
+      update(next)
+      return null
+    } catch (error) {
+      return storageMessage(error)
+    }
+  }, [update])
+
+  /**
+   * The repeatable demo term: the sample reports and a fixed seed, so the same choices
+   * bring the same new reports, votes and city events on every run. Starts from level 1
+   * with the tutorial; the resident's own reports are not touched.
+   */
+  const startDemo = useCallback((): MayorResult => {
+    const next = newTerm(SEED_ISSUES, null, DEMO_SEED)
+    try {
+      store.reset(SEED_ISSUES, () => stage(next))
+    } catch (error) {
+      return storageMessage(error)
+    }
+    update(next)
+    return null
+  }, [update])
+
   const liveApproval = approval(issues, state ? moodOf(state) : 0)
   const approvalNow = state?.over ? state.history.at(-1) ?? liveApproval : liveApproval
   return {
     state,
     approval: approvalNow,
-    nextIncome: weeklyIncome(approvalNow, state?.policies),
+    nextIncome: weeklyIncome(approvalNow, state?.policies, state?.power),
     workFor: (id: string) => state?.works.find((w) => w.issueId === id) ?? null,
     weekBlocked,
     repair,
     endWeek,
+    restartTerm,
+    startDemo,
     choose,
     policy,
+    act,
     tutorial,
     skipTutorial,
     choiceReason: (choice: string, storyId: string) => choiceProblem(state, active, choice, storyId),

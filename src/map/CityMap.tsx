@@ -1,13 +1,22 @@
 import type { FeatureCollection } from 'geojson'
-import { useEffect, useId, useLayoutEffect, useRef, type RefObject } from 'react'
+import { Compass, Minus, Plus, RotateCcw, RotateCw, Satellite } from 'lucide-react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Map as MapLibreMap, Popup, setWorkerUrl, type GeoJSONSource, type MapLayerMouseEvent } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { CATEGORIES, CITY, PLACE_KINDS, STATUS_COLORS, WHEELCHAIR_COLORS } from '../config'
 import { placeName } from '../geo'
 import { useLang } from '../i18n'
+import { useMotion } from '../motion'
 import type { InfoView, Issue, Lang, Place, PlaceKind } from '../types'
-import { buildingColor, buildingOpacity, createBaseStyle, labelField } from './mapStyle'
+import { buildingTypeLabel, buildingUseLabel, findDetails, loadBuildingDetails, loadedBuildingDetails, type SelectedBuilding } from '../buildings'
+import type { CityLayer, CityBuildingInfo } from './city3d/CityLayer'
+import { nightForMapTime, sunForMapTime, type MapTime } from './mapTime'
+import { IssueBeacons } from './IssueBeacons'
+import { startAmbience, type Ambience } from './ambience'
+import { addGround, setGroundVisible } from './ground'
+import { addShadowLayer, SHADOW_LAYER, updateShadows } from './shadows'
+import { createBaseStyle, createLocalStyle, labelField, roadOpacity, satellitePaint } from './mapStyle'
 
 // Vite needs the map's background worker file to be given explicitly.
 setWorkerUrl(workerUrl)
@@ -30,18 +39,34 @@ export interface CityMapProps {
   onStatusChange: (status: MapStatus) => void
   onSelectIssue: (id: string | null) => void
   onPickLocation: (loc: { lat: number; lon: number }) => void
+  /** The clicked building, drawn in gold */
+  selectedBuilding?: SelectedBuilding | null
+  onSelectBuilding?: (building: SelectedBuilding | null) => void
+  onSelectPlace: (place: Place) => void
+  detailed: boolean
+  time: MapTime
+  orbit: boolean
+  mapHandle: RefObject<MapLibreMap | null>
 }
 
 const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] }
 const CLICKABLE_LAYERS = ['issues-dot', 'issues-columns', 'places-dot', 'places-label']
 
+function toSelected(b: CityBuildingInfo): SelectedBuilding {
+  return { id: b.id, center: b.center, height: b.ridge, minHeight: b.base, areaM2: b.areaM2, rings: [b.ring] }
+}
+
+/** Views where report beacons stand on the map */
+const BEACON_VIEWS: InfoView[] = ['overview', 'issues', 'buildings']
+
 /** Layers shown in each info view. */
 const VISIBLE: Record<string, InfoView[]> = {
   'issues-heat': ['issues'],
   'issues-columns': ['issues'],
-  'issues-glow': ['overview', 'issues'],
-  'issues-dot': ['overview', 'issues', 'buildings'],
-  'issue-selected': ['overview', 'issues', 'buildings'],
+  // Reports stand on the map as beacons (IssueBeacons); the flat dots stay as a hidden fallback.
+  'issues-glow': [],
+  'issues-dot': [],
+  'issue-selected': [],
   'places-dot': ['places', 'accessibility'],
   'places-label': ['places', 'accessibility'],
 }
@@ -123,18 +148,30 @@ function moveCamera(map: MapLibreMap, focus: CityMapProps['focus']) {
     // On a phone, aim above the issue panel at the bottom of the map.
     const { clientWidth, clientHeight } = map.getContainer()
     const offsetY = clientWidth <= 760 ? Math.min(0, Math.max(118, clientHeight / 3) - clientHeight / 2) : 0
-    map.flyTo({ center: [focus.lon, focus.lat], zoom: 17, pitch: 60, duration: 1400, offset: [0, offsetY] })
+    map.flyTo({ center: [focus.lon, focus.lat], zoom: 17, duration: 800, offset: [0, offsetY] })
   } else {
-    map.flyTo({ center: CITY.center, zoom: CITY.zoom, pitch: CITY.pitch, bearing: CITY.bearing, duration: 1400 })
+    map.flyTo({ center: CITY.center, zoom: CITY.zoom, bearing: 0, duration: 800 })
   }
 }
 
 export function CityMap(props: CityMapProps) {
-  const { lang, t } = useLang()
+  const { lang, t, issueTitle } = useLang()
+  const motion = useMotion()
+  const issueTitleRef = useRef(issueTitle)
+  const [camera, setCamera] = useState({ pitch: 0, bearing: 0 })
+  const [baseReady, setBaseReady] = useState(false)
+  const [detailStatus, setDetailStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [satellite, setSatellite] = useState(readSatellite)
+  const satelliteRef = useRef(satellite)
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
+  const cityRef = useRef<CityLayer | null>(null)
   const popupRef = useRef<Popup | null>(null)
   const readyRef = useRef(false)
+  const nightRef = useRef(0)
+  const sunRef = useRef(sunForMapTime('live'))
+  const ambienceRef = useRef<Ambience | null>(null)
+  const synced = useRef<{ props: CityMapProps; lang: Lang; satellite: boolean; night: number } | null>(null)
   const keyboardHintId = useId()
   // Latest props for the map's event handlers (registered once)
   const latest = useRef(props)
@@ -144,26 +181,30 @@ export function CityMap(props: CityMapProps) {
     latest.current = props
     tRef.current = t
     langRef.current = lang
+    issueTitleRef.current = issueTitle
   })
 
   // Create the map once
   useEffect(() => {
     if (!container.current) return
     const mapContainer = container.current
-    const { canvasRef, onStatusChange } = latest.current
+    const { canvasRef, mapHandle, onStatusChange } = latest.current
     onStatusChange('loading')
 
+    const baseStyle = createBaseStyle(latest.current.view, langRef.current, false)
     let map: MapLibreMap
     try {
       map = new MapLibreMap({
         container: mapContainer,
-        style: createBaseStyle(latest.current.view, langRef.current),
+        style: createLocalStyle(baseStyle),
         center: CITY.center,
         zoom: CITY.zoom,
-        pitch: CITY.pitch,
-        bearing: CITY.bearing,
+        pitch: 0,
+        bearing: 0,
         maxBounds: CITY.bounds,
         maxPitch: 75,
+        // The aerial photos over Dobrich stop at zoom 18; past ~19.5 they turn to mush.
+        maxZoom: 19.5,
         attributionControl: { compact: true },
         locale: {
           'Map.Title': tRef.current('mapCanvasLabel'),
@@ -178,6 +219,15 @@ export function CityMap(props: CityMapProps) {
       return
     }
     mapRef.current = map
+    mapHandle.current = map
+    map.on('moveend', () => setCamera({ pitch: map.getPitch(), bearing: map.getBearing() }))
+    // On a phone the open credits line runs under the report list: fold it to its (i) button.
+    map.once('idle', () => {
+      if (!window.matchMedia('(max-width: 760px)').matches) return
+      const credits = map.getContainer().querySelector('.maplibregl-ctrl-attrib.maplibregl-compact')
+      credits?.classList.remove('maplibregl-compact-show')
+      credits?.removeAttribute('open')
+    })
     const canvas = map.getCanvas()
     canvas.tabIndex = -1
     if (canvasRef) canvasRef.current = canvas
@@ -186,9 +236,8 @@ export function CityMap(props: CityMapProps) {
     const popup = new Popup({ closeButton: false, className: 'city-popup', offset: 10 })
     popupRef.current = popup
 
-    // MapLibre can emit "load" even when the tile requests finished with errors.
+    // The local style is ready without a tile response. Imagery and street tiles arrive independently.
     let status: MapStatus = 'loading'
-    let hasBaseTile = false
     let disposed = false
     const updateStatus = (next: MapStatus) => {
       if (disposed || next === status) return
@@ -197,33 +246,30 @@ export function CityMap(props: CityMapProps) {
       canvas.tabIndex = next === 'ready' ? 0 : -1
       latest.current.onStatusChange(next)
     }
-    const loadTimeout = setTimeout(() => updateStatus('error'), 20_000)
-    map.on('sourcedata', (event) => {
-      if (event.sourceId === 'omt' && event.tile?.state === 'loaded') hasBaseTile = true
-    })
+    const loadTimeout = setTimeout(() => updateStatus('error'), 15_000)
     map.on('error', (event) => {
-      // An individual failed tile can coexist with a usable map.
-      if (status === 'loading' && !('tile' in event)) updateStatus('error')
       if (import.meta.env.DEV) console.error(event.error)
     })
     map.on('webglcontextlost', () => {
       readyRef.current = false
+      setBaseReady(false)
       popup.remove()
       updateStatus('error')
     })
 
     map.once('load', () => {
       if (disposed) return
-      if (!hasBaseTile) {
-        updateStatus('error')
-        return
-      }
+      for (const [id, source] of Object.entries(baseStyle.sources)) map.addSource(id, source)
+      baseStyle.layers.forEach((layer, index) => {
+        if (map.getLayer(layer.id)) return
+        const anchor = baseStyle.layers.slice(index + 1).find((next) => map.getLayer(next.id))
+        map.addLayer(layer, anchor?.id)
+      })
       map.addSource('issues', { type: 'geojson', data: EMPTY })
       map.addSource('issue-columns', { type: 'geojson', data: EMPTY })
       map.addSource('places', { type: 'geojson', data: EMPTY })
       map.addSource('draft', { type: 'geojson', data: EMPTY })
       map.addSource('highlight', { type: 'geojson', data: EMPTY })
-
       map.addLayer({
         id: 'issues-heat',
         type: 'heatmap',
@@ -337,9 +383,15 @@ export function CityMap(props: CityMapProps) {
         },
       })
 
+      // Life on the ground: street detail and building shadows under the night tint, then cars and
+      // street lamps above it (they glow at night), all under the labels and the 3D city.
+      addGround(map, 'night-tint')
+      addShadowLayer(map, 'night-tint')
+      ambienceRef.current = startAmbience(map, 'issues-heat')
       readyRef.current = true
       syncAll()
       if (latest.current.cameraToken) moveCamera(map, latest.current.focus)
+      setBaseReady(true)
       updateStatus('ready')
     })
 
@@ -351,17 +403,42 @@ export function CityMap(props: CityMapProps) {
         p.onPickLocation({ lat: e.lngLat.lat, lon: e.lngLat.lng })
         return
       }
-      const hit = map.queryRenderedFeatures(e.point, { layers: CLICKABLE_LAYERS })[0]
-      if (!hit) {
+      // Markers sit on top of buildings, so they win when both are under the mouse.
+      const layers = CLICKABLE_LAYERS.filter((l) => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none')
+      const hit = map.queryRenderedFeatures(e.point, { layers })[0]
+      const cityHit = hit ? null : (cityRef.current?.info(cityRef.current.pick(e.point.x, e.point.y)) ?? null)
+      if (!hit && !cityHit) {
         p.onSelectIssue(null)
+        p.onSelectBuilding?.(null)
         popup.remove()
         return
       }
-      if (hit.layer.id === 'issues-dot' || hit.layer.id === 'issues-columns') {
+      if (cityHit) {
+        popup.remove()
+        const building = toSelected(cityHit)
+        p.onSelectIssue(null)
+        p.onSelectBuilding?.(building)
+        if (building) {
+          // Bring the building into view beside the details panel (right on a computer, bottom on a phone).
+          const { clientWidth, clientHeight } = map.getContainer()
+          const phone = clientWidth <= 760
+          map.easeTo({
+            center: [building.center.lon, building.center.lat],
+            zoom: Math.max(map.getZoom(), 16.6),
+            offset: phone ? [0, -clientHeight * 0.22] : [-180, 0],
+            duration: 900,
+          })
+        }
+      } else if (!hit) {
+        return
+      } else if (hit.layer.id === 'issues-dot' || hit.layer.id === 'issues-columns') {
         p.onSelectIssue(String(hit.properties.id))
         popup.remove()
       } else {
         p.onSelectIssue(null)
+        p.onSelectBuilding?.(null)
+        const place = p.places.find((item) => item.id === String(hit.properties.id))
+        if (place) p.onSelectPlace(place)
         const el = document.createElement('div')
         const title = document.createElement('strong')
         title.textContent = String(hit.properties.name || tRef.current('unnamed'))
@@ -398,9 +475,80 @@ export function CityMap(props: CityMapProps) {
     map.on('mouseenter', CLICKABLE_LAYERS, pointer)
     map.on('mouseleave', CLICKABLE_LAYERS, pointer)
 
+    // Hover: light up the building under the mouse and show a small label with what is there.
+    const tooltip = document.createElement('div')
+    tooltip.className = 'map-tooltip'
+    tooltip.hidden = true
+    mapContainer.append(tooltip)
+    let hovered = ''
+    const setHover = (building: SelectedBuilding | null) => {
+      const key = building ? `${building.center.lat},${building.center.lon}` : ''
+      if (key === hovered || !readyRef.current) return
+      hovered = key
+      cityRef.current?.setHover(building ? (cityRef.current.indexOf(building.id) ?? -1) : -1)
+    }
+    const hideHover = () => {
+      setHover(null)
+      tooltip.hidden = true
+    }
+    let frame = 0
+    map.on('mousemove', (e) => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        if (!readyRef.current || latest.current.reportMode || map.isMoving()) return hideHover()
+        const layers = CLICKABLE_LAYERS.filter((l) => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none')
+        const hit = map.queryRenderedFeatures(e.point, { layers })[0]
+        const cityHit = hit ? null : (cityRef.current?.info(cityRef.current.pick(e.point.x, e.point.y)) ?? null)
+        if (!hit && !cityHit) return hideHover()
+        let text = ''
+        if (cityHit) {
+          const building = toSelected(cityHit)
+          setHover(building)
+          if (building) text = buildingLabel(building)
+        } else {
+          setHover(null)
+          if (!hit) {
+            text = ''
+          } else if (hit.layer.id.startsWith('issues')) {
+            const issue = latest.current.issues.find((i) => i.id === String(hit.properties.id))
+            text = issue ? issueTitleRef.current(issue) : ''
+          } else {
+            text = String(hit.properties.name || tRef.current(`place_${hit.properties.kind as PlaceKind}`))
+          }
+        }
+        tooltip.textContent = text
+        tooltip.hidden = !text
+        tooltip.style.transform = `translate(${Math.round(e.point.x + 14)}px, ${Math.round(e.point.y + 16)}px)`
+      })
+    })
+    map.getCanvas().addEventListener('mouseleave', hideHover)
+    const buildingLabel = (b: SelectedBuilding) => {
+      const list = loadedBuildingDetails()
+      if (!list) void loadBuildingDetails()
+      const info = list ? findDetails(list, b) : null
+      const l = langRef.current
+      const name = info ? (l === 'en' ? info.nameEn || info.name : info.name || info.nameEn) : undefined
+      const title = name || buildingUseLabel(info?.use, l) || buildingTypeLabel(info?.type, l) || tRef.current(b.height >= 12 ? 'buildingTall' : 'building')
+      return `${title} · ${Math.round(b.height)} ${l === 'bg' ? 'м' : 'm'}`
+    }
+
+    // Shadows follow the buildings in view: rebuilt when the camera settles somewhere new.
+    let shadowKey = ''
+    map.on('idle', () => {
+      if (!readyRef.current || !map.getLayer(SHADOW_LAYER)) return
+      const c = map.getCenter()
+      const key = `${c.lng.toFixed(4)},${c.lat.toFixed(4)},${map.getZoom().toFixed(1)},${sunRef.current.azimuth.toFixed(0)},${sunRef.current.altitude.toFixed(0)}`
+      if (key === shadowKey) return
+      shadowKey = key
+      updateShadows(map, sunRef.current.azimuth, sunRef.current.altitude)
+    })
+
     return () => {
       disposed = true
+      ambienceRef.current?.stop()
+      ambienceRef.current = null
       clearTimeout(loadTimeout)
+      cancelAnimationFrame(frame)
       readyRef.current = false
       popup.remove()
       popupRef.current = null
@@ -408,34 +556,163 @@ export function CityMap(props: CityMapProps) {
       if (canvasRef) canvasRef.current = null
       map.remove()
       mapRef.current = null
+      if (mapHandle.current === map) mapHandle.current = null
+      cityRef.current = null
+      synced.current = null
       if (import.meta.env.DEV && debugWindow.__map === map) delete debugWindow.__map
     }
     // The map is created only once; later prop changes are applied by the effects below.
   }, [])
 
-  /** Push current props into the map. Runs after load and whenever something changes. */
+  /** Update only the sources that changed. Setting data sends it through the tile workers again. */
   function syncAll() {
     const map = mapRef.current
     if (!map || !readyRef.current) return
     const p = latest.current
     const lang = langRef.current
-    map.getSource<GeoJSONSource>('issues')?.setData(issuesToGeoJSON(p.issues))
-    map.getSource<GeoJSONSource>('issue-columns')?.setData(issueColumns(p.issues))
-    map.getSource<GeoJSONSource>('places')?.setData(placesToGeoJSON(p.places, lang))
-    map.getSource<GeoJSONSource>('draft')?.setData(pointGeoJSON(p.draftLocation))
-    map.getSource<GeoJSONSource>('highlight')?.setData(pointGeoJSON(p.highlight ?? null))
-    map.setFilter('issue-selected', ['==', ['get', 'id'], p.selectedIssueId ?? ''])
-
-    for (const [layer, views] of Object.entries(VISIBLE)) {
-      map.setLayoutProperty(layer, 'visibility', views.includes(p.view) ? 'visible' : 'none')
+    const night = nightRef.current
+    const previous = synced.current
+    const before = previous?.props
+    if (before?.issues !== p.issues) {
+      map.getSource<GeoJSONSource>('issues')?.setData(issuesToGeoJSON(p.issues))
+      map.getSource<GeoJSONSource>('issue-columns')?.setData(issueColumns(p.issues))
     }
-    map.setPaintProperty('places-dot', 'circle-color', p.view === 'accessibility' ? ['get', 'wcColor'] : ['get', 'color'])
-    map.setPaintProperty('buildings-3d', 'fill-extrusion-color', buildingColor(p.view))
-    map.setPaintProperty('buildings-3d', 'fill-extrusion-opacity', buildingOpacity(p.view))
-    for (const layer of ['road-labels', 'place-labels']) map.setLayoutProperty(layer, 'text-field', labelField(lang))
+    if (before?.places !== p.places || previous?.lang !== lang) map.getSource<GeoJSONSource>('places')?.setData(placesToGeoJSON(p.places, lang))
+    if (before?.draftLocation !== p.draftLocation) map.getSource<GeoJSONSource>('draft')?.setData(pointGeoJSON(p.draftLocation))
+    if (before?.highlight !== p.highlight) map.getSource<GeoJSONSource>('highlight')?.setData(pointGeoJSON(p.highlight ?? null))
+    if (before?.selectedIssueId !== p.selectedIssueId) map.setFilter('issue-selected', ['==', ['get', 'id'], p.selectedIssueId ?? ''])
+
+    if (before?.view !== p.view) {
+      for (const [layer, views] of Object.entries(VISIBLE)) {
+        map.setLayoutProperty(layer, 'visibility', views.includes(p.view) ? 'visible' : 'none')
+      }
+      map.setPaintProperty('places-dot', 'circle-color', p.view === 'accessibility' ? ['get', 'wcColor'] : ['get', 'color'])
+    }
+    if (before?.view !== p.view || previous?.night !== night) {
+      const paint = satellitePaint(p.view, night)
+      for (const property of ['raster-brightness-max', 'raster-brightness-min', 'raster-saturation', 'raster-contrast'] as const) {
+        map.setPaintProperty('satellite', property, paint[property])
+      }
+    }
+    if (previous?.night !== night) {
+      map.setPaintProperty('night-tint', 'background-opacity', 0.28 * night)
+      map.setPaintProperty('road-centre', 'line-color', `rgba(255,214,140,${0.35 + night * 0.35})`)
+      map.setPaintProperty('road-centre', 'line-blur', night * 0.5)
+    }
+    cityRef.current?.setMode(p.view === 'overview' ? 'real' : p.view === 'buildings' ? 'height' : 'muted')
+    cityRef.current?.setNight(night)
+    const sun = sunRef.current
+    cityRef.current?.setSun(sun.azimuth, sun.altitude)
+    ambienceRef.current?.setLook(night)
+    const real = p.view === 'overview' && p.detailed
+    setGroundVisible(map, real && Boolean(satelliteRef.current))
+    map.setLayoutProperty(SHADOW_LAYER, 'visibility', real ? 'visible' : 'none')
+    if (previous?.night !== night || before?.time !== p.time) {
+      map.setPaintProperty(SHADOW_LAYER, 'fill-opacity', ['interpolate', ['linear'], ['zoom'], 14.6, 0, 15.1, 0.34 * (1 - night)])
+      updateShadows(map, sun.azimuth, night < 0.9 ? sun.altitude : -1)
+    }
+    cityRef.current?.setSelected(p.selectedBuilding ? Number(p.selectedBuilding.id) : null)
+    const sat = Boolean(p.detailed && satelliteRef.current)
+    if (previous?.satellite !== sat) {
+      map.setLayoutProperty('satellite', 'visibility', sat ? 'visible' : 'none')
+      for (const layer of ['roads-minor', 'roads-major-casing', 'roads-major', 'road-centre']) map.setPaintProperty(layer, 'line-opacity', roadOpacity(sat))
+    }
+    if (previous?.lang !== lang) {
+      for (const layer of ['road-labels', 'place-labels']) map.setLayoutProperty(layer, 'text-field', labelField(lang))
+    }
+    synced.current = { props: p, lang, satellite: sat, night }
   }
 
-  useEffect(syncAll, [props.issues, props.places, props.view, props.draftLocation, props.highlight, props.selectedIssueId, lang])
+  useEffect(() => {
+    const updateLight = () => {
+      nightRef.current = nightForMapTime(props.time)
+      sunRef.current = sunForMapTime(props.time)
+      syncAll()
+    }
+    updateLight()
+    if (props.time !== 'live') return
+    const timer = setInterval(updateLight, 60_000)
+    return () => clearInterval(timer)
+    // syncAll reads the latest values from refs.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.time])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !props.orbit || motion === 'calm' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const timer = setInterval(() => {
+      if (!document.hidden && readyRef.current && !map.isMoving()) map.setBearing(map.getBearing() + 0.18)
+    }, 40)
+    return () => clearInterval(timer)
+  }, [props.orbit, motion])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+    if (!props.detailed) {
+      if (map.getPitch() !== 0) map.easeTo({ pitch: 0 })
+      return
+    }
+    let active = true
+    let failed = false
+    let preparedLayer: CityLayer | null = null
+    const fail = () => {
+      failed = true
+      if (active) setDetailStatus('error')
+    }
+    const attachCity = () => {
+      if (!active || failed || !readyRef.current || !preparedLayer) return
+      cityRef.current = preparedLayer
+      try {
+        map.addLayer(preparedLayer, 'road-labels')
+      } catch {
+        fail()
+        preparedLayer.cancelPreparation()
+      }
+    }
+    void import('./city3d/CityLayer').then(({ CityLayer }) => {
+      if (!active) return
+      setDetailStatus('loading')
+      try {
+        preparedLayer = new CityLayer(`${import.meta.env.BASE_URL}data/city3d.json`, () => {
+          if (!active || !readyRef.current) return
+          syncAll()
+          setDetailStatus('ready')
+          map.easeTo({ pitch: CITY.pitch, bearing: CITY.bearing, duration: 550 })
+        }, fail)
+      } catch {
+        fail()
+        return
+      }
+      if (readyRef.current) attachCity()
+      else map.once('load', attachCity)
+    }, fail)
+    return () => {
+      active = false
+      preparedLayer?.cancelPreparation()
+      if (mapRef.current === map) {
+        map.off('load', attachCity)
+        if (map.getLayer('city-3d')) map.removeLayer('city-3d')
+      }
+      cityRef.current = null
+    }
+    // syncAll reads the latest values from refs.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.detailed])
+
+  useEffect(() => {
+    satelliteRef.current = satellite
+    try {
+      localStorage.setItem('satellite', satellite ? 'on' : 'off')
+    } catch {
+      // Still works for this visit.
+    }
+    syncAll()
+    // syncAll reads the latest values from refs.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [satellite])
+
+  useEffect(syncAll, [props.issues, props.places, props.view, props.draftLocation, props.highlight, props.selectedIssueId, props.selectedBuilding, props.detailed, lang])
 
   useEffect(() => {
     const canvas = mapRef.current?.getCanvas()
@@ -470,7 +747,78 @@ export function CityMap(props: CityMapProps) {
   return (
     <>
       <div ref={container} className="city-map" aria-label={t('mapLabel')} role="region" />
+      <IssueBeacons
+        map={mapRef}
+        ready={baseReady}
+        issues={props.issues}
+        selectedId={props.selectedIssueId}
+        visible={BEACON_VIEWS.includes(props.view)}
+        passive={props.reportMode}
+        onSelect={(id) => latest.current.onSelectIssue(id)}
+      />
+      {baseReady && <MapControls map={mapRef} pitch={camera.pitch} bearing={camera.bearing} detailed={props.detailed} satellite={satellite} onSatellite={setSatellite} />}
+      {baseReady && props.detailed && detailStatus !== 'ready' && (
+        <p className="map-detail-notice" role="status">{t(detailStatus === 'loading' ? 'mapDetailLoading' : 'mapDetailError')}</p>
+      )}
       {props.reportMode && <span id={keyboardHintId} hidden>{t('reportKeyboardHint')}</span>}
     </>
+  )
+}
+
+/** Zoom, turn and tilt buttons, for people who don't know the mouse and touch gestures. */
+function readSatellite() {
+  try {
+    return localStorage.getItem('satellite') !== 'off'
+  } catch {
+    return true
+  }
+}
+
+function MapControls({ map, pitch, bearing, detailed, satellite, onSatellite }: {
+  map: RefObject<MapLibreMap | null>
+  pitch: number
+  bearing: number
+  detailed: boolean
+  satellite: boolean
+  onSatellite: (on: boolean) => void
+}) {
+  const { t } = useLang()
+  const flat = pitch < 10
+  const run = (fn: (m: MapLibreMap) => void) => {
+    if (map.current) fn(map.current)
+  }
+  return (
+    <div className="map-controls" role="group" aria-label={t('mapControls')}>
+      <button type="button" onClick={() => run((m) => m.zoomIn())} aria-label={t('mapZoomIn')} title={t('mapZoomIn')}><Plus size={18} aria-hidden /></button>
+      <button type="button" onClick={() => run((m) => m.zoomOut())} aria-label={t('mapZoomOut')} title={t('mapZoomOut')}><Minus size={18} aria-hidden /></button>
+      <span className="map-controls-gap" />
+      <button type="button" onClick={() => run((m) => m.easeTo({ bearing: m.getBearing() - 45 }))} aria-label={t('mapRotateLeft')} title={t('mapRotateLeft')}><RotateCcw size={17} aria-hidden /></button>
+      <button type="button" onClick={() => run((m) => m.easeTo({ bearing: 0, pitch: m.getPitch() }))} aria-label={t('mapNorth')} title={t('mapNorth')}>
+        <Compass size={18} aria-hidden style={{ transform: `rotate(${-bearing - 45}deg)` }} />
+      </button>
+      <button type="button" onClick={() => run((m) => m.easeTo({ bearing: m.getBearing() + 45 }))} aria-label={t('mapRotateRight')} title={t('mapRotateRight')}><RotateCw size={17} aria-hidden /></button>
+      {detailed && <>
+      <span className="map-controls-gap" />
+      <button
+        type="button"
+        className="map-controls-tilt"
+        onClick={() => run((m) => m.easeTo({ pitch: flat ? CITY.pitch : 0 }))}
+        aria-label={t(flat ? 'map3d' : 'mapTop')}
+        title={t(flat ? 'map3d' : 'mapTop')}
+      >
+        <span>{flat ? '3D' : '2D'}</span>
+      </button>
+      <button
+        type="button"
+        className={satellite ? 'active' : ''}
+        onClick={() => onSatellite(!satellite)}
+        aria-pressed={satellite}
+        aria-label={t('mapSatellite')}
+        title={t('mapSatellite')}
+      >
+        <Satellite size={17} aria-hidden />
+      </button>
+      </>}
+    </div>
   )
 }

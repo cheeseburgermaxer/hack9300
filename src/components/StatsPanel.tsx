@@ -25,11 +25,12 @@ export function StatsPanel({ issues, places, view }: Props) {
   const placeView = view === 'places' || view === 'accessibility'
 
   return (
-    <Panel title={t('stats')} icon={<ChartColumn size={16} />} className="stats-panel" collapsible>
+    <Panel title={t('stats')} icon={<ChartColumn size={16} />} className="stats-panel" collapsible rememberAs="stats" startClosed>
       {(view === 'issues' || view === 'buildings') && (
         <div className="lead-legend">
           <h3>{t('legend')}</h3>
           <Legend view={view} />
+          {view === 'buildings' && <p className="muted small">{t('buildingClickHint')}</p>}
         </div>
       )}
       {(view === 'overview' || view === 'issues' || view === 'buildings') && (

@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 // Small game sounds, made with the Web Audio API (no sound files to download).
 // Muted state is remembered in localStorage.
 
-export type Sound = 'coin' | 'week' | 'level' | 'event' | 'success' | 'click'
+export type Sound = 'coin' | 'week' | 'level' | 'event' | 'success' | 'click' | 'hover' | 'launch' | 'scandal'
 
 const KEY = 'dobrich.sound'
 let ctx: AudioContext | null = null
@@ -26,6 +26,11 @@ const NOTES: Record<Sound, { wave: OscillatorType; gain: number; notes: [number,
   event: { wave: 'sine', gain: 0.14, notes: [[440, 0, 0.22], [554, 0.18, 0.22], [440, 0.36, 0.3]] },
   success: { wave: 'triangle', gain: 0.11, notes: [[784, 0, 0.12], [1175, 0.1, 0.3]] },
   click: { wave: 'sine', gain: 0.08, notes: [[660, 0, 0.06]] },
+  // Menu: a faint glassy tick on hover, a rising shimmer when an option is chosen
+  hover: { wave: 'sine', gain: 0.025, notes: [[1568, 0, 0.05]] },
+  launch: { wave: 'sine', gain: 0.07, notes: [[392, 0, 0.5], [587, 0.08, 0.5], [784, 0.16, 0.55], [1175, 0.26, 0.7], [1568, 0.38, 0.8]] },
+  // A bad decision coming back
+  scandal: { wave: 'sawtooth', gain: 0.05, notes: [[220, 0, 0.25], [207, 0.2, 0.3], [185, 0.42, 0.5]] },
 }
 
 export function playSound(sound: Sound) {

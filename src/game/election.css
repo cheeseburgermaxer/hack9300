@@ -1,0 +1,444 @@
+.election-night {
+  --election-text: #efe9dc;
+  --election-dim: #aaa395;
+  --election-hair: rgba(239, 225, 196, 0.12);
+  --election-gold: #ffd27a;
+  --election-amber: #ffb35c;
+  --election-red: #ff8a7a;
+  --election-result: var(--election-gold);
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+    max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  overflow: hidden;
+  border: 0;
+  background: radial-gradient(ellipse at 50% 12%, rgba(35, 29, 49, 0.42), transparent 68%);
+  color: var(--election-text);
+  font-family: var(--font-ui);
+  line-height: 1.35;
+}
+
+.election-night[open] {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+}
+
+.election-night::backdrop {
+  background: rgba(2, 3, 7, 0.8);
+  backdrop-filter: blur(7px);
+}
+
+.election-night.is-win {
+  --election-result: #7be0a6;
+}
+
+.election-night__screen {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(100%, 760px);
+  max-height: 100%;
+  min-height: 0;
+  isolation: isolate;
+  border: 1px solid var(--election-hair);
+  border-top-color: rgba(255, 179, 92, 0.5);
+  border-radius: 3px;
+  background: rgba(8, 9, 15, 0.72);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.65);
+}
+
+.election-night__station,
+.election-night__footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px clamp(14px, 3vw, 26px);
+  background: rgba(239, 225, 196, 0.03);
+}
+
+.election-night__station {
+  border-bottom: 1px solid var(--election-hair);
+}
+
+.election-night__station > strong {
+  color: var(--election-gold);
+  font-size: 1.05rem;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.election-night__live,
+.election-night__term {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.election-night__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 7px;
+  border: 1px solid rgba(255, 138, 122, 0.28);
+  border-radius: 3px;
+  background: rgba(255, 138, 122, 0.07);
+  color: var(--election-red);
+  white-space: nowrap;
+}
+
+.election-night__live::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+  content: '';
+}
+
+.election-night__term {
+  margin-inline-start: auto;
+  color: var(--election-dim);
+  text-align: end;
+}
+
+.election-night__content {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px clamp(14px, 3vw, 26px);
+  background: radial-gradient(ellipse at 15% 0%, rgba(255, 179, 92, 0.07), transparent 55%);
+}
+
+.election-night__content:focus-visible {
+  outline: 1px solid var(--election-amber);
+  outline-offset: -2px;
+}
+
+.election-night__headline,
+.election-night__candidate h3,
+.election-night__legacy h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 600;
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+
+.election-night__headline {
+  margin-bottom: 12px;
+  font-size: clamp(2.4rem, 6vw, 4rem);
+}
+
+.election-night__removal {
+  max-width: 62ch;
+  margin: -4px 0 12px;
+  color: var(--election-red);
+}
+
+.election-night__reporting {
+  display: grid;
+  grid-template-columns: auto minmax(32px, 1fr) 4.5ch;
+  align-items: center;
+  gap: clamp(6px, 2vw, 16px);
+  margin-bottom: 13px;
+  color: var(--election-dim);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.election-night__reporting strong {
+  color: var(--election-gold);
+  text-align: end;
+  white-space: nowrap;
+}
+
+.election-night__reporting progress {
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border: 0;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--election-hair);
+  accent-color: var(--election-amber);
+}
+
+.election-night__reporting progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.election-night__reporting progress::-webkit-progress-value {
+  background: var(--election-amber);
+}
+
+.election-night__reporting progress::-moz-progress-bar {
+  background: var(--election-amber);
+}
+
+.election-night__winner {
+  margin: 0 0 12px;
+  padding: 6px 12px;
+  border: 1px solid var(--election-hair);
+  border-inline-start: 2px solid var(--election-result);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--election-result) 7%, transparent);
+  color: var(--election-result);
+  font-size: 1.12rem;
+  font-weight: 600;
+}
+
+.election-night__candidates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.election-night__candidate {
+  --election-candidate: var(--election-gold);
+  display: grid;
+  grid-template: 'role role' 'name share' 'bar bar' 'slogan slogan' / minmax(0, 1fr) auto;
+  align-content: start;
+  align-items: baseline;
+  gap: 5px 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--election-hair);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--election-candidate) 4%, transparent);
+}
+
+.election-night__candidate--rival {
+  --election-candidate: #b6cef1;
+}
+
+.election-night__candidate-role,
+.election-night__slogan,
+.election-night__others {
+  margin: 0;
+  color: var(--election-dim);
+  font-size: 0.86rem;
+}
+
+.election-night__candidate-role {
+  grid-area: role;
+}
+
+.election-night__candidate h3 {
+  grid-area: name;
+  font-size: clamp(1.65rem, 3.65vw, 2.45rem);
+}
+
+.election-night__share {
+  grid-area: share;
+  color: var(--election-candidate);
+  font-family: var(--font-mono);
+  font-size: clamp(1.15rem, 3.4vw, 1.7rem);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.election-night__vote-bar {
+  grid-area: bar;
+  height: 4px;
+  margin-top: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--election-hair);
+}
+
+.election-night__vote-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--election-candidate);
+}
+
+.election-night__slogan {
+  grid-area: slogan;
+}
+
+.election-night q:lang(bg) {
+  quotes: '„' '“';
+}
+
+.election-night__others {
+  margin-top: 6px;
+  text-align: end;
+}
+
+.election-night__others strong,
+.election-night__history strong {
+  margin-inline-start: 0.35em;
+  color: var(--election-text);
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+.election-night__legacy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 20px;
+  margin-top: 11px;
+  padding: 11px 12px;
+  border: 1px solid var(--election-hair);
+  border-radius: 3px;
+  background: rgba(239, 225, 196, 0.03);
+}
+
+.election-night__legacy-label {
+  margin: 0 0 3px;
+  color: var(--election-dim);
+  font-size: 0.9rem;
+}
+
+.election-night__legacy h3 {
+  color: var(--election-gold);
+  font-size: clamp(1.65rem, 4vw, 2.5rem);
+}
+
+.election-night__closing {
+  margin: 4px 0 0;
+  font-size: 0.92rem;
+}
+
+.election-night__history {
+  margin: 0;
+  color: var(--election-dim);
+  font-size: 0.8rem;
+}
+
+.election-night__history svg {
+  display: block;
+  width: clamp(120px, 24vw, 175px);
+  max-width: 100%;
+  margin-top: 4px;
+  color: var(--election-gold);
+  fill: currentColor;
+}
+
+.election-night__chart-grid,
+.election-night__chart-line {
+  fill: none;
+  stroke: var(--election-hair);
+  vector-effect: non-scaling-stroke;
+}
+
+.election-night__chart-line {
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.election-night__footer {
+  justify-content: flex-end;
+  border-top: 1px solid var(--election-hair);
+}
+
+.election-night__footer button {
+  display: inline-flex;
+  min-height: 42px;
+  min-width: 136px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 5px 12px;
+  border: 1px solid rgba(255, 179, 92, 0.44);
+  border-radius: 3px;
+  background: rgba(255, 179, 92, 0.08);
+  color: var(--election-gold);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.election-night__footer button.is-continue {
+  background: var(--election-gold);
+  color: #141018;
+}
+
+.election-night__footer button:hover {
+  border-color: var(--election-gold);
+  box-shadow: 0 0 14px rgba(255, 179, 92, 0.18);
+}
+
+.election-night__footer button:focus-visible {
+  outline: 2px solid var(--election-amber);
+  outline-offset: 3px;
+}
+
+.election-night__footer button span {
+  font-family: var(--font-mono);
+}
+
+.election-night[data-election-motion='full'] .election-night__winner {
+  animation: election-night-reveal 260ms ease-out both;
+}
+
+.election-night[data-election-motion='full'] .election-night__legacy {
+  animation: election-night-reveal 320ms 470ms ease-out both;
+}
+
+@keyframes election-night-reveal {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.election-night__paper {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: 3px;
+}
+
+.election-night__paper span {
+  position: absolute;
+  top: -24px;
+  left: var(--paper-x);
+  width: 5px;
+  height: 10px;
+  background: var(--election-gold);
+  animation: election-night-paper var(--paper-duration) var(--paper-delay) linear both;
+}
+
+.election-night__paper.is-confetti span:nth-child(3n + 1) {
+  background: #7be0a6;
+}
+
+.election-night__paper.is-confetti span:nth-child(3n + 2) {
+  background: var(--election-red);
+}
+
+.election-night__paper.is-ballots span {
+  width: 12px;
+  height: 16px;
+  border: 2px solid #d5cdbb;
+  background: repeating-linear-gradient(#d5cdbb 0 2px, #898377 3px 4px);
+  --paper-opacity: 0.45;
+}
+
+@keyframes election-night-paper {
+  0% { opacity: 0; transform: translate(0, 0) rotate(0deg); }
+  12%, 64% { opacity: var(--paper-opacity, 0.9); }
+  100% { opacity: 0; transform: translate(var(--paper-drift), 90dvh) rotate(var(--paper-spin)); }
+}
+
+@media (max-width: 760px) {
+  .election-night__content { padding-block: 12px; }
+  .election-night__station, .election-night__footer { gap: 8px; }
+  .election-night__legacy { column-gap: 12px; }
+}
+
+@media (max-width: 480px) {
+  .election-night__candidates, .election-night__legacy { grid-template-columns: minmax(0, 1fr); }
+  .election-night__footer button { width: 100%; }
+}

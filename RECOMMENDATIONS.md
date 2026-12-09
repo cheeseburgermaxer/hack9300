@@ -20,7 +20,7 @@
 ## News and map tools · Follow-up ideas
 
 - Let residents mute individual news types while keeping the city digest and severe weather notices available in the inbox.
-- Add common Bulgarian transliterations and neighbourhood aliases to search so residents can find places using the names they know.
+- Add neighbourhood aliases to search (for example "Дружба 3" for the blocks around it). Latin and loose transliterations already match.
 - Let residents turn off or remap single-key shortcuts from Help for use with screen readers and speech input.
 - Once reports are shared across devices, make report links resolve against that store and show nearby matching reports before residents submit.
 
@@ -28,11 +28,19 @@
 
 - Add a weekly budget ledger so players can see what they spent on repairs and events and what came in through taxes.
 - Give each term a recap that can be shared, with approval by week, repairs completed, and decisions made.
-- Offer a repeatable scenario for the jury, with the same starting reports and event sequence on every run.
 
 ## Mayor progress features · Follow-up ideas
 
 - Show districts (Север, Дружба, Център…) with their own approval, so players see *where* the city is unhappy, like a city builder's info view.
 - Add one or two policies for levels 4–5 that change the rules more boldly, for example a participatory budget where residents vote on one repair each week.
-- Let the advisor come back with short tips later (low money, a petition, an unused policy slot) instead of only in the first weeks.
 - Run the Codex polish pass on the levels, policies, time controls and city voices once Codex is available again (it hit its usage limit during this pass).
+
+## Done since the last review
+
+- Repeatable jury demo: Settings → *Start the jury demo* begins a term with the same reports, weekly events and repair outcomes every time, and an empty news inbox.
+- The advisor returns with weekly tips (scandal, low morale, unused policy slot, money running out, a loud report, unused city meeting) and a button that opens the right screen.
+- Search matches Latin spellings and loose transliterations ("stambolijski", "shtastlivetsa"), and report descriptions.
+- Residents can add an optional description (up to 280 characters) to a report; it travels with share links.
+- English mode shows Bulgarian street and place names in Latin letters using the official transliteration.
+- Mayor mode was rebalanced with a simulated test: an idle mayor loses, a careful one finishes around 65% approval.
+- Phone fixes: toolbar, tabs, menu overlap, the tutorial button and the issue list under the advisor tip.
