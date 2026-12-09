@@ -411,3 +411,16 @@
   overflow: hidden;
   overflow: clip;
 }
+
+@media (max-width: 760px) {
+  /* The list sits 36px above the toolbar, so leave that out of its height too;
+     otherwise it slides under the map chips when the advisor is showing. */
+  .app:has(.mayor-strip) .right-column {
+    max-height: min(47%, max(88px, calc(100% - var(--bar-h) - 36px - var(--mayor-feedback-top) - var(--mayor-feedback-room))));
+  }
+
+  /* A tip wraps to four lines on narrow phones; keep the chips clear of it. */
+  .app:has(.mayor-strip):has(.advisor) {
+    --mayor-feedback-top: calc(var(--search-top) + 244px);
+  }
+}
