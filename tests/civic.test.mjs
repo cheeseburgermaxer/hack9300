@@ -167,3 +167,16 @@ test('search finds Bulgarian names typed in Latin letters, with or without accen
   assert.ok(finds('Детска площадка', 'ДЕТСКА'))
   assert.ok(!finds('Добрич', 'Варна'))
 })
+
+test('in English, places without an English name are shown in official Latin transliteration', async () => {
+  const { toLatin } = await import('../src/searchText.ts')
+  const { placeName } = await import('../src/geo.ts')
+  assert.equal(toLatin('Дружба 1'), 'Druzhba 1')
+  assert.equal(toLatin('Стария орех'), 'Staria oreh')
+  assert.equal(toLatin('ДКС'), 'DKS')
+  assert.equal(toLatin('Щастие'), 'Shtastie')
+  const place = { id: 'n1', kind: 'park', name: 'Градски парк', nameEn: null, lat: 43.57, lon: 27.83, wheelchair: null }
+  assert.equal(placeName(place, 'en'), 'Gradski park')
+  assert.equal(placeName({ ...place, nameEn: 'City Park' }, 'en'), 'City Park')
+  assert.equal(placeName(place, 'bg'), 'Градски парк')
+})

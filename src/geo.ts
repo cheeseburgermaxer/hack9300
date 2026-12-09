@@ -1,4 +1,5 @@
 import { CITY } from './config'
+import { toLatin } from './searchText'
 import type { Issue, IssueCategory, Lang, Place } from './types'
 
 export interface LatLon {
@@ -19,7 +20,7 @@ export function distanceMeters(a: LatLon, b: LatLon) {
 export function placeName(place: Place, lang: Lang): string | undefined {
   const name = place.name?.trim()
   const englishName = place.nameEn?.trim()
-  return (lang === 'en' ? englishName || name : name || englishName) || undefined
+  return (lang === 'en' ? englishName || (name && toLatin(name)) : name || englishName) || undefined
 }
 
 /** The closest named place (bus stop, school, park…), used as a landmark: "near Bus stop X". */

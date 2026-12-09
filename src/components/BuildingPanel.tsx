@@ -15,6 +15,7 @@ import { useLang } from '../i18n'
 import { hasPhotoToken, mapillaryLink, photoLink, streetPhotos, type StreetPhoto } from '../photos'
 import type { Issue, Place } from '../types'
 import { CategoryIcon, StatusBadge } from './IssuePanel'
+import { toLatin } from '../searchText'
 import { Panel, StatRow } from './Panel'
 
 const NEARBY_METERS = 100
@@ -36,7 +37,7 @@ export function BuildingPanel({ building, issues, places, onClose, onPickIssue, 
   const locale = lang === 'bg' ? 'bg-BG' : 'en-GB'
   const num = (n: number) => n.toLocaleString(locale, { maximumFractionDigits: 0 })
 
-  const name = info ? (lang === 'en' ? info.nameEn || info.name : info.name || info.nameEn) : undefined
+  const name = info ? (lang === 'en' ? info.nameEn || (info.name && toLatin(info.name)) : info.name || info.nameEn) : undefined
   const type = buildingTypeLabel(info?.type, lang)
   const use = buildingUseLabel(info?.use, lang)
   const fallback = building.height >= 12 ? t('buildingTall') : t('building')
@@ -63,7 +64,7 @@ export function BuildingPanel({ building, issues, places, onClose, onPickIssue, 
         <BuildingSketch floors={floors} />
         <div>
           {kind && <div className="building-kind">{kind}</div>}
-          {info?.address && <div className="building-address">{info.address}</div>}
+          {info?.address && <div className="building-address">{lang === 'en' ? toLatin(info.address) : info.address}</div>}
           {!info?.address && landmark && (
             <div className="building-address muted">{t('buildingNear')} {placeName(landmark.place, lang)} · {tf('unitMeters', { n: roundMeters(landmark.meters) })}</div>
           )}
