@@ -12,6 +12,7 @@ import type { InfoView, Issue, Lang, Place, PlaceKind } from '../types'
 import { buildingTypeLabel, buildingUseLabel, findDetails, loadBuildingDetails, loadedBuildingDetails, type SelectedBuilding } from '../buildings'
 import type { CityLayer, CityBuildingInfo } from './city3d/CityLayer'
 import { nightForMapTime, type MapTime } from './mapTime'
+import { startNightAmbience } from './nightAmbience'
 import { createBaseStyle, createLocalStyle, labelField, roadOpacity, satellitePaint } from './mapStyle'
 
 // Vite needs the map's background worker file to be given explicitly.
@@ -161,6 +162,8 @@ export function CityMap(props: CityMapProps) {
   const popupRef = useRef<Popup | null>(null)
   const readyRef = useRef(false)
   const nightRef = useRef(0)
+  const [nightTraffic, setNightTraffic] = useState(() => nightForMapTime(props.time) >= 0.4)
+  const ambienceRef = useRef<ReturnType<typeof startNightAmbience> | null>(null)
   const synced = useRef<{ props: CityMapProps; lang: Lang; satellite: boolean; night: number } | null>(null)
   const keyboardHintId = useId()
   // Latest props for the map's event handlers (registered once)
@@ -581,6 +584,8 @@ export function CityMap(props: CityMapProps) {
   useEffect(() => {
     const updateLight = () => {
       nightRef.current = nightForMapTime(props.time)
+      setNightTraffic(nightRef.current >= 0.4)
+      ambienceRef.current?.setLook(nightRef.current)
       syncAll()
     }
     updateLight()
@@ -590,6 +595,17 @@ export function CityMap(props: CityMapProps) {
     // syncAll reads the latest values from refs.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [props.time])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !baseReady || !props.detailed || detailStatus !== 'ready' || !nightTraffic) return
+    const ambience = startNightAmbience(map, nightRef.current, motion !== 'calm')
+    ambienceRef.current = ambience
+    return () => {
+      ambience.stop(mapRef.current === map)
+      ambienceRef.current = null
+    }
+  }, [baseReady, detailStatus, nightTraffic, props.detailed, motion])
 
   useEffect(() => {
     const map = mapRef.current
