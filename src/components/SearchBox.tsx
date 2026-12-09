@@ -4,6 +4,7 @@ import { PLACE_KINDS } from '../config'
 import { placeName } from '../geo'
 import { useLang } from '../i18n'
 import type { Issue, Place } from '../types'
+import { searchKey } from '../searchText'
 import { CategoryIcon } from './IssuePanel'
 
 interface Props {
@@ -16,11 +17,6 @@ interface Props {
 
 type Result = { type: 'issue'; issue: Issue } | { type: 'place'; place: Place }
 
-/** Lower-case and without accents, so "училище" also finds "Училище". */
-function normalize(text: string) {
-  return text.toLocaleLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
-}
-
 /** Search box for named places and reports. */
 export function SearchBox({ issues, places, inputRef, onPickIssue, onPickPlace }: Props) {
   const { t, lang, issueTitle } = useLang()
@@ -29,14 +25,14 @@ export function SearchBox({ issues, places, inputRef, onPickIssue, onPickPlace }
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const listId = useId()
-  const normalizedQuery = normalize(query.trim())
+  const normalizedQuery = searchKey(query)
   const hasQuery = normalizedQuery.length >= 2
 
   const results = useMemo<Result[]>(() => {
     if (!hasQuery) return []
-    const matches = (text: string | null) => text && normalize(text).includes(normalizedQuery)
+    const matches = (text: string | null | undefined) => text && searchKey(text).includes(normalizedQuery)
     const issueHits: Result[] = issues
-      .filter((i) => matches(issueTitle(i)))
+      .filter((i) => matches(issueTitle(i)) || matches(i.note))
       .slice(0, 4)
       .map((issue) => ({ type: 'issue', issue }))
     const placeHits: Result[] = places

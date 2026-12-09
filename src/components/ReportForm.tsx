@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { CATEGORIES } from '../config'
 import { nearestNamedPlace, placeName, roundMeters, similarOpenIssues } from '../geo'
 import { useLang, type TKey } from '../i18n'
-import type { Issue, IssueCategory, NewIssue, Place } from '../types'
+import { NOTE_MAX, type Issue, type IssueCategory, type NewIssue, type Place } from '../types'
 import { CategoryIcon } from './IssuePanel'
 import { Panel } from './Panel'
 
@@ -24,11 +24,24 @@ interface Props {
 
 const categories = Object.keys(CATEGORIES) as IssueCategory[]
 
+/** An example of what to write, matching the chosen category. */
+const NOTE_HINTS: Record<IssueCategory, TKey> = {
+  streetlight: 'noteHint_streetlight',
+  road: 'noteHint_road',
+  trash: 'noteHint_trash',
+  greenery: 'noteHint_greenery',
+  playground: 'noteHint_playground',
+  water: 'noteHint_water',
+  traffic: 'noteHint_traffic',
+  other: 'noteHint_other',
+}
+
 /** Form for a new report, opened after the resident clicks a spot on the map. */
 export function ReportForm({ location, issues, places, hasVoted, initialCategory, onSupportExisting, onSubmit, onCancel, submitError, onClearSubmitError }: Props) {
   const { t, tf, lang, issueTitle } = useLang()
   const [category, setCategory] = useState<IssueCategory>(initialCategory ?? 'streetlight')
   const [photo, setPhoto] = useState<string | null>(null)
+  const [note, setNote] = useState('')
   const [photoError, setPhotoError] = useState(false)
   const [preparingPhoto, setPreparingPhoto] = useState(false)
   const landmark = nearestNamedPlace(location, places)
@@ -38,7 +51,7 @@ export function ReportForm({ location, issues, places, hasVoted, initialCategory
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (preparingPhoto) return
-    onSubmit({ category, lat: location.lat, lon: location.lon, photo })
+    onSubmit({ category, lat: location.lat, lon: location.lon, photo, ...(note.trim() ? { note: note.trim() } : {}) })
   }
 
   const preparePhoto = async (file: File) => {
@@ -107,6 +120,21 @@ export function ReportForm({ location, issues, places, hasVoted, initialCategory
             </>
           )}
         </div>
+
+        <label className="note-field">
+          <span>{t('noteLabel')}</span>
+          <textarea
+            value={note}
+            maxLength={NOTE_MAX}
+            rows={2}
+            placeholder={t(NOTE_HINTS[category])}
+            onChange={(event) => setNote(event.target.value)}
+            aria-describedby="note-count"
+          />
+          <small id="note-count" className={`note-count ${note.length > NOTE_MAX - 30 ? 'near-limit' : ''}`} aria-live="polite">
+            {note.length > NOTE_MAX - 30 ? tf('noteLeft', { n: NOTE_MAX - note.length }) : ''}
+          </small>
+        </label>
 
         <div className="photo-field">
           <span>{t('photo')}</span>

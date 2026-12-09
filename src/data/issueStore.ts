@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { CATEGORIES, STATUS_COLORS } from '../config'
-import type { Issue, IssueStatus, NewIssue } from '../types'
+import { NOTE_MAX, type Issue, type IssueStatus, type NewIssue } from '../types'
 import { SEED_ISSUES } from './seedIssues'
 
 export interface IssueStore {
@@ -69,7 +69,8 @@ function isIssue(value: unknown): value is Issue {
     typeof issue.status === 'string' && Object.hasOwn(STATUS_COLORS, issue.status) &&
     typeof issue.votes === 'number' && Number.isSafeInteger(issue.votes) && issue.votes >= 0 &&
     typeof issue.createdAt === 'string' && Number.isFinite(Date.parse(issue.createdAt)) &&
-    (issue.photo === null || typeof issue.photo === 'string')
+    (issue.photo === null || typeof issue.photo === 'string') &&
+    (issue.note === undefined || (typeof issue.note === 'string' && issue.note.length <= NOTE_MAX))
   )
 }
 
@@ -148,10 +149,12 @@ class LocalIssueStore implements IssueStore {
     return () => this.listeners.delete(listener)
   }
 
-  add(input: NewIssue): Issue {
+  add({ note, ...input }: NewIssue): Issue {
     const { issues, votedIds } = this.load()
+    const text = note?.trim().slice(0, NOTE_MAX)
     const issue: Issue = {
       ...input,
+      ...(text ? { note: text } : {}),
       id: makeIssueId(),
       status: 'new',
       votes: 1,

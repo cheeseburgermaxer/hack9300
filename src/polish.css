@@ -320,3 +320,86 @@
     top: calc(4px + var(--safe-top));
   }
 }
+
+/* ---------- Report description ---------- */
+
+.note-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.note-field > span {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-dim);
+}
+
+.note-field textarea {
+  width: 100%;
+  min-height: 58px;
+  max-height: 160px;
+  padding: 8px 10px;
+  border: 1px solid var(--hair, var(--panel-border));
+  border-radius: var(--radius, 6px);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.4;
+  resize: vertical;
+  field-sizing: content;
+}
+
+.note-field textarea::placeholder {
+  color: var(--text-dim);
+  opacity: 0.75;
+}
+
+.note-field textarea:focus {
+  border-color: rgba(255, 179, 92, 0.6);
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(255, 179, 92, 0.15);
+}
+
+.note-count {
+  min-height: 0;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.note-count:empty {
+  display: none;
+}
+
+.note-count.near-limit {
+  color: #ffb35c;
+}
+
+.issue-note {
+  display: flex;
+  gap: 8px;
+  margin: 2px 0 0;
+  padding: 9px 11px;
+  border-left: 2px solid var(--accent);
+  border-radius: 0 6px 6px 0;
+  background: rgba(255, 179, 92, 0.06);
+  color: var(--text);
+}
+
+.issue-note svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+.issue-note p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  font-style: italic;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

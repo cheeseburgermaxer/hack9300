@@ -13,8 +13,8 @@ Dobrich Pulse pairs a civic reporting tool with a city management game and a det
 - **Stats panel** (left), **issue list / details** (right), **toolbar** (bottom) with live clock and Dobrich weather
 - **Bulgarian / English** switch (bottom right)
 - **City news pop-ups** in the style of strategy-game event windows: a drawn illustration, a dated headline, the story, its *effects on the city* and choice buttons. They come from real data: a welcome, a daily briefing, live weather alerts (ice, snow, heavy rain, storms), and changes to reports (fixed, work started, trending, milestones). All news is kept in the **news inbox** (newspaper button), where pop-ups can also be switched off.
-- **Search** (top right): find places and reports by name, even without Bulgarian accents
-- **Quick reporting**: select a nearby landmark, use your location, or place a precise pin. Then choose a category and optionally attach a photo. The form warns about similar reports nearby and lets you support one instead.
+- **Search** (top right): find places and reports by name or description, in Cyrillic or Latin letters (`Dobrich`, `stariya orekh`, `jordan jovkov` all work)
+- **Quick reporting**: select a nearby landmark, use your location, or place a precise pin. Then choose a category, optionally describe the problem in your own words (up to 280 characters, kept in share links) and attach a photo. The form warns about similar reports nearby and lets you support one instead.
 - **Report details**: copy a link to a read-only report snapshot for another device. Photos and later changes stay with the original report.
 - **Places and accessibility**: find OpenStreetMap tags and published access details in a searchable list. Save proposed corrections locally and download them for review.
 - **Keyboard shortcuts** (press `H` or `?`): `1`–`5` views, `N` report, `M` resident/mayor, `E` end the week, `F` search, `B` news, `C` camera, `Esc` close

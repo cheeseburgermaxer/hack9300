@@ -51,6 +51,14 @@ test('share links carry a valid report snapshot without including its photo', as
   assert.equal(readReportLink('#issue=x&report=%7B%7D')?.snapshot, null)
 })
 
+test("a report's description travels with its share link, trimmed and limited in length", async () => {
+  const { reportLinkHash, readReportLink } = await import('../src/data/reportLink.ts')
+  const note = 'Дупка пред входа на училището, колите я заобикалят.'
+  assert.equal(readReportLink(reportLinkHash({ ...report, note }))?.snapshot?.note, note)
+  assert.equal(readReportLink(reportLinkHash({ ...report, note: '   ' }))?.snapshot?.note, undefined)
+  assert.equal(readReportLink(reportLinkHash({ ...report, note: 'x'.repeat(900) }))?.snapshot?.note?.length, 280)
+})
+
 test('an accessibility correction is saved separately and replaces the previous suggestion for that place', async () => {
   const { readAccessibilitySuggestions, saveAccessibilitySuggestion } = await import('../src/data/accessibility.ts')
   const placeId = 'node/123'
@@ -146,4 +154,16 @@ test('the 3D worker retains the entire geometry and original material IDs in its
     URL.revokeObjectURL(url)
     delete globalThis.self
   }
+})
+
+test('search finds Bulgarian names typed in Latin letters, with or without accents', async () => {
+  const { searchKey } = await import('../src/searchText.ts')
+  const finds = (name, query) => searchKey(name).includes(searchKey(query))
+  assert.ok(finds('Добрич', 'Dobrich'))
+  assert.ok(finds('пл. Стария орех', 'stariya orekh'))
+  assert.ok(finds('Стария орех', 'Stariq oreh'))
+  assert.ok(finds('ОУ „Йордан Йовков“', 'jordan jovkov'))
+  assert.ok(finds('Училище', 'uchilishte'))
+  assert.ok(finds('Детска площадка', 'ДЕТСКА'))
+  assert.ok(!finds('Добрич', 'Варна'))
 })

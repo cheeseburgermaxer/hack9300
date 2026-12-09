@@ -1,4 +1,4 @@
-import { ArrowLeft, CircleCheck, Clock, HardHat, Link, Locate, Lock, MapPin, Megaphone, ThumbsUp, Zap } from 'lucide-react'
+import { ArrowLeft, CircleCheck, Clock, HardHat, Link, Locate, Lock, MapPin, Megaphone, MessageSquareQuote, ThumbsUp, Zap } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { CATEGORIES, STATUS_COLORS } from '../config'
 import { reportLinkHash } from '../data/reportLink'
@@ -213,6 +213,13 @@ function IssueDetails({
           {t('reported')}: {new Date(issue.createdAt).toLocaleDateString(lang === 'bg' ? 'bg-BG' : 'en-GB')}
         </span>
       </div>
+
+      {issue.note && (
+        <blockquote className="issue-note" lang={/[а-яА-Я]/.test(issue.note) ? 'bg' : undefined}>
+          <MessageSquareQuote size={14} aria-hidden />
+          <p>{issue.note}</p>
+        </blockquote>
+      )}
 
       {mayor && <RepairBox issue={issue} mayor={mayor} onRepair={onRepair} />}
 
