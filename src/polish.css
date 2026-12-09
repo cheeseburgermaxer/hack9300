@@ -219,3 +219,104 @@
     display: none;
   }
 }
+
+/* ---------- Keep the view menu clear of the logo and the search box ---------- */
+
+/* The spaced capitals make the menu about 700px wide, so tighten them on
+   mid-size screens and give the search box only the room that is left. */
+@media (min-width: 1101px) and (max-width: 1599px) {
+  .view-btn {
+    padding-inline: 9px;
+    letter-spacing: 0.08em;
+  }
+}
+
+@media (min-width: 1101px) {
+  .top-right {
+    width: clamp(200px, calc(50% - 344px), 360px);
+  }
+}
+
+@media (min-width: 1101px) and (max-width: 1299px) {
+  .view-btn span {
+    display: none;
+  }
+}
+
+/* Headings and notes that only receive focus from code (so screen readers read
+   them) are not controls: no focus ring around them. */
+:is(h1, h2, h3, p, div, section)[tabindex='-1']:focus,
+:is(h1, h2, h3, p, div, section)[tabindex='-1']:focus-visible {
+  outline: none;
+}
+
+/* When the left column is short, the residents' comments give up their room
+   before the mayor's numbers do. */
+.app:has(.mayor-panel) .left-column .voice-panel {
+  flex: 0 6 auto;
+  min-height: 96px;
+}
+
+.app:has(.mayor-panel) .left-column .voice-panel.collapsed,
+.app:has(.mayor-panel) .left-column .voice-panel:has(> .panel-body[hidden]) {
+  min-height: 0;
+}
+
+/* ---------- Phones: tabs below the logo, a toolbar that fits ---------- */
+
+.report-label-short {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  /* theme.css moves the menu to the top for wide screens; on a phone it sits under the logo. */
+  .view-menu {
+    top: calc(56px + var(--safe-top));
+    padding: 3px;
+  }
+
+  .view-btn {
+    padding: 4px 1px 6px;
+    font-size: clamp(9px, 2.6vw, 11px);
+    letter-spacing: 0.01em;
+    text-transform: none;
+  }
+
+  .view-btn::after {
+    left: 22%;
+    right: 22%;
+  }
+
+  /* The language switch moves up beside the weather, so the tools get the whole row. */
+  .bottom-bar .tools .lang-toggle {
+    position: absolute;
+    top: 1px;
+    right: max(6px, env(safe-area-inset-right));
+    height: 27px;
+  }
+
+  .bottom-bar .tools .lang-toggle button {
+    height: 27px;
+    min-width: 36px;
+  }
+}
+
+@media (max-width: 430px) {
+  .tools .report-btn {
+    letter-spacing: 0.04em;
+  }
+
+  .tools .report-btn .report-label {
+    display: none;
+  }
+
+  .tools .report-btn .report-label-short {
+    display: inline;
+  }
+}
+
+@media (max-width: 760px) {
+  .top-left {
+    top: calc(4px + var(--safe-top));
+  }
+}

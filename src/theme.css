@@ -308,6 +308,18 @@
   background: linear-gradient(180deg, #ffd49c, #ffaa55);
 }
 
+/* The flat .btn above would leave the gold button's dark text on a dark panel. */
+.btn-gold {
+  background: linear-gradient(180deg, #ecca8a, #c99a4b);
+  border-color: transparent;
+  color: #1d1406;
+  box-shadow: 0 0 16px rgba(230, 194, 126, 0.28);
+}
+
+.btn-gold:hover:not(:disabled) {
+  background: linear-gradient(180deg, #f4d9a4, #d6aa5c);
+}
+
 .icon-btn {
   border-radius: 50%;
 }

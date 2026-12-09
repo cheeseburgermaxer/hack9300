@@ -221,6 +221,13 @@ export function CityMap(props: CityMapProps) {
     mapRef.current = map
     mapHandle.current = map
     map.on('moveend', () => setCamera({ pitch: map.getPitch(), bearing: map.getBearing() }))
+    // On a phone the open credits line runs under the report list: fold it to its (i) button.
+    map.once('idle', () => {
+      if (!window.matchMedia('(max-width: 760px)').matches) return
+      const credits = map.getContainer().querySelector('.maplibregl-ctrl-attrib.maplibregl-compact')
+      credits?.classList.remove('maplibregl-compact-show')
+      credits?.removeAttribute('open')
+    })
     const canvas = map.getCanvas()
     canvas.tabIndex = -1
     if (canvasRef) canvasRef.current = canvas

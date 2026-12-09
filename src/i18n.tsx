@@ -133,6 +133,7 @@ const bg = {
 
   // Reporting
   report: 'Подай сигнал',
+  reportShort: 'Сигнал',
   reportHint: 'Избери на картата къде е проблемът.',
   cancel: 'Откажи',
   newReport: 'Нов сигнал',
@@ -866,6 +867,7 @@ const en: Dict = {
   issuePhoto: 'Photo attached to the report',
 
   report: 'Report an issue',
+  reportShort: 'Report',
   reportHint: 'Choose the problem’s location on the map.',
   cancel: 'Cancel',
   newReport: 'New report',
