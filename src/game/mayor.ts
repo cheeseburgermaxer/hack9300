@@ -107,6 +107,30 @@ export interface MayorState {
   agenda: number
   /** The week each mayor action was last used (for cooldowns) */
   used: Partial<Record<ActionId, number>>
+  /** Set for the repeatable demo term: the same choices bring the same reports and events */
+  seed?: number
+}
+
+/** Seed of the demo term shown to the jury. */
+export const DEMO_SEED = 9300
+
+/** A repeatable random number generator (mulberry32) for one moment of a seeded game. */
+export function seededRandom(...parts: (number | string)[]) {
+  let h = 2166136261
+  for (const ch of parts.join('|')) h = Math.imul(h ^ ch.charCodeAt(0), 16777619)
+  let a = h >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/** Math.random, or for a seeded (demo) game a generator that repeats for the same week and purpose. */
+export function randomFor(state: Pick<MayorState, 'seed' | 'term' | 'week'>, purpose: string) {
+  return state.seed === undefined ? Math.random : seededRandom(state.seed, state.term, state.week, purpose)
 }
 
 /** Event mood plus the permanent bonus of the policies, minus what the rumours cost. */
@@ -131,7 +155,7 @@ export function approval(issues: Issue[], mood: number) {
 
 /** Taxes for one week: a happier city pays more. Policies can lower taxes and cost upkeep. */
 export function weeklyIncome(approvalValue: number, policies: PolicyId[] = [], power = POWER_START) {
-  const taxes = Math.round(((800 + approvalValue * 20) * taxRate(policies)) / 10) * 10
+  const taxes = Math.round(((700 + approvalValue * 18) * taxRate(policies)) / 10) * 10
   return taxes - policyUpkeep(policies) + powerIncome(power)
 }
 
@@ -157,7 +181,7 @@ const money = (amount: number) => `#eur:${Math.round(amount)}`
 
 // ---------- Term ----------
 
-export function newTerm(issues: Issue[], previous?: MayorState | null): MayorState {
+export function newTerm(issues: Issue[], previous?: MayorState | null, seed = previous?.seed): MayorState {
   const works = (previous?.works ?? []).filter((w) => issues.some((i) => i.id === w.issueId && i.status === 'in_progress'))
   const policies = previous?.policies ?? []
   return withOrphanWorks({
@@ -186,6 +210,7 @@ export function newTerm(issues: Issue[], previous?: MayorState | null): MayorSta
     morale: previous ? clamp100(previous.morale * 0.5 + MORALE_START * 0.5) : MORALE_START,
     agenda: AGENDA,
     used: {},
+    ...(seed === undefined ? {} : { seed }),
   }, issues)
 }
 
@@ -291,7 +316,7 @@ export function planWeek(state: MayorState, issues: Issue[], places: Place[], ra
   }
 
   // New reports from around the city
-  const count = 2 + Math.floor(random() * 3)
+  const count = 3 + Math.floor(random() * 3)
   const add = Array.from({ length: count }, () => randomReport(places, random))
     .filter((r) => r !== null)
     // A cleaning policy prevents half of the litter and greenery problems

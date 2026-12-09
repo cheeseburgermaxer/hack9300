@@ -13,8 +13,8 @@ Dobrich Pulse pairs a civic reporting tool with a city management game and a det
 - **Stats panel** (left), **issue list / details** (right), **toolbar** (bottom) with live clock and Dobrich weather
 - **Bulgarian / English** switch (bottom right)
 - **City news pop-ups** in the style of strategy-game event windows: a drawn illustration, a dated headline, the story, its *effects on the city* and choice buttons. They come from real data: a welcome, a daily briefing, live weather alerts (ice, snow, heavy rain, storms), and changes to reports (fixed, work started, trending, milestones). All news is kept in the **news inbox** (newspaper button), where pop-ups can also be switched off.
-- **Search** (top right): find places and reports by name, even without Bulgarian accents
-- **Quick reporting**: select a nearby landmark, use your location, or place a precise pin. Then choose a category and optionally attach a photo. The form warns about similar reports nearby and lets you support one instead.
+- **Search** (top right): find places and reports by name or description, in Cyrillic or Latin letters (`Dobrich`, `stariya orekh`, `jordan jovkov` all work)
+- **Quick reporting**: select a nearby landmark, use your location, or place a precise pin. Then choose a category, optionally describe the problem in your own words (up to 280 characters, kept in share links) and attach a photo. The form warns about similar reports nearby and lets you support one instead.
 - **Report details**: copy a link to a read-only report snapshot for another device. Photos and later changes stay with the original report.
 - **Places and accessibility**: find OpenStreetMap tags and published access details in a searchable list. Save proposed corrections locally and download them for review.
 - **Keyboard shortcuts** (press `H` or `?`): `1`–`5` views, `N` report, `M` resident/mayor, `E` end the week, `F` search, `B` news, `C` camera, `Esc` close
@@ -25,9 +25,10 @@ Press **M** (or the role button, or "Play as the mayor" in the welcome pop-up). 
 
 - **Budget** starts at 6 000 €. Every report has a repair **cost** and **time** (a street light 450 € / 1 week, a road 2 200 € / 2 weeks…). **Urgent** repairs (from level 2) cost double but finish this week.
 - **Approval** drops for every open problem, more for problems with many votes; repairs underway count half.
-- **End the week** (`E`): repairs finish, taxes come in (more when approval is high), residents file 2–4 new reports and keep voting on old ones.
+- **End the week** (`E`): repairs finish, taxes come in (more when approval is high), residents file 3–5 new reports and keep voting on old ones.
 - **Time controls**: pause / play / fast (`Space` or `P` pauses). With time running, the day bar fills and the week ends by itself; the routine weekly report then goes to the news inbox, while events and level-ups still pop up. Pop-ups and dialogs pause time.
 - **Tutorial**: Vera, the mayor's advisor, guides a new mayor through 4 steps (open a report → start a repair → end a week → reach level 2), with small budget rewards. The part of the screen she talks about pulses. It can be skipped.
+- **Advisor tips**: after the tutorial Vera comes back with one tip when something needs attention (rising scandal, tired crews, a free policy slot, an empty treasury, a report with 30+ votes, unused meetings) and a button that opens the right place. Rules in `src/game/advice.ts`.
 - **Milestones**: finished repairs raise your **level** (1 Newcomer → 5 Legend of Dobrich), kept across terms. Each level brings a grant from the region and unlocks something: urgent repairs, then **policies**, then more policy slots.
 - **Policies** (from level 3): LED lighting, Road crew, Clean city, Open city hall, Lower taxes. Each has a weekly upkeep and an effect (cheaper or faster repairs, fewer reports, more approval).
 - **Voice of the city**: invented residents comment on your repairs, waiting problems and approval. Click a message to open its report.
@@ -35,9 +36,11 @@ Press **M** (or the role button, or "Play as the mayor" in the welcome pop-up). 
 - **City events** pop up as news with choices: a state subsidy, a storm, a festival, a cold snap, a petition, a donation.
 - After 12 weeks the city gives you a **grade**, from *Градът иска промяна* to *Легендарен кмет*. Then start a new term.
 
-The rules are plain functions in `src/game/mayor.ts` and `src/game/progress.ts` (levels, policies, tutorial), easy to tweak. With smart play (most votes per euro first), approval stays around 55–85 %; doing nothing ends at 0 %.
+The rules are plain functions in `src/game/mayor.ts` and `src/game/progress.ts` (levels, policies, tutorial), easy to tweak. With steady play (most votes per euro first) a term ends around 50–85 % approval (median about 65 %); the top grade also needs the mayor's actions, policies and good event choices. Doing nothing ends at 0 %. `node tests/sim.mjs` plays 40 terms per strategy and prints the numbers, and `npm test` keeps them in range.
 
 ### Demo tips for the jury
+
+**Repeatable run:** Settings → *Jury demo* → *Start the demo*. It starts a fresh term from the sample reports with a fixed seed, so the same choices bring the same new reports, votes and city events every time you rehearse or present. Your resident reports are kept.
 
 1. Open the app fresh: the welcome pop-up appears, then a weather alert if it is cold or raining.
 2. Press **N**, click near an existing report: the app warns about it and offers to support it instead.
@@ -85,6 +88,10 @@ Open the address it prints (usually http://localhost:5173).
 
 - Open the map and use **Map time of day** to preview dawn, day, dusk or night. **Live time** follows the sun over Dobrich.
 - At night, moonlight and lit windows preserve facade and roof detail while the satellite imagery darkens and main roads stay readable.
+- The 3D city is lit from the sun's real direction for the chosen time (`src/map/sun.ts`, `mapTime.ts`), and buildings cast shadows on the ground (`shadows.ts`).
+- Life on the map (`src/map/ambience.ts`): traffic on the streets by day, headlights and street lamps at night.
+- Up close in the overview, the blurry aerial photo gets asphalt streets with pavements and centre lines, paved footpaths, grass texture and a dark seam where walls meet the ground (`src/map/ground.ts`).
+- Reports stand on the map as beacons (`src/map/IssueBeacons.tsx`): a pin with the category icon and a beam that grows with the votes.
 - Press **K** while the map is open to enter Photo mode and save a picture. The city still uses the full worker-generated 3D building and tree data.
 - The map can display buildings, reports and places while satellite and street tiles load. Reporting by landmark or current location also works with the map closed.
 

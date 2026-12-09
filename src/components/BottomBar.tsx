@@ -76,7 +76,8 @@ export function BottomBar({ issues, weather, unreadNews, newsOpen, newsButtonRef
           title={reportLabel}
         >
           {reportMode ? <X size={18} /> : <Megaphone size={18} />}
-          <span>{reportLabel}</span>
+          <span className="report-label">{reportLabel}</span>
+          <span className="report-label-short" aria-hidden>{reportMode ? t('cancel') : t('reportShort')}</span>
         </button>}
         <button className={`tool-btn role-btn ${role === 'mayor' ? 'mayor-on' : ''}`} onClick={onToggleRole} title={t('roleHint')} aria-label={t('mayorMode')} aria-pressed={role === 'mayor'}>
           {role === 'mayor' ? <Landmark size={18} /> : <User size={18} />}

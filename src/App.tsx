@@ -611,7 +611,16 @@ export default function App() {
             : <StatsPanel issues={issues} places={places} view={view} />}
         </aside>
         {isMayor && !reportMode && <Suspense fallback={null}><MayorStrip mayor={mayor} clock={clock} /></Suspense>}
-        {isMayor && !reportMode && <Advisor mayor={mayor} onFirstReport={firstMayorIssue ? () => pickIssue(firstMayorIssue) : undefined} />}
+        {isMayor && !reportMode && (
+          <Advisor
+            mayor={mayor}
+            issues={issues}
+            onFirstReport={firstMayorIssue ? () => pickIssue(firstMayorIssue) : undefined}
+            onPolicies={() => setPoliciesOpen(true)}
+            onActions={() => setActionsOpen(true)}
+            onPickIssue={pickIssue}
+          />
+        )}
 
         <aside className="right-column" hidden={pickingOnMap}>
           {pickingLocation ? (
@@ -797,6 +806,14 @@ export default function App() {
           }}
           onNewTerm={() => {
             const result = mayor.restartTerm()
+            if (result) setToast(result)
+            switchRole('mayor')
+            openMap(true)
+            leaveMenu()
+          }}
+          onStartDemo={() => {
+            mayorNews.clear()
+            const result = mayor.startDemo()
             if (result) setToast(result)
             switchRole('mayor')
             openMap(true)

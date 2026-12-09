@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { CATEGORIES, STATUS_COLORS } from '../config'
-import type { Issue, IssueStatus, NewIssue } from '../types'
+import { NOTE_MAX, type Issue, type IssueStatus, type NewIssue } from '../types'
 import { SEED_ISSUES } from './seedIssues'
 
 export interface IssueStore {
@@ -15,6 +15,8 @@ interface MayorIssueStore extends IssueStore {
   setStatus(id: string, status: IssueStatus, prepare?: PrepareWeek, expected?: IssueStatus): boolean
   /** Mayor mode: everything that happens at the end of a week, saved in one write. Returns the new reports. */
   applyWeek(changes: WeekChanges, prepare?: PrepareWeek): Issue[]
+  /** Mayor mode: starts over from these reports (the repeatable demo term). */
+  reset(issues: Issue[], prepare?: PrepareWeek): void
 }
 
 /** Stages the Mayor save and returns a rollback for a failed issue write. */
@@ -69,7 +71,8 @@ function isIssue(value: unknown): value is Issue {
     typeof issue.status === 'string' && Object.hasOwn(STATUS_COLORS, issue.status) &&
     typeof issue.votes === 'number' && Number.isSafeInteger(issue.votes) && issue.votes >= 0 &&
     typeof issue.createdAt === 'string' && Number.isFinite(Date.parse(issue.createdAt)) &&
-    (issue.photo === null || typeof issue.photo === 'string')
+    (issue.photo === null || typeof issue.photo === 'string') &&
+    (issue.note === undefined || (typeof issue.note === 'string' && issue.note.length <= NOTE_MAX))
   )
 }
 
@@ -148,10 +151,12 @@ class LocalIssueStore implements IssueStore {
     return () => this.listeners.delete(listener)
   }
 
-  add(input: NewIssue): Issue {
+  add({ note, ...input }: NewIssue): Issue {
     const { issues, votedIds } = this.load()
+    const text = note?.trim().slice(0, NOTE_MAX)
     const issue: Issue = {
       ...input,
+      ...(text ? { note: text } : {}),
       id: makeIssueId(),
       status: 'new',
       votes: 1,
@@ -182,6 +187,10 @@ class LocalIssueStore implements IssueStore {
     })
     this.update({ issues: [...created, ...changed], votedIds }, prepare, created)
     return created
+  }
+
+  reset(issues: Issue[], prepare?: PrepareWeek) {
+    this.update({ issues: issues.map((issue) => ({ ...issue })), votedIds: [] }, prepare)
   }
 
   setStatus(id: string, status: IssueStatus, prepare?: PrepareWeek, expected?: IssueStatus) {

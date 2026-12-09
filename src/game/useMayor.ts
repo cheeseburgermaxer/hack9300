@@ -7,6 +7,7 @@ import {
   applyChoice,
   approval,
   choiceCost,
+  DEMO_SEED,
   eventNews,
   finishWeek,
   introNews,
@@ -16,6 +17,7 @@ import {
   SCANDAL_MAX,
   newTerm,
   planWeek,
+  randomFor,
   startRepair,
   TERM_WEEKS,
   togglePolicy,
@@ -27,6 +29,7 @@ import { isPolicyId, levelFor, MAX_LEVEL, policySlots, TUTORIAL, tutorialStep, u
 import { playSound } from './sound'
 import { ACTIONS, actionProblem, AGENDA, applyAction, isActionId, MORALE_START, POWER_START, type ActionId } from './actions'
 import { NAMES, type Voice } from './voices'
+import { SEED_ISSUES } from '../data/seedIssues'
 
 const KEY = 'dobrich.mayor.v2'
 const LEGACY_KEY = 'dobrich.mayor.v1'
@@ -81,6 +84,7 @@ function load(): MayorState | null {
       used: raw.used && typeof raw.used === 'object'
         ? Object.fromEntries(Object.entries(raw.used).filter(([id, week]) => isActionId(id) && isCount(week, 1))) as Partial<Record<ActionId, number>>
         : {},
+      ...(isCount(raw.seed) ? { seed: raw.seed } : {}),
     }
   } catch {
     return null
@@ -186,7 +190,7 @@ export function useMayor(
     const liveIssue = store.getAll().find((item) => item.id === issue.id)
     if (!liveIssue || liveIssue.status !== 'new') return 'repairUnavailable'
     if (urgent && !urgentUnlocked(current.level)) return 'urgentLocked'
-    const next = startRepair(current, liveIssue, urgent)
+    const next = startRepair(current, liveIssue, urgent, randomFor(current, `repair:${issue.id}`))
     if (!next) return 'notEnoughMoney'
     try {
       if (!store.setStatus(issue.id, 'in_progress', () => stage(next), 'new')) return 'repairUnavailable'
@@ -209,11 +213,12 @@ export function useMayor(
         update(next)
         return true
       }
-      const plan = planWeek(current, store.getAll(), places)
+      const random = randomFor(current, 'week')
+      const plan = planWeek(current, store.getAll(), places, random)
       let next = current
       let stories: NewsItem[] = []
       store.applyWeek(plan.changes, (after, created) => {
-        const turn = finishWeek(plan, after, created)
+        const turn = finishWeek(plan, after, created, random)
         next = turn.state
         stories = turn.stories
         return stage(next)
@@ -298,7 +303,7 @@ export function useMayor(
       }
       const [kind, option] = choice.split(':')
       if (!isEventKind(kind)) return 'choiceMade'
-      const result = applyChoice(current, kind, option, places)
+      const result = applyChoice(current, kind, option, places, randomFor(current, `choice:${choice}`))
       if (!result) return 'notEnoughMoney'
       if (result.add.length) {
         store.applyWeek({ fix: [], votes: {}, add: result.add }, () => stage(result.state))
@@ -326,6 +331,22 @@ export function useMayor(
     }
   }, [update])
 
+  /**
+   * The repeatable demo term: the sample reports and a fixed seed, so the same choices
+   * bring the same new reports, votes and city events on every run. Starts from level 1
+   * with the tutorial; the resident's own reports are not touched.
+   */
+  const startDemo = useCallback((): MayorResult => {
+    const next = newTerm(SEED_ISSUES, null, DEMO_SEED)
+    try {
+      store.reset(SEED_ISSUES, () => stage(next))
+    } catch (error) {
+      return storageMessage(error)
+    }
+    update(next)
+    return null
+  }, [update])
+
   const liveApproval = approval(issues, state ? moodOf(state) : 0)
   const approvalNow = state?.over ? state.history.at(-1) ?? liveApproval : liveApproval
   return {
@@ -337,6 +358,7 @@ export function useMayor(
     repair,
     endWeek,
     restartTerm,
+    startDemo,
     choose,
     policy,
     act,

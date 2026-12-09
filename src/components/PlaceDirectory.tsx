@@ -5,6 +5,7 @@ import { venueAccessNotes } from '../data/venueAccessNotes'
 import { placeName } from '../geo'
 import { useLang } from '../i18n'
 import type { Place } from '../types'
+import { searchKey } from '../searchText'
 import { Panel } from './Panel'
 
 interface Props {
@@ -22,9 +23,9 @@ export function PlaceDirectory({ places, selected, onSelect }: Props) {
     if (selected) backButton.current?.focus({ preventScroll: true })
   }, [selected])
   const listed = useMemo(() => {
-    const term = query.trim().toLocaleLowerCase(lang)
+    const term = searchKey(query)
     return places
-      .filter((place) => !term || [place.name, place.nameEn, t(`place_${place.kind}`)].some((value) => value?.toLocaleLowerCase(lang).includes(term)))
+      .filter((place) => !term || [place.name, place.nameEn, t(`place_${place.kind}`)].some((value) => value && searchKey(value).includes(term)))
       .sort((a, b) => accessDetailsRank(b) - accessDetailsRank(a) ||
         (placeName(a, lang) ?? '').localeCompare(placeName(b, lang) ?? '', lang))
   }, [lang, places, query, t])

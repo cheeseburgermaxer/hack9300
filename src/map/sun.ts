@@ -1,6 +1,6 @@
 import { CITY } from '../config'
 
-// Solar position for Dobrich, used by the live lighting setting.
+// Solar position for Dobrich: the live lighting, the sun on the 3D city and the building shadows.
 
 const RAD = Math.PI / 180
 const DAY_MS = 86_400_000
@@ -22,4 +22,32 @@ export function sunPosition(date: Date, lat = CITY.center[1], lon = CITY.center[
   // Measured from south towards west; turned into a compass bearing.
   const fromSouth = Math.atan2(Math.sin(h), Math.cos(h) * Math.sin(phi) - Math.tan(dec) * Math.cos(phi))
   return { azimuth: (fromSouth / RAD + 180 + 360) % 360, altitude: altitude / RAD }
+}
+
+export type Moment = 'dawn' | 'day' | 'dusk' | 'night'
+
+/**
+ * Today's moment for a fixed time of day: just after sunrise, solar noon, the last golden light
+ * before sunset, or 21:00. Found by stepping through the day, so it follows the season.
+ */
+export function momentOf(moment: Moment, now = new Date()): Date {
+  const at = (minutes: number) => {
+    const d = new Date(now)
+    d.setHours(0, minutes, 0, 0)
+    return d
+  }
+  if (moment === 'night') return at(21 * 60)
+  let best = at(12 * 60)
+  let bestAlt = -90
+  for (let m = 4 * 60; m <= 21 * 60; m += 5) {
+    const d = at(m)
+    const alt = sunPosition(d).altitude
+    if (moment === 'day' && alt > bestAlt) {
+      best = d
+      bestAlt = alt
+    }
+    if (moment === 'dawn' && alt >= 4) return d
+    if (moment === 'dusk' && m >= 12 * 60 && alt < 3) return d
+  }
+  return best
 }

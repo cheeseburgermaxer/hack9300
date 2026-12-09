@@ -1,4 +1,4 @@
-import { ArrowLeft, CircleCheck, Clock, HardHat, Link, Locate, Lock, MapPin, Megaphone, ThumbsUp, Zap } from 'lucide-react'
+import { ArrowLeft, CircleCheck, Clock, HardHat, Link, Locate, Lock, MapPin, Megaphone, MessageSquareQuote, ThumbsUp, Zap } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { CATEGORIES, STATUS_COLORS } from '../config'
 import { reportLinkHash } from '../data/reportLink'
@@ -121,7 +121,7 @@ export function IssuePanel({ issues, places, onCopyLink, selectedId, sharedIssue
             >
               <CategoryIcon category={i.category} />
               <span className="issue-row-text">
-                <span className="issue-row-title">{issueTitle(i)}</span>
+                <span className="issue-row-title" title={issueTitle(i)}>{issueTitle(i)}</span>
                 <span className="issue-row-meta">
                   <StatusBadge status={i.status} /> · {shortDate(i.createdAt, lang)}
                   {mayor && i.status === 'new' && <span className="cost-chip">{euro(repairPrice(i, false, mayor.state?.policies), lang)}</span>}
@@ -213,6 +213,13 @@ function IssueDetails({
           {t('reported')}: {new Date(issue.createdAt).toLocaleDateString(lang === 'bg' ? 'bg-BG' : 'en-GB')}
         </span>
       </div>
+
+      {issue.note && (
+        <blockquote className="issue-note" lang={/[а-яА-Я]/.test(issue.note) ? 'bg' : undefined}>
+          <MessageSquareQuote size={14} aria-hidden />
+          <p>{issue.note}</p>
+        </blockquote>
+      )}
 
       {mayor && <RepairBox issue={issue} mayor={mayor} onRepair={onRepair} />}
 

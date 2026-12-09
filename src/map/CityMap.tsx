@@ -11,8 +11,11 @@ import { useMotion } from '../motion'
 import type { InfoView, Issue, Lang, Place, PlaceKind } from '../types'
 import { buildingTypeLabel, buildingUseLabel, findDetails, loadBuildingDetails, loadedBuildingDetails, type SelectedBuilding } from '../buildings'
 import type { CityLayer, CityBuildingInfo } from './city3d/CityLayer'
-import { nightForMapTime, type MapTime } from './mapTime'
-import { startNightAmbience } from './nightAmbience'
+import { nightForMapTime, sunForMapTime, type MapTime } from './mapTime'
+import { IssueBeacons } from './IssueBeacons'
+import { startAmbience, type Ambience } from './ambience'
+import { addGround, setGroundVisible } from './ground'
+import { addShadowLayer, SHADOW_LAYER, updateShadows } from './shadows'
 import { createBaseStyle, createLocalStyle, labelField, roadOpacity, satellitePaint } from './mapStyle'
 
 // Vite needs the map's background worker file to be given explicitly.
@@ -53,13 +56,17 @@ function toSelected(b: CityBuildingInfo): SelectedBuilding {
   return { id: b.id, center: b.center, height: b.ridge, minHeight: b.base, areaM2: b.areaM2, rings: [b.ring] }
 }
 
+/** Views where report beacons stand on the map */
+const BEACON_VIEWS: InfoView[] = ['overview', 'issues', 'buildings']
+
 /** Layers shown in each info view. */
 const VISIBLE: Record<string, InfoView[]> = {
   'issues-heat': ['issues'],
   'issues-columns': ['issues'],
-  'issues-glow': ['overview', 'issues'],
-  'issues-dot': ['overview', 'issues', 'buildings'],
-  'issue-selected': ['overview', 'issues', 'buildings'],
+  // Reports stand on the map as beacons (IssueBeacons); the flat dots stay as a hidden fallback.
+  'issues-glow': [],
+  'issues-dot': [],
+  'issue-selected': [],
   'places-dot': ['places', 'accessibility'],
   'places-label': ['places', 'accessibility'],
 }
@@ -162,8 +169,8 @@ export function CityMap(props: CityMapProps) {
   const popupRef = useRef<Popup | null>(null)
   const readyRef = useRef(false)
   const nightRef = useRef(0)
-  const [nightTraffic, setNightTraffic] = useState(() => nightForMapTime(props.time) >= 0.4)
-  const ambienceRef = useRef<ReturnType<typeof startNightAmbience> | null>(null)
+  const sunRef = useRef(sunForMapTime('live'))
+  const ambienceRef = useRef<Ambience | null>(null)
   const synced = useRef<{ props: CityMapProps; lang: Lang; satellite: boolean; night: number } | null>(null)
   const keyboardHintId = useId()
   // Latest props for the map's event handlers (registered once)
@@ -214,6 +221,13 @@ export function CityMap(props: CityMapProps) {
     mapRef.current = map
     mapHandle.current = map
     map.on('moveend', () => setCamera({ pitch: map.getPitch(), bearing: map.getBearing() }))
+    // On a phone the open credits line runs under the report list: fold it to its (i) button.
+    map.once('idle', () => {
+      if (!window.matchMedia('(max-width: 760px)').matches) return
+      const credits = map.getContainer().querySelector('.maplibregl-ctrl-attrib.maplibregl-compact')
+      credits?.classList.remove('maplibregl-compact-show')
+      credits?.removeAttribute('open')
+    })
     const canvas = map.getCanvas()
     canvas.tabIndex = -1
     if (canvasRef) canvasRef.current = canvas
@@ -369,6 +383,11 @@ export function CityMap(props: CityMapProps) {
         },
       })
 
+      // Life on the ground: street detail and building shadows under the night tint, then cars and
+      // street lamps above it (they glow at night), all under the labels and the 3D city.
+      addGround(map, 'night-tint')
+      addShadowLayer(map, 'night-tint')
+      ambienceRef.current = startAmbience(map, 'issues-heat')
       readyRef.current = true
       syncAll()
       if (latest.current.cameraToken) moveCamera(map, latest.current.focus)
@@ -513,8 +532,21 @@ export function CityMap(props: CityMapProps) {
       return `${title} · ${Math.round(b.height)} ${l === 'bg' ? 'м' : 'm'}`
     }
 
+    // Shadows follow the buildings in view: rebuilt when the camera settles somewhere new.
+    let shadowKey = ''
+    map.on('idle', () => {
+      if (!readyRef.current || !map.getLayer(SHADOW_LAYER)) return
+      const c = map.getCenter()
+      const key = `${c.lng.toFixed(4)},${c.lat.toFixed(4)},${map.getZoom().toFixed(1)},${sunRef.current.azimuth.toFixed(0)},${sunRef.current.altitude.toFixed(0)}`
+      if (key === shadowKey) return
+      shadowKey = key
+      updateShadows(map, sunRef.current.azimuth, sunRef.current.altitude)
+    })
+
     return () => {
       disposed = true
+      ambienceRef.current?.stop()
+      ambienceRef.current = null
       clearTimeout(loadTimeout)
       cancelAnimationFrame(frame)
       readyRef.current = false
@@ -569,6 +601,16 @@ export function CityMap(props: CityMapProps) {
     }
     cityRef.current?.setMode(p.view === 'overview' ? 'real' : p.view === 'buildings' ? 'height' : 'muted')
     cityRef.current?.setNight(night)
+    const sun = sunRef.current
+    cityRef.current?.setSun(sun.azimuth, sun.altitude)
+    ambienceRef.current?.setLook(night)
+    const real = p.view === 'overview' && p.detailed
+    setGroundVisible(map, real && Boolean(satelliteRef.current))
+    map.setLayoutProperty(SHADOW_LAYER, 'visibility', real ? 'visible' : 'none')
+    if (previous?.night !== night || before?.time !== p.time) {
+      map.setPaintProperty(SHADOW_LAYER, 'fill-opacity', ['interpolate', ['linear'], ['zoom'], 14.6, 0, 15.1, 0.34 * (1 - night)])
+      updateShadows(map, sun.azimuth, night < 0.9 ? sun.altitude : -1)
+    }
     cityRef.current?.setSelected(p.selectedBuilding ? Number(p.selectedBuilding.id) : null)
     const sat = Boolean(p.detailed && satelliteRef.current)
     if (previous?.satellite !== sat) {
@@ -584,8 +626,7 @@ export function CityMap(props: CityMapProps) {
   useEffect(() => {
     const updateLight = () => {
       nightRef.current = nightForMapTime(props.time)
-      setNightTraffic(nightRef.current >= 0.4)
-      ambienceRef.current?.setLook(nightRef.current)
+      sunRef.current = sunForMapTime(props.time)
       syncAll()
     }
     updateLight()
@@ -595,17 +636,6 @@ export function CityMap(props: CityMapProps) {
     // syncAll reads the latest values from refs.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [props.time])
-
-  useEffect(() => {
-    const map = mapRef.current
-    if (!map || !baseReady || !props.detailed || detailStatus !== 'ready' || !nightTraffic) return
-    const ambience = startNightAmbience(map, nightRef.current, motion !== 'calm')
-    ambienceRef.current = ambience
-    return () => {
-      ambience.stop(mapRef.current === map)
-      ambienceRef.current = null
-    }
-  }, [baseReady, detailStatus, nightTraffic, props.detailed, motion])
 
   useEffect(() => {
     const map = mapRef.current
@@ -717,6 +747,15 @@ export function CityMap(props: CityMapProps) {
   return (
     <>
       <div ref={container} className="city-map" aria-label={t('mapLabel')} role="region" />
+      <IssueBeacons
+        map={mapRef}
+        ready={baseReady}
+        issues={props.issues}
+        selectedId={props.selectedIssueId}
+        visible={BEACON_VIEWS.includes(props.view)}
+        passive={props.reportMode}
+        onSelect={(id) => latest.current.onSelectIssue(id)}
+      />
       {baseReady && <MapControls map={mapRef} pitch={camera.pitch} bearing={camera.bearing} detailed={props.detailed} satellite={satellite} onSatellite={setSatellite} />}
       {baseReady && props.detailed && detailStatus !== 'ready' && (
         <p className="map-detail-notice" role="status">{t(detailStatus === 'loading' ? 'mapDetailLoading' : 'mapDetailError')}</p>

@@ -29,11 +29,16 @@ export interface Issue {
   createdAt: string
   /** Small JPEG as a data URL, or null */
   photo: string | null
+  /** The resident's own words about the problem (optional, at most NOTE_MAX characters) */
+  note?: string
   /** True for the sample reports shipped with the app */
   demo?: boolean
 }
 
-export type NewIssue = Pick<Issue, 'category' | 'lat' | 'lon' | 'photo'>
+export type NewIssue = Pick<Issue, 'category' | 'lat' | 'lon' | 'photo' | 'note'>
+
+/** Longest description a resident can write. */
+export const NOTE_MAX = 280
 
 export type PlaceKind = 'playground' | 'park' | 'bus_stop' | 'school' | 'health' | 'culture' | 'sport'
 
