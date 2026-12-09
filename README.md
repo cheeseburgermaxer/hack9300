@@ -85,6 +85,10 @@ Open the address it prints (usually http://localhost:5173).
 
 - Open the map and use **Map time of day** to preview dawn, day, dusk or night. **Live time** follows the sun over Dobrich.
 - At night, moonlight and lit windows preserve facade and roof detail while the satellite imagery darkens and main roads stay readable.
+- The 3D city is lit from the sun's real direction for the chosen time (`src/map/sun.ts`, `mapTime.ts`), and buildings cast shadows on the ground (`shadows.ts`).
+- Life on the map (`src/map/ambience.ts`): traffic on the streets by day, headlights and street lamps at night.
+- Up close in the overview, the blurry aerial photo gets asphalt streets with pavements and centre lines, paved footpaths, grass texture and a dark seam where walls meet the ground (`src/map/ground.ts`).
+- Reports stand on the map as beacons (`src/map/IssueBeacons.tsx`): a pin with the category icon and a beam that grows with the votes.
 - Press **K** while the map is open to enter Photo mode and save a picture. The city still uses the full worker-generated 3D building and tree data.
 - The map can display buildings, reports and places while satellite and street tiles load. Reporting by landmark or current location also works with the map closed.
 

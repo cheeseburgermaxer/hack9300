@@ -1,4 +1,4 @@
-import { sunPosition } from './sun'
+import { momentOf, sunPosition } from './sun'
 
 export type TimeOfDay = 'dawn' | 'day' | 'dusk' | 'night'
 export type MapTime = 'live' | TimeOfDay
@@ -11,4 +11,9 @@ export function nightForMapTime(time: MapTime, date = new Date()) {
   const { altitude } = sunPosition(date)
   const night = Math.min(1, Math.max(0, (6 - altitude) / 18))
   return Math.round(night * 100) / 100
+}
+
+/** Where the sun stands for the map's time: now in live mode, a typical moment of today for previews. */
+export function sunForMapTime(time: MapTime, date = new Date()) {
+  return sunPosition(time === 'live' ? date : momentOf(time, date))
 }

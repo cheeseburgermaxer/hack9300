@@ -421,6 +421,9 @@ export class CityLayer implements CustomLayerInterface {
   private scale = 1
   private mode = 0
   private night = 0
+  /** Direction towards the sun (x east, y north, z up) and how golden its light is, 0–1 */
+  private sun: [number, number, number] = [-0.24, -0.62, 0.75]
+  private golden = 0
   private hover = -1
   private selected = -1
   private showTrees = true
@@ -509,6 +512,20 @@ export class CityLayer implements CustomLayerInterface {
     if (this.mode === next) return
     this.mode = next
     this.showTrees = mode === 'real'
+    this.map?.triggerRepaint()
+  }
+
+  /** Light the city from the real sun: compass azimuth and altitude in degrees. */
+  setSun(azimuth: number, altitude: number) {
+    // Below the horizon keep a high light from the south-west, so night shapes still read.
+    const alt = altitude < 2 ? 50 : Math.max(8, altitude)
+    const az = altitude < 2 ? 200 : azimuth
+    const r = Math.PI / 180
+    const sun: [number, number, number] = [Math.sin(az * r) * Math.cos(alt * r), Math.cos(az * r) * Math.cos(alt * r), Math.sin(alt * r)]
+    const golden = altitude < 2 ? 0 : Math.min(1, Math.max(0, (16 - altitude) / 14))
+    if (sun.every((v, i) => Math.abs(v - this.sun[i]) < 1e-3) && Math.abs(golden - this.golden) < 1e-3) return
+    this.sun = sun
+    this.golden = golden
     this.map?.triggerRepaint()
   }
 
@@ -688,9 +705,10 @@ export class CityLayer implements CustomLayerInterface {
       gl.useProgram(p.program)
       const u = p.uniforms
       gl.uniformMatrix4fv(u.uMatrix, false, matrix)
-      // Sun from the south-south-west, high in the sky, like the photo underneath.
-      gl.uniform3f(u.uSun, -0.24, -0.62, 0.75)
-      gl.uniform3f(u.uSunColor, 0.56 - 0.46 * dim, 0.52 - 0.39 * dim, 0.44 - 0.22 * dim)
+      // The real sun over Dobrich (setSun): long warm light in the morning and evening.
+      gl.uniform3f(u.uSun, this.sun[0], this.sun[1], this.sun[2])
+      const gold = this.golden * (1 - dim)
+      gl.uniform3f(u.uSunColor, (0.56 - 0.46 * dim) * (1 + 0.12 * gold), (0.52 - 0.39 * dim) * (1 - 0.08 * gold), (0.44 - 0.22 * dim) * (1 - 0.32 * gold))
       gl.uniform3f(u.uSky, 0.55 - 0.24 * dim, 0.6 - 0.20 * dim, 0.67 - 0.10 * dim)
       gl.uniform3f(u.uBounce, 0.43 - 0.25 * dim, 0.41 - 0.20 * dim, 0.38 - 0.10 * dim)
       gl.uniform3f(u.uCamera, this.camera[0], this.camera[1], this.camera[2])
