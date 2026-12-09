@@ -17,16 +17,20 @@
   text-transform: none;
 }
 
-/* In the narrow side panel, long names ("Обществено мнение") wrap instead of being cut. */
-.city-meters:not(.compact) .meter-label {
+/* Long names ("Обществено мнение") wrap instead of being cut. */
+.city-meters .meter-label {
   padding-top: 3px;
   line-height: 1.15;
   white-space: normal;
   overflow-wrap: anywhere;
 }
 
-.city-meters:not(.compact) .meter-value {
+.city-meters .meter-value {
   padding-top: 2px;
+}
+
+.city-meters .meter-head {
+  align-items: flex-start;
 }
 
 .city-meters:not(.compact) .meter-note {

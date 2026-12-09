@@ -403,3 +403,11 @@
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
+
+/* The page never scrolls. `hidden` still lets focus() and scrollIntoView() shift the
+   whole app (leaving a black strip at the bottom); `clip` does not. */
+#root,
+.app {
+  overflow: hidden;
+  overflow: clip;
+}

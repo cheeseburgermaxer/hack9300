@@ -32,3 +32,18 @@ test('the jury demo term repeats: same seed and choices give the same week', asy
   assert.equal(M.newTerm(SEED_ISSUES, null).seed, undefined)
   assert.equal(M.newTerm(SEED_ISSUES, state).seed, M.DEMO_SEED)
 })
+
+test('after the tutorial the advisor points at the most urgent thing', async () => {
+  const M = await import('../src/game/mayor.ts')
+  const { adviceFor } = await import('../src/game/advice.ts')
+  const { SEED_ISSUES } = await import('../src/data/seedIssues.ts')
+  const base = { ...M.newTerm(SEED_ISSUES, null), tutorial: null, week: 2 }
+  assert.equal(adviceFor({ ...base, tutorial: 0 }, SEED_ISSUES), null)
+  assert.equal(adviceFor({ ...base, scandal: 60 }, SEED_ISSUES)?.id, 'scandal')
+  assert.equal(adviceFor({ ...base, level: 3 }, SEED_ISSUES)?.id, 'policySlot')
+  assert.equal(adviceFor({ ...base, budget: 0 }, SEED_ISSUES)?.id, 'broke')
+  const loud = SEED_ISSUES.map((issue) => issue.id === 'demo-13' ? { ...issue, votes: 40 } : issue)
+  assert.deepEqual(adviceFor(base, loud), { id: 'loud', action: 'issue', issueId: 'demo-13', votes: 40 })
+  assert.equal(adviceFor({ ...base, week: 3 }, SEED_ISSUES)?.id, 'meetings')
+  assert.equal(adviceFor({ ...base, over: true, scandal: 90 }, SEED_ISSUES), null)
+})

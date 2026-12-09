@@ -28,6 +28,7 @@ Press **M** (or the role button, or "Play as the mayor" in the welcome pop-up). 
 - **End the week** (`E`): repairs finish, taxes come in (more when approval is high), residents file 3–5 new reports and keep voting on old ones.
 - **Time controls**: pause / play / fast (`Space` or `P` pauses). With time running, the day bar fills and the week ends by itself; the routine weekly report then goes to the news inbox, while events and level-ups still pop up. Pop-ups and dialogs pause time.
 - **Tutorial**: Vera, the mayor's advisor, guides a new mayor through 4 steps (open a report → start a repair → end a week → reach level 2), with small budget rewards. The part of the screen she talks about pulses. It can be skipped.
+- **Advisor tips**: after the tutorial Vera comes back with one tip when something needs attention (rising scandal, tired crews, a free policy slot, an empty treasury, a report with 30+ votes, unused meetings) and a button that opens the right place. Rules in `src/game/advice.ts`.
 - **Milestones**: finished repairs raise your **level** (1 Newcomer → 5 Legend of Dobrich), kept across terms. Each level brings a grant from the region and unlocks something: urgent repairs, then **policies**, then more policy slots.
 - **Policies** (from level 3): LED lighting, Road crew, Clean city, Open city hall, Lower taxes. Each has a weekly upkeep and an effect (cheaper or faster repairs, fewer reports, more approval).
 - **Voice of the city**: invented residents comment on your repairs, waiting problems and approval. Click a message to open its report.
