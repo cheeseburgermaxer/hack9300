@@ -410,7 +410,7 @@ button[aria-disabled='true'] {
 
 .filters {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(124px, 1.2fr);
   gap: 6px;
   margin-bottom: 8px;
 }
@@ -478,14 +478,18 @@ select option {
 }
 
 .issue-row-title {
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 14px;
+  line-height: 1.3;
 }
 
 .issue-row-meta {
-  font-size: 12px;
-  color: var(--text-dim);
+  font-size: 13px;
+  color: #bac5d2;
 }
 
 .issue-row-votes {
@@ -1472,6 +1476,106 @@ select option {
 .news-option:focus-visible {
   border-color: var(--gold);
   background: #534126;
+}
+
+/* The one obvious next step: solid amber */
+.news-option.primary {
+  min-height: 48px;
+  border-color: #ffc477;
+  background: linear-gradient(180deg, #ffc477, #f29b3f);
+  color: #1b1209;
+  box-shadow: 0 6px 20px rgba(255, 150, 60, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.news-option.primary svg {
+  color: #1b1209;
+}
+
+.news-option.primary .news-option-hint {
+  color: rgba(27, 18, 9, 0.72);
+}
+
+.news-option.primary:hover,
+.news-option.primary:focus-visible {
+  border-color: #ffe0a8;
+  background: linear-gradient(180deg, #ffd596, #ffab52);
+}
+
+/* Weekly report: its results first, in large numbers */
+.news-modal.news-week {
+  width: min(620px, 100%);
+}
+
+.news-week .news-art {
+  height: 110px;
+}
+
+.news-headline {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 4px 0 12px;
+}
+
+.news-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(217, 178, 106, 0.22);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.news-stat-label {
+  min-height: 2.6em;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.news-stat strong {
+  font-family: var(--font-mono);
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.news-stat.tone-good strong { color: #8be59a; }
+.news-stat.tone-bad strong { color: #ff8f80; }
+.news-stat.tone-good { border-color: rgba(123, 224, 138, 0.3); background: rgba(123, 224, 138, 0.06); }
+.news-stat.tone-bad { border-color: rgba(255, 122, 107, 0.35); background: rgba(255, 122, 107, 0.07); }
+
+.news-stat-from {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.news-stat-from em {
+  font-style: normal;
+  font-weight: 600;
+}
+
+.news-stat.tone-good .news-stat-from em { color: #8be59a; }
+.news-stat.tone-bad .news-stat-from em { color: #ff8f80; }
+
+@media (max-width: 760px) {
+  .news-headline {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .news-stat {
+    padding: 8px;
+  }
+
+  .news-stat strong {
+    font-size: 18px;
+  }
 }
 
 .news-modal :focus-visible {
@@ -2478,7 +2582,8 @@ select option {
 
 .work-row {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  min-height: 44px;
   align-items: center;
   gap: 7px;
   width: 100%;
@@ -2497,12 +2602,22 @@ select option {
 }
 
 .work-title {
-  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: normal;
+  font-size: 12.5px;
   line-height: 1.3;
 }
 
 .work-due {
-  grid-column: 2;
+  grid-column: 3;
+  padding: 2px 6px;
+  border-radius: 9px;
+  background: rgba(255, 176, 32, 0.1);
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -2690,6 +2805,55 @@ select option {
 .repair-reason {
   margin: 6px 0 0;
   color: var(--danger);
+}
+
+/* Before level 2 there is one choice: one wide amber button with price and timing. */
+.repair-single .repair-options {
+  grid-template-columns: 1fr;
+}
+
+.repair-single .btn-standard:not([aria-disabled='true']) {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: 'title price' 'time price';
+  align-items: center;
+  min-height: 48px;
+  padding: 8px 14px;
+  border-color: #ffc477;
+  background: linear-gradient(180deg, #ffc477, #f29b3f);
+  color: #1b1209;
+  box-shadow: 0 6px 18px rgba(255, 150, 60, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.repair-single .btn-standard:not([aria-disabled='true']):hover {
+  background: linear-gradient(180deg, #ffd596, #ffab52);
+}
+
+.repair-single .btn-standard .repair-action-title {
+  grid-area: title;
+  min-height: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.repair-single .btn-standard:not([aria-disabled='true']) strong {
+  grid-area: price;
+  color: #1b1209;
+  font-size: 17px;
+}
+
+.repair-single .btn-standard:not([aria-disabled='true']) .repair-timing {
+  grid-area: time;
+  color: rgba(27, 18, 9, 0.72);
+}
+
+.repair-locked-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--text-dim);
 }
 
 .btn-urgent {
@@ -2883,6 +3047,14 @@ select option {
 .milestone p {
   margin: 0;
   line-height: 1.35;
+}
+
+.milestone-count {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--warm);
+  font-variant-numeric: tabular-nums;
 }
 
 .policies-btn {
@@ -3311,8 +3483,8 @@ button.voice-row:hover {
   }
 }
 
-body[data-tutorial='select'] .issue-list,
-body[data-tutorial='repair'] .repair-box:not(.repair-done, .repair-underway),
+body[data-tutorial='select'] .issue-row.is-suggested,
+body[data-tutorial='repair'] .btn-standard:not([aria-disabled='true']),
 body[data-tutorial='week'] .time-buttons,
 body[data-tutorial='week'] .end-week-btn,
 body[data-tutorial='week'] .strip-play,
@@ -3340,7 +3512,7 @@ body[data-tutorial='level'] .milestone {
 
 @media (max-width: 760px) {
   .mayor-strip {
-    grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto auto;
   }
 
   .strip-play {
@@ -3402,8 +3574,8 @@ body[data-tutorial='level'] .milestone {
     animation: none;
   }
 
-:root[data-motion='calm'] body[data-tutorial] .issue-list,
-:root[data-motion='calm'] body[data-tutorial] .repair-box,
+:root[data-motion='calm'] body[data-tutorial] .issue-row,
+:root[data-motion='calm'] body[data-tutorial] .repair-action,
 :root[data-motion='calm'] body[data-tutorial] .time-buttons,
 :root[data-motion='calm'] body[data-tutorial] .end-week-btn,
 :root[data-motion='calm'] body[data-tutorial] .strip-play,
@@ -3411,9 +3583,8 @@ body[data-tutorial='level'] .milestone {
     animation: none !important;
   }
 
-:root[data-motion='calm'] body[data-tutorial='select'] .issue-list,
-:root[data-motion='calm'] body[data-tutorial='repair'] .repair-box:not(.repair-done,
-:root[data-motion='calm'] .repair-underway),
+:root[data-motion='calm'] body[data-tutorial='select'] .issue-row.is-suggested,
+:root[data-motion='calm'] body[data-tutorial='repair'] .btn-standard:not([aria-disabled='true']),
 :root[data-motion='calm'] body[data-tutorial='week'] .time-buttons,
 :root[data-motion='calm'] body[data-tutorial='week'] .end-week-btn,
 :root[data-motion='calm'] body[data-tutorial='week'] .strip-play,
@@ -3449,8 +3620,17 @@ body[data-tutorial='level'] .milestone {
     gap: 6px;
   }
 
-  .strip-money svg,
-  .strip-approval svg {
+  /* Narrow phones: the week is on the office button; money and approval keep their room. */
+  .mayor-strip .strip-week {
+    display: none;
+  }
+
+  .mayor-strip .end-week-btn {
+    padding-inline: 9px;
+    font-size: 13px;
+  }
+
+  .strip-money svg {
     display: none;
   }
 }
@@ -4199,4 +4379,59 @@ body[data-tutorial='level'] .milestone {
     top: 200px;
     bottom: auto;
   }
+}
+
+/* Tutorial: while the step is "pick a report" or "start the repair", that is the strongest
+   button on screen; End week steps back to an outline until its own step. */
+body:is([data-tutorial='select'], [data-tutorial='repair']) .end-week-btn:not([aria-disabled='true']) {
+  background: rgba(255, 154, 60, 0.06);
+  color: #ffb35c;
+  box-shadow: none;
+}
+
+.advisor .btn-gold {
+  min-height: 36px;
+  border-color: #ffc477;
+  background: linear-gradient(180deg, #ffc477, #f29b3f);
+  color: #1b1209;
+  box-shadow: 0 6px 18px rgba(255, 150, 60, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.repair-after {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 5px 2px 0;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.repair-after .down {
+  color: #ff9a7a;
+}
+
+.repair-after .up {
+  color: #7ee0a3;
+}
+
+.suggested-tag {
+  justify-self: start;
+  width: fit-content;
+  margin-top: 2px;
+  padding: 1px 7px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #ffc477, #f29b3f);
+  color: #1b1209;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+/* The opening briefing: three tiles, the term at a glance */
+.news-mayorIntro .news-headline {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.news-mayorIntro .news-stat-label {
+  min-height: 0;
 }

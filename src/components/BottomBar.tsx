@@ -1,4 +1,4 @@
-import { Camera, CircleQuestionMark, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, Landmark, LocateFixed, Map as MapIcon, Megaphone, Moon, Newspaper, Sun, User, X } from 'lucide-react'
+import { ArrowLeftRight, Camera, CircleQuestionMark, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, Landmark, LocateFixed, Map as MapIcon, Megaphone, Moon, Newspaper, Sun, User, X } from 'lucide-react'
 import { useEffect, useState, type Ref } from 'react'
 import { weatherKind, type Weather } from '../hooks/useWeather'
 import { useLang } from '../i18n'
@@ -79,9 +79,19 @@ export function BottomBar({ issues, weather, unreadNews, newsOpen, newsButtonRef
           <span className="report-label">{reportLabel}</span>
           <span className="report-label-short" aria-hidden>{reportMode ? t('cancel') : t('reportShort')}</span>
         </button>}
-        <button className={`tool-btn role-btn ${role === 'mayor' ? 'mayor-on' : ''}`} onClick={onToggleRole} title={t('roleHint')} aria-label={t('mayorMode')} aria-pressed={role === 'mayor'}>
-          {role === 'mayor' ? <Landmark size={18} /> : <User size={18} />}
-          <span>{t(role)}</span>
+        {/* Switches between playing as mayor and as a resident; the label says where it takes you */}
+        <button
+          className={`tool-btn role-btn ${role === 'mayor' ? 'mayor-on' : ''}`}
+          onClick={onToggleRole}
+          title={t(role === 'mayor' ? 'roleToResident' : 'roleToMayor')}
+          aria-label={t(role === 'mayor' ? 'roleToResident' : 'roleToMayor')}
+        >
+          <span className="role-icons" aria-hidden>
+            {role === 'mayor' ? <Landmark size={16} /> : <User size={16} />}
+            <ArrowLeftRight size={11} className="role-swap" />
+          </span>
+          <span className="role-name" aria-hidden>{t(role)}</span>
+          <span className="role-caption" aria-hidden>{t('roleShort')}</span>
         </button>
         <button
           ref={newsButtonRef}

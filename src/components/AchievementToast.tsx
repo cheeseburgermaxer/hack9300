@@ -5,17 +5,17 @@ import { useLang } from '../i18n'
 import './collection.css'
 
 /** "A new star in your Collection": a banner that drops in at the top when an achievement unlocks. */
-export function AchievementToast() {
+export function AchievementToast({ hold = false }: { /** Wait while a window (like the intro) is open */ hold?: boolean }) {
   const { t } = useLang()
   const [queue, setQueue] = useState<AchievementId[]>([])
-  const current = queue[0]
+  const current = hold ? undefined : queue[0]
 
   useEffect(() => onUnlock((id) => setQueue((q) => [...q, id])), [])
 
   useEffect(() => {
     if (!current) return
     playSound('success')
-    const timer = setTimeout(() => setQueue((q) => q.slice(1)), 4600)
+    const timer = setTimeout(() => setQueue((q) => q.slice(1)), 2800)
     return () => clearTimeout(timer)
   }, [current])
 

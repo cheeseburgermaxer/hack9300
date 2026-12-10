@@ -15,10 +15,12 @@ interface PanelProps {
   /** With collapsible: start closed until the user opens it */
   startClosed?: boolean
   focusHeading?: boolean
+  /** Name of the close button (default "Close") */
+  closeLabel?: string
 }
 
 /** The dark glass window used for every panel, with a header bar like a city-builder info window. */
-export function Panel({ title, icon, className = '', children, onClose, collapsible, rememberAs, startClosed, focusHeading }: PanelProps) {
+export function Panel({ title, icon, className = '', children, onClose, collapsible, rememberAs, startClosed, focusHeading, closeLabel }: PanelProps) {
   const { t } = useLang()
   const [open, setOpenState] = useState(() => {
     const saved = rememberAs ? readSaved(rememberAs) : null
@@ -45,7 +47,11 @@ export function Panel({ title, icon, className = '', children, onClose, collapsi
 
   return (
     <section className={`panel ${className}`} aria-labelledby={titleId}>
-      <header className="panel-header">
+      {/* A collapsible panel opens and closes from anywhere on its header bar (the arrow is the keyboard control). */}
+      <header
+        className={`panel-header ${collapsible ? 'panel-header-toggle' : ''}`}
+        onClick={collapsible ? (e) => { if (!(e.target as HTMLElement).closest('button, a, input, select')) setOpen((isOpen) => !isOpen) } : undefined}
+      >
         {icon && <span className="panel-icon" aria-hidden="true">{icon}</span>}
         <h2 id={titleId} ref={heading} tabIndex={focusHeading ? -1 : undefined}>{title}</h2>
         {collapsible && (
@@ -61,7 +67,7 @@ export function Panel({ title, icon, className = '', children, onClose, collapsi
           </button>
         )}
         {onClose && (
-          <button type="button" className="icon-btn" onClick={onClose} aria-label={t('close')} title={t('close')}>
+          <button type="button" className="icon-btn panel-close" onClick={onClose} aria-label={closeLabel ?? t('close')} title={closeLabel ?? t('close')}>
             <X size={16} aria-hidden="true" />
           </button>
         )}

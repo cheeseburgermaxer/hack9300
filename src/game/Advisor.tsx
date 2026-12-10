@@ -1,7 +1,8 @@
-import { Gift, Lightbulb, X } from 'lucide-react'
+import { ChevronDown, Gift, Lightbulb, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useLang, type TKey } from '../i18n'
 import type { Issue } from '../types'
+import { districtName } from './districts'
 import { adviceFor, type Tip } from './advice'
 import { euro } from './mayor'
 import { TUTORIAL } from './progress'
@@ -22,6 +23,9 @@ export function Advisor({ mayor, issues, onFirstReport, onPolicies, onActions, o
   const { t, tf, lang } = useLang()
   const state = mayor.state
   const step = state && !state.over ? state.tutorial : null
+  // Phones: after the first step the advisor folds to one line until tapped.
+  const [unfolded, setUnfolded] = useState<number | null>(null)
+  const folded = step !== null && step > 0 && unfolded !== step
 
   useEffect(() => {
     if (step === null) return
@@ -36,14 +40,28 @@ export function Advisor({ mayor, issues, onFirstReport, onPolicies, onActions, o
   }
   const { reward } = TUTORIAL[step]
   return (
-    <aside className="advisor" aria-label={t('tutAdvisor')}>
+    <aside className={`advisor ${folded ? 'is-folded' : ''}`} aria-label={t('tutAdvisor')}>
       <span className="advisor-avatar" aria-hidden>{lang === 'bg' ? 'В' : 'V'}</span>
       <div className="advisor-body">
         <p className="advisor-name">
           <b>{t('tutAdvisor')}</b>
           <span>{tf('tutStep', { n: step + 1, total: TUTORIAL.length })}</span>
         </p>
-        <p className="advisor-text" aria-live="polite">{t(`tut_${step}` as TKey)}</p>
+        <p className="advisor-text" aria-live="polite">
+          <span className="advisor-full">{t(`tut_${step}` as TKey)}</span>
+          <span className="advisor-short">{t(`tutShort_${step}` as TKey)}</span>
+        </p>
+        {step > 0 && (
+          <button
+            type="button"
+            className="advisor-unfold"
+            onClick={() => setUnfolded(folded ? step : null)}
+            aria-expanded={!folded}
+            aria-label={t(folded ? 'advisorMore' : 'advisorLess')}
+          >
+            <ChevronDown size={18} aria-hidden />
+          </button>
+        )}
         {step === 0 && onFirstReport && (
           <button type="button" className="btn btn-small btn-gold" onClick={onFirstReport}>{t('firstMayorReport')}</button>
         )}
@@ -77,7 +95,9 @@ function AdvisorTip({ tip, issues, onPolicies, onActions, onPickIssue }: {
   if (!tip || closed.includes(tip.id)) return null
   const issue = tip.issueId ? issues.find((item) => item.id === tip.issueId) : undefined
   if (tip.action === 'issue' && !issue) return null
-  const text = tip.id === 'loud' && issue ? tf('tip_loud', { title: issueTitle(issue), votes: tip.votes ?? issue.votes }) : t(`tip_${tip.id}` as TKey)
+  const text = tip.id === 'loud' && issue ? tf('tip_loud', { title: issueTitle(issue), votes: tip.votes ?? issue.votes })
+    : tip.id === 'district' && tip.district ? tf('tip_district', { district: t(districtName(tip.district)), n: tip.open ?? 0 })
+    : t(`tip_${tip.id}` as TKey)
   const go = () => {
     setClosed((list) => [...list, tip.id])
     if (tip.action === 'policies') onPolicies()

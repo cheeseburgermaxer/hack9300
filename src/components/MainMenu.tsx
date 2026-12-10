@@ -9,6 +9,7 @@ import type { Role } from '../types'
 import { ACHIEVEMENTS, useAchievements } from '../game/achievements'
 import { Constellation, type GlyphName } from './Constellation'
 import { Starfield } from './Starfield'
+import { MenuSkyline } from './MenuSkyline'
 import { useWeatherFx } from '../fx/weatherEffects'
 import './menu.css'
 
@@ -38,7 +39,7 @@ interface Item {
   hint?: string
   /** Leaves the menu with a short transition */
   leaves?: boolean
-  accent?: 'gold'
+  accent?: 'gold' | 'pale'
   run: () => void
 }
 
@@ -96,7 +97,7 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
       ? [{ id: 'resume', glyph: 'resume' as const, label: t('menuResume'), hint: `${t('menuResumeHint')} · ${tf('menuNowAs', { role: t(role) })}`, leaves: true, run: onResume }]
       : []),
     { id: 'mayor', glyph: 'mayor', label: t('menuPlay'), hint: playHint, leaves: true, accent: 'gold', run: state?.over ? onNewTerm : onPlay },
-    { id: 'explore', glyph: 'explore', label: t('menuExplore'), hint: t('menuExploreHint'), leaves: true, run: onExplore },
+    { id: 'explore', glyph: 'explore', label: t('menuExplore'), hint: t('menuExploreHint'), leaves: true, accent: 'pale', run: onExplore },
     ...(started && !state?.over
       ? [{ id: 'newTerm', glyph: 'newTerm' as const, label: t('menuNewTerm'), hint: t('menuNewTermHint'), run: () => setScreen('confirmTerm') }]
       : []),
@@ -156,8 +157,11 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
       <div className="nx-shade" aria-hidden />
       <Starfield density={mode === 'start' ? 1 : 0.6} animated={mode === 'start' && !launch} />
       <div className="nx-horizon" aria-hidden />
+      {mode === 'start' && <MenuSkyline />}
 
       <div className="nx-column">
+        {/* Phones scroll this part; the footer stays its own row below it. */}
+        <div className="nx-scroll">
         <header className="nx-brand">
           <p className="nx-coords" aria-hidden>
             <span>43°34′ N</span><i /><span>27°50′ E</span><i /><span>{t('cityCode')}</span>
@@ -166,7 +170,12 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
             <TitleWords text={t('appName')} />
           </h1>
           <PulseLine />
-          {screen === 'main' && <p className="nx-tagline">{t('menuIntro')}</p>}
+          {screen === 'main' && (
+            <p className="nx-tagline">
+              <span className="nx-tagline-long">{t('menuIntro')}</span>
+              <span className="nx-tagline-short">{t('menuIntroShort')}</span>
+            </p>
+          )}
         </header>
 
         {screen === 'main' && (
@@ -220,6 +229,8 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
                   <li>{t('howMayor4')}</li>
                   <li>{t('howMayor5')}</li>
                   <li>{t('howMayor6')}</li>
+                  <li>{t('howMayor7')}</li>
+                  <li>{t('howMayor8')}</li>
                 </ol>
               </section>
             </div>
@@ -326,6 +337,8 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
             </div>
           </SubScreen>
         )}
+
+        </div>
 
         <footer className="nx-footer">
           <div className="nx-footer-toggles">

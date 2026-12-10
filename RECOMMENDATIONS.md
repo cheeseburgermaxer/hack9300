@@ -26,17 +26,17 @@
 
 ## Mayor mode
 
-- Add a weekly budget ledger so players can see what they spent on repairs and events and what came in through taxes.
 - Give each term a recap that can be shared, with approval by week, repairs completed, and decisions made.
+- Colour the districts on the map itself (an info view like the heat map), not only in the mayor panel.
+- Add a bold level-5 policy to go with the participatory budget.
 
 ## Mayor progress features · Follow-up ideas
 
-- Show districts (Север, Дружба, Център…) with their own approval, so players see *where* the city is unhappy, like a city builder's info view.
-- Add one or two policies for levels 4–5 that change the rules more boldly, for example a participatory budget where residents vote on one repair each week.
 - Run the Codex polish pass on the levels, policies, time controls and city voices once Codex is available again (it hit its usage limit during this pass).
 
 ## Done since the last review
 
+- Weekly council goals with rewards, the eight real districts of Dobrich with their own mood and protests, a weekly money ledger, the participatory budget policy (level 4), and the full mayor panel on phones.
 - Repeatable jury demo: Settings → *Start the jury demo* begins a term with the same reports, weekly events and repair outcomes every time, and an empty news inbox.
 - The advisor returns with weekly tips (scandal, low morale, unused policy slot, money running out, a loud report, unused city meeting) and a button that opens the right screen.
 - Search matches Latin spellings and loose transliterations ("stambolijski", "shtastlivetsa"), and report descriptions.

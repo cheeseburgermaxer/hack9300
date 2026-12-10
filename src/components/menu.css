@@ -80,6 +80,117 @@
   pointer-events: none;
 }
 
+/* A low moon over the town */
+.nx-moon {
+  position: absolute;
+  top: 14vh;
+  right: 16vw;
+  width: 74px;
+  height: 74px;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 36%, #fffaf0 0%, #f3e6c8 45%, #d9c49a 100%);
+  box-shadow: 0 0 40px 8px rgba(255, 236, 190, 0.28), 0 0 160px 60px rgba(255, 210, 140, 0.08);
+  pointer-events: none;
+  animation: nx-fade 2.4s ease-out both;
+}
+
+.nx-moon::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  /* Faint craters */
+  background:
+    radial-gradient(circle at 62% 58%, rgba(170, 150, 110, 0.35) 0 9%, transparent 10%),
+    radial-gradient(circle at 34% 64%, rgba(170, 150, 110, 0.25) 0 6%, transparent 7%),
+    radial-gradient(circle at 56% 28%, rgba(170, 150, 110, 0.22) 0 5%, transparent 6%);
+}
+
+@media (max-width: 760px) {
+  .nx-moon {
+    display: none;
+  }
+}
+
+/* The night town along the bottom of the title screen */
+.nx-skyline {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: min(100vw, 1600px);
+  height: min(46vh, 460px);
+  z-index: -1;
+  pointer-events: none;
+  /* Fades into the dark behind the menu column */
+  mask-image: linear-gradient(90deg, transparent 0%, transparent 34%, rgba(0, 0, 0, 0.5) 46%, #000 60%);
+  animation: nx-rise 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.nx-skyline svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.nx-win {
+  fill: #ffcf7a;
+  opacity: 0.85;
+}
+
+.nx-win-1 { fill: #ffe4a8; }
+.nx-win-2 { fill: #ffb35c; }
+.nx-win-4 { fill: #cfe9ff; opacity: 0.6; }
+
+.nx-win-0 { animation: nx-flicker 9s 0.5s infinite; }
+.nx-win-1 { animation: nx-flicker 12s 3s infinite; }
+.nx-win-2 { animation: nx-flicker 7s 1.5s infinite; }
+.nx-win-3 { animation: nx-flicker 14s 6s infinite; }
+.nx-win-4 { animation: nx-flicker 10s 4s infinite; }
+.nx-win-5 { animation: nx-flicker 16s 8s infinite; }
+
+.nx-clock {
+  fill: #fff3c4;
+  filter: drop-shadow(0 0 6px rgba(255, 230, 160, 0.9));
+}
+
+.nx-beacon {
+  fill: #ff4d3d;
+  animation: nx-beacon 2.2s ease-in-out infinite;
+}
+
+@keyframes nx-flicker {
+  0%, 44% { opacity: 0.85; }
+  46%, 70% { opacity: 0.08; }
+  72%, 100% { opacity: 0.85; }
+}
+
+@keyframes nx-beacon {
+  0%, 100% { opacity: 1; filter: drop-shadow(0 0 5px #ff4d3d); }
+  50% { opacity: 0.25; filter: none; }
+}
+
+@keyframes nx-rise {
+  from { opacity: 0; transform: translateY(24px); }
+}
+
+:root[data-motion='calm'] .nx-skyline,
+:root[data-motion='calm'] .nx-win,
+:root[data-motion='calm'] .nx-beacon {
+  animation: none;
+}
+
+/* Phones: the options fill the screen; the town would sit behind the words. */
+@media (max-width: 760px) {
+  .nx-skyline {
+    display: none;
+  }
+}
+
+.nx-scroll {
+  display: contents;
+}
+
 .nx-column {
   position: relative;
   display: flex;
@@ -185,7 +296,7 @@
   margin: 18px 0 0;
   font-size: 15px;
   line-height: 1.6;
-  color: var(--nx-dim);
+  color: #c9c0b2;
   animation: nx-rise 0.9s 0.65s cubic-bezier(0.2, 0.7, 0.1, 1) both;
 }
 
@@ -222,6 +333,72 @@
 
 .nx-gold {
   --glow: var(--nx-gold);
+  margin-bottom: 6px;
+}
+
+/* The main choice is a real button: a warm amber pill with dark text. */
+.nx-gold .nx-label {
+  padding: 13px 26px 13px 28px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffc477, #ffa94a);
+  color: #17110b;
+  font-weight: 700;
+  box-shadow: 0 8px 26px rgba(255, 150, 60, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.nx-gold .nx-label::after {
+  display: none;
+}
+
+.nx-item.nx-gold:is(:hover, :focus) .nx-label {
+  letter-spacing: 0.16em;
+  transform: translateX(4px);
+  text-shadow: none;
+  background: linear-gradient(180deg, #ffd596, #ffb35c);
+  box-shadow: 0 10px 34px rgba(255, 160, 70, 0.5), 0 0 0 3px rgba(255, 210, 122, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+/* The second way in (as a resident): a pale label with a thin outline, clearly a door too. */
+.nx-pale {
+  margin-bottom: 4px;
+}
+
+.nx-pale .nx-label {
+  padding: 9px 22px 9px 24px;
+  border: 1px solid rgba(228, 218, 201, 0.35);
+  border-radius: 999px;
+  color: #e4dac9;
+}
+
+.nx-pale .nx-label::after {
+  display: none;
+}
+
+.nx-item.nx-pale:is(:hover, :focus) .nx-label {
+  border-color: rgba(228, 218, 201, 0.75);
+  background: rgba(228, 218, 201, 0.06);
+}
+
+.nx-pale .nx-hint {
+  padding-left: 24px;
+}
+
+/* Its hint is always shown, so focusing it never moves the rows below. */
+.nx-gold .nx-hint {
+  padding-left: 28px;
+  opacity: 1;
+  max-height: 3.2em;
+  transform: none;
+  color: #c9c0b2;
+}
+
+.nx-gold .nx-text {
+  gap: 8px;
+}
+
+.nx-list:has(.nx-item:hover) .nx-gold:not(:hover),
+.nx-list:has(.nx-item:focus) .nx-gold:not(:focus):not(:hover) {
+  color: var(--nx-dim);
 }
 
 .nx-glyph-wrap {
@@ -279,7 +456,7 @@
   font-weight: 500;
   font-size: clamp(17px, 1.7vw, 22px);
   text-transform: uppercase;
-  letter-spacing: 0.3em;
+  letter-spacing: 0.16em;
   line-height: 1.15;
   white-space: nowrap;
   transition: letter-spacing 0.55s cubic-bezier(0.2, 0.7, 0.1, 1), color 0.3s, text-shadow 0.3s, transform 0.55s cubic-bezier(0.2, 0.7, 0.1, 1);
@@ -320,7 +497,7 @@
 }
 
 .nx-item:is(:hover, :focus) .nx-label {
-  letter-spacing: 0.42em;
+  letter-spacing: 0.24em;
   transform: translateX(6px);
   text-shadow: 0 0 18px color-mix(in srgb, var(--glow) 55%, transparent);
 }
@@ -353,7 +530,9 @@
 /* No boxes: the glow, the drawn constellation and the underline already show which option is chosen. */
 .nx-menu .nx-item:focus-visible,
 .nx-menu .nx-back:focus-visible {
-  outline: none;
+  outline: 2px solid var(--glow, #ffc477);
+  outline-offset: 4px;
+  border-radius: 6px;
 }
 
 /* Dim the other options while one is hovered */
@@ -750,9 +929,9 @@
 }
 
 @keyframes nx-label-launch {
-  0% { letter-spacing: 0.42em; transform: translateX(6px); }
-  30% { letter-spacing: 0.55em; transform: translateX(10px); color: #fff; text-shadow: 0 0 28px var(--glow), 0 0 60px var(--glow); opacity: 1; }
-  100% { letter-spacing: 1.1em; transform: translateX(26px); opacity: 0; filter: blur(6px); }
+  0% { letter-spacing: 0.24em; transform: translateX(6px); }
+  30% { letter-spacing: 0.34em; transform: translateX(10px); color: #fff; text-shadow: 0 0 28px var(--glow), 0 0 60px var(--glow); opacity: 1; }
+  100% { letter-spacing: 0.8em; transform: translateX(26px); opacity: 0; filter: blur(6px); }
 }
 
 @keyframes nx-line-launch {
@@ -817,4 +996,119 @@
 
 @keyframes nx-calm-out {
   to { opacity: 0; }
+}
+
+/* Phones: hints readable, and language and sound always at hand at the bottom. */
+@media (max-width: 760px) {
+  .nx-menu .nx-hint {
+    opacity: 1;
+    color: #b7b0a7;
+  }
+
+  /* A row of its own under the scrolling options */
+  .nx-column {
+    height: 100%;
+    padding-bottom: 0;
+    overflow: hidden;
+  }
+
+  .nx-scroll {
+    display: block;
+    flex: 1 1 auto;
+    min-height: 0;
+    margin-inline: -22px;
+    padding-inline: 22px;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .nx-brand {
+    margin-bottom: 20px;
+  }
+
+  .nx-footer {
+    flex: none;
+    margin: 0 -22px;
+    padding: 2px 22px max(4px, env(safe-area-inset-bottom));
+    border-top: 1px solid rgba(239, 233, 220, 0.1);
+    background: #05060b;
+  }
+
+  .nx-lang button,
+  .nx-sound {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .nx-footer > :not(.nx-footer-toggles) {
+    display: none;
+  }
+}
+
+/* Laptop heights: everything, footer included, fits without scrolling */
+@media (min-width: 761px) and (max-height: 940px) {
+  .nx-brand {
+    margin-bottom: 26px;
+  }
+
+  .nx-footer {
+    padding-top: 14px;
+  }
+}
+
+.nx-tagline-short {
+  display: none;
+}
+
+@property --nx-fade {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@media (max-width: 430px) {
+  .nx-pulse {
+    height: 22px;
+    margin-top: 8px;
+  }
+
+  .nx-tagline {
+    margin-top: 10px;
+  }
+
+  .nx-tagline-long {
+    display: none;
+  }
+
+  .nx-tagline-short {
+    display: inline;
+  }
+}
+
+/* Phones: the list fades at the bottom only while more options wait below */
+@media (max-width: 760px) {
+  @supports (animation-timeline: scroll()) {
+    .nx-scroll {
+      mask-image: linear-gradient(#000 calc(100% - var(--nx-fade)), transparent);
+      animation: nx-scroll-fade linear both;
+      animation-timeline: scroll(self);
+    }
+
+    :root[data-motion='calm'] .nx-menu .nx-scroll {
+      animation-duration: auto !important;
+    }
+  }
+}
+
+@keyframes nx-scroll-fade {
+  0%, 92% { --nx-fade: 40px; }
+  100% { --nx-fade: 0px; }
+}
+
+/* The footer's small print stays readable against the night sky */
+.nx-menu .nx-keys,
+.nx-menu .nx-credit {
+  font-size: 12px;
+  color: rgba(239, 228, 205, 0.62);
+  opacity: 1;
 }

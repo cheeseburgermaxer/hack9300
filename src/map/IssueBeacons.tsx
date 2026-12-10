@@ -16,13 +16,14 @@ interface Props {
   ready: boolean
   issues: Issue[]
   selectedId: string | null
+  suggestedId?: string | null
   visible: boolean
   /** While a spot is being picked for a new report, beacons let clicks through to the map. */
   passive: boolean
   onSelect: (id: string) => void
 }
 
-export function IssueBeacons({ map, ready, issues, selectedId, visible, passive, onSelect }: Props) {
+export function IssueBeacons({ map, ready, issues, selectedId, suggestedId = null, visible, passive, onSelect }: Props) {
   const { issueTitle, t } = useLang()
   const markers = useRef(new Map<string, Marker>())
   const [nodes, setNodes] = useState<ReadonlyMap<string, HTMLElement>>(new Map())
@@ -114,6 +115,7 @@ export function IssueBeacons({ map, ready, issues, selectedId, visible, passive,
             title={issueTitle(issue)}
             votesLabel={t('votes')}
             selected={issue.id === selectedId}
+            suggested={issue.id === suggestedId}
             visible={visible}
             passive={passive}
             onSelect={onSelect}
@@ -126,11 +128,12 @@ export function IssueBeacons({ map, ready, issues, selectedId, visible, passive,
   )
 }
 
-function Beacon({ issue, title, votesLabel, selected, visible, passive, onSelect }: {
+function Beacon({ issue, title, votesLabel, selected, suggested, visible, passive, onSelect }: {
   issue: Issue
   title: string
   votesLabel: string
   selected: boolean
+  suggested: boolean
   visible: boolean
   passive: boolean
   onSelect: (id: string) => void
@@ -141,14 +144,14 @@ function Beacon({ issue, title, votesLabel, selected, visible, passive, onSelect
   // A clear order: every open report gets a pin; only well-supported ones get a beam of light,
   // and only the hottest (and the selected one) pulse, so the eye goes where the city hurts most.
   const hot = open && issue.votes >= 15
-  const beam = !open ? 0 : selected ? Math.max(170, 70 + issue.votes * 4) : issue.votes >= 6 ? Math.min(150, 50 + issue.votes * 4) : 0
+  const beam = !open ? 0 : selected ? Math.min(120, 70 + issue.votes * 2) : issue.votes >= 6 ? Math.min(70, 24 + issue.votes * 2) : 0
   const style = { '--c': color, '--s': status, '--beam': `${beam}px` } as CSSProperties
 
   return (
     <button
       type="button"
       data-beacon={issue.id}
-      className={`beacon beacon-${issue.status} ${selected ? 'is-selected' : ''} ${hot ? 'is-hot' : ''} ${passive ? 'is-passive' : ''}`}
+      className={`beacon beacon-${issue.status} ${selected ? 'is-selected' : ''} ${suggested ? 'is-suggested' : ''} ${hot ? 'is-hot' : ''} ${passive ? 'is-passive' : ''}`}
       style={style}
       tabIndex={visible && !passive ? 0 : -1}
       aria-hidden={!visible}

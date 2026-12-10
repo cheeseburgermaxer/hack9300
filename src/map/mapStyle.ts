@@ -22,7 +22,7 @@ const C = {
 /** The real aerial photo under the city: bright in the overview, dimmed in the data views. */
 export function satellitePaint(view: InfoView, night = 0) {
   return {
-    'raster-brightness-max': (view === 'overview' ? 0.95 : 0.4) * (1 - 0.46 * night),
+    'raster-brightness-max': view === 'overview' ? 0.95 * (1 - 0.46 * night) : 0.4 * (1 - 0.15 * night),
     'raster-brightness-min': 0.045 * night,
     'raster-saturation': (view === 'overview' ? 0 : -0.5) - 0.33 * night,
     'raster-contrast': 0.05 + 0.12 * night,
@@ -54,6 +54,14 @@ export function createBaseStyle(view: InfoView, lang: Lang, satelliteOn: boolean
         // Capped here, the map enlarges the zoom-18 photo instead.
         maxzoom: 18,
         attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
+      },
+      // One well-known building to find your bearings by: the town hall on bul. "Bulgaria"
+      landmarks: {
+        type: 'geojson',
+        data: {
+          type: 'FeatureCollection',
+          features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [27.827274, 43.568324] }, properties: { name: 'Община Добрич', 'name:en': 'Dobrich Town Hall' } }],
+        },
       },
     },
     // Light fixed to the map, like a low sun from the south-west: walls facing it are brighter as the camera turns.
@@ -175,9 +183,9 @@ export function createBaseStyle(view: InfoView, lang: Lang, satelliteOn: boolean
           'symbol-placement': 'line',
           'text-field': nameField(lang),
           'text-font': FONT,
-          'text-size': 11,
+          'text-size': ['interpolate', ['linear'], ['zoom'], 14, 11, 17, 13],
         },
-        paint: { 'text-color': C.label, 'text-halo-color': C.labelHalo, 'text-halo-width': 1.5 },
+        paint: { 'text-color': '#aebfd2', 'text-halo-color': C.labelHalo, 'text-halo-width': 1.6 },
       },
       {
         id: 'place-labels',
@@ -194,8 +202,33 @@ export function createBaseStyle(view: InfoView, lang: Lang, satelliteOn: boolean
         },
         paint: { 'text-color': '#c9d6e6', 'text-halo-color': C.labelHalo, 'text-halo-width': 2 },
       },
+      {
+        id: 'landmark-labels',
+        type: 'symbol',
+        source: 'landmarks',
+        minzoom: 13.5,
+        layout: {
+          'text-field': landmarkField(lang),
+          'text-font': FONT,
+          'text-size': 13,
+          'text-offset': [0, -1.4],
+          'text-anchor': 'bottom',
+        },
+        paint: { 'text-color': '#f6ead2', 'text-halo-color': '#0d1219', 'text-halo-width': 2, 'text-halo-blur': 0.5 },
+      },
+      {
+        id: 'landmark-dot',
+        type: 'circle',
+        source: 'landmarks',
+        minzoom: 13.5,
+        paint: { 'circle-radius': 4, 'circle-color': '#ffd27a', 'circle-stroke-color': '#0d1219', 'circle-stroke-width': 2 },
+      },
     ],
   }
+}
+
+export function landmarkField(lang: Lang): ExpressionSpecification {
+  return lang === 'en' ? ['get', 'name:en'] : ['get', 'name']
 }
 
 /** Label language changes without reloading the map. */

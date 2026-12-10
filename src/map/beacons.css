@@ -118,7 +118,7 @@
   border-radius: 3px;
   background: linear-gradient(0deg, color-mix(in srgb, var(--c) 95%, white 5%) 0%, color-mix(in srgb, var(--c) 55%, transparent) 45%, transparent 100%);
   filter: blur(0.6px);
-  opacity: 0.75;
+  opacity: 0.55;
   transform-origin: bottom;
   animation: beacon-beam 3.2s ease-in-out infinite;
   pointer-events: none;
@@ -396,4 +396,16 @@
 @keyframes map-ping {
   from { transform: scale(0.2); opacity: 1; }
   to { transform: scale(1.6); opacity: 0; }
+}
+
+/* The report the tutorial suggests: a steady amber ring around its medallion */
+.beacon.is-suggested .beacon-face {
+  box-shadow:
+    0 0 0 3px #ffb35c,
+    0 0 0 7px rgba(255, 179, 92, 0.3),
+    0 0 22px rgba(255, 179, 92, 0.8);
+}
+
+.beacon.is-suggested {
+  z-index: 3;
 }

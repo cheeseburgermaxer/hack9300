@@ -19,7 +19,7 @@ export const LEVELS: Level[] = [
   { need: 0, reward: 0, unlock: null },
   { need: 3, reward: 1_500, unlock: 'unlock_urgent' },
   { need: 10, reward: 2_000, unlock: 'unlock_policies' },
-  { need: 25, reward: 3_000, unlock: 'unlock_slot' },
+  { need: 25, reward: 3_000, unlock: 'unlock_people' },
   { need: 60, reward: 4_000, unlock: 'unlock_slot' },
 ]
 
@@ -41,7 +41,7 @@ export const policySlots = (level: number) => Math.max(0, level - 2)
 
 // ---------- Policies ----------
 
-export type PolicyId = 'lights' | 'roads' | 'clean' | 'voice' | 'taxes'
+export type PolicyId = 'lights' | 'roads' | 'clean' | 'voice' | 'taxes' | 'people'
 
 export interface Policy {
   /** Paid at the end of every week */
@@ -56,6 +56,10 @@ export interface Policy {
   fewer?: IssueCategory[]
   /** Taxes are multiplied by this */
   taxes?: number
+  /** Level needed before the policy can be switched on (default: policies unlocked) */
+  minLevel?: number
+  /** Residents choose one repair every week and the city pays for it (participatory budget) */
+  peoplesChoice?: boolean
 }
 
 export const POLICIES: Record<PolicyId, Policy> = {
@@ -64,7 +68,14 @@ export const POLICIES: Record<PolicyId, Policy> = {
   clean: { upkeep: 300, mood: 2, fewer: ['trash', 'greenery'] },
   voice: { upkeep: 250, mood: 4 },
   taxes: { upkeep: 0, mood: 6, taxes: 0.75 },
+  // Bold: residents pick the most supported waiting problem and it is repaired for free
+  // every week, but a share of the taxes goes into the residents' fund.
+  people: { upkeep: 0, mood: 3, taxes: 0.85, minLevel: 4, peoplesChoice: true },
 }
+
+/** The level a policy needs: 3 for most, more for the bold ones. */
+export const policyLevel = (id: PolicyId) => POLICIES[id].minLevel ?? 3
+export const peoplesChoice = (policies: PolicyId[]) => policies.some((id) => POLICIES[id].peoplesChoice)
 
 export const POLICY_IDS = Object.keys(POLICIES) as PolicyId[]
 

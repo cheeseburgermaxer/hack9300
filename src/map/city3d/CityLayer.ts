@@ -138,8 +138,15 @@ void main() {
   // Grime collects near the ground.
   float ao = mix(0.58, 1.0, smoothstep(0.0, 3.2, vPos.z));
   if (uMode > 0.5) {
-    albedo = dataColor(vTop, dot(tex.rgb, vec3(0.3, 0.59, 0.11)));
-    glassW = 0.0;
+    vec3 data = dataColor(vTop, dot(tex.rgb, vec3(0.3, 0.59, 0.11)));
+    // The muted Issues view keeps a fifth of the real brick and plaster, and half the windows, so blocks read apart.
+    if (uMode > 1.5) {
+      albedo = mix(data, albedo, 0.22);
+      glassW *= 0.5;
+    } else {
+      albedo = data;
+      glassW = 0.0;
+    }
   }
   vec3 col = shadeLight(albedo, n, ao);
   vec3 view = normalize(uCamera - vPos);
@@ -193,7 +200,10 @@ void main() {
   vec4 tex = texture(uTex, vec3(vUV, floor(vTint.a * 255.0 + 0.5)));
   float big = vnoise(vPos.xy / 7.0) * 0.6 + vnoise(vPos.xy / 1.9) * 0.4;
   vec3 albedo = tex.rgb * vTint.rgb * (255.0 / 160.0) * (0.86 + 0.26 * big);
-  if (uMode > 0.5) albedo = dataColor(vTop, dot(tex.rgb, vec3(0.3, 0.59, 0.11))) * 1.08;
+  if (uMode > 0.5) {
+    vec3 data = dataColor(vTop, dot(tex.rgb, vec3(0.3, 0.59, 0.11))) * 1.18;
+    albedo = uMode > 1.5 ? mix(data, albedo, 0.22) : data;
+  }
   outColor = vec4(marks(shadeLight(albedo, n, 1.0), vBid), 1.0);
 }`
 

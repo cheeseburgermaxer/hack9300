@@ -99,7 +99,7 @@ export function startAmbience(map: MapLibreMap, before?: string): Ambience {
     layout: { visibility: 'none' },
     paint: {
       'circle-color': '#ffb259',
-      'circle-radius': ['interpolate', ['exponential', 1.6], ['zoom'], MIN_ZOOM, 6, 17, 22, 19, 60],
+      'circle-radius': ['interpolate', ['exponential', 1.6], ['zoom'], MIN_ZOOM, 4.5, 17, 16, 19, 44],
       'circle-blur': 1,
       'circle-opacity': 0,
       'circle-pitch-alignment': 'map',
@@ -241,7 +241,7 @@ export function startAmbience(map: MapLibreMap, before?: string): Ambience {
     lit = level
     const on = level > 0.05
     for (const id of ['lamps-glow', 'lamps']) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none')
-    map.setPaintProperty('lamps-glow', 'circle-opacity', 0.55 * level)
+    map.setPaintProperty('lamps-glow', 'circle-opacity', 0.3 * level)
     map.setPaintProperty('lamps', 'circle-opacity', level)
     // By night: headlights and tail lights with a glow. By day: just the cars, in their own colours.
     const night = level >= 0.4

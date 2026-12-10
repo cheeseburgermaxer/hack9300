@@ -30,7 +30,7 @@ const PALETTES: Record<NewsKind, Palette> = {
   milestone: { skyTop: '#060a18', skyBottom: '#1d2b55', city: '#070c1a', window: '#ffe39a' },
   levelUp: { skyTop: '#2a1550', skyBottom: '#d9824b', city: '#140c28', window: '#ffe29a', glow: { x: 300, y: 96, r: 34, color: '#ffd36b' } },
   mayorIntro: { skyTop: '#1b2350', skyBottom: '#e8a456', city: '#10142a', window: '#ffd98a', glow: { x: 430, y: 112, r: 30, color: '#ffd36b' } },
-  week: { skyTop: '#0e2a3d', skyBottom: '#3f8fb0', city: '#0a1a26', window: '#bfe7ff', glow: { x: 110, y: 56, r: 20, color: '#fff1c1' } },
+  week: { skyTop: '#0e2a3d', skyBottom: '#3f8fb0', city: '#0a1a26', window: '#bfe7ff', glow: { x: 130, y: 84, r: 18, color: '#fff1c1' } },
   term: { skyTop: '#0b0820', skyBottom: '#3b2a6b', city: '#08061a', window: '#ffe39a' },
   subsidy: { skyTop: '#123a2a', skyBottom: '#7fd1a0', city: '#0b2218', window: '#e9ffd8', glow: { x: 120, y: 60, r: 22, color: '#fff6c8' } },
   stormDamage: { skyTop: '#07090f', skyBottom: '#263a2c', city: '#06080e', window: '#c9ffb8' },
@@ -44,6 +44,7 @@ const PALETTES: Record<NewsKind, Palette> = {
   fireworks: { skyTop: '#07041a', skyBottom: '#3a1450', city: '#06040f', window: '#ffb3e6' },
   parkSale: { skyTop: '#16261a', skyBottom: '#8a8a7a', city: '#0e140f', window: '#d8ffd0' },
   cousin: { skyTop: '#0b0f1a', skyBottom: '#4a3a2a', city: '#080a10', window: '#ffd27a', glow: { x: 150, y: 80, r: 18, color: '#ffcf8a' } },
+  protest: { skyTop: '#1c0f14', skyBottom: '#b0473a', city: '#12080c', window: '#ffc08a', glow: { x: 160, y: 120, r: 28, color: '#ff8a5c' } },
   falloutEnvelope: { skyTop: '#1a0508', skyBottom: '#6b1a22', city: '#0c0306', window: '#ff8a8a' },
   falloutAsphalt: { skyTop: '#151517', skyBottom: '#4a4038', city: '#0b0b0c', window: '#ffb37a' },
   falloutCousin: { skyTop: '#1a0508', skyBottom: '#5a2a1a', city: '#0c0306', window: '#ff9a7a' },
@@ -54,7 +55,7 @@ const PALETTES: Record<NewsKind, Palette> = {
 
 const STARS = new Set<NewsKind>(['levelUp', 'ice', 'milestone', 'storm', 'trending', 'term', 'festival', 'frost', 'stormDamage', 'envelope', 'fireworks', 'impeached'])
 const FIREWORKS = new Set<NewsKind>(['milestone', 'term', 'festival', 'levelUp', 'fireworks'])
-const BARS = new Set<NewsKind>(['trending', 'petition'])
+const BARS = new Set<NewsKind>(['trending', 'petition', 'protest'])
 const COINS = new Set<NewsKind>(['week', 'subsidy', 'donor', 'envelope', 'cousin'])
 const HALL = new Set<NewsKind>(['mayorIntro', 'term', 'impeached', 'statue'])
 const CRYSTALS = new Set<NewsKind>(['ice', 'frost'])
@@ -106,6 +107,8 @@ export function NewsArt({ kind }: { kind: NewsKind }) {
     return Array.from({ length: 70 }, () => ({ x: rand() * W, y: rand() * GROUND, r: 0.8 + rand() * 1.8 }))
   }, [kind])
   const id = useId()
+  // The weekly report's banner is shallow: its coins stand higher so the crop keeps them.
+  const coinLift = kind === 'week' ? 30 : 0
 
   return (
     <svg className="news-art-svg" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
@@ -209,7 +212,7 @@ export function NewsArt({ kind }: { kind: NewsKind }) {
           { x: 472, n: 3 },
         ].map((pile) =>
           Array.from({ length: pile.n }, (_, k) => (
-            <ellipse key={`${pile.x}-${k}`} cx={pile.x} cy={GROUND - 4 - k * 6} rx="15" ry="5" fill="#ffcc4d" stroke="#a8761b" strokeWidth="1.2" />
+            <ellipse key={`${pile.x}-${k}`} cx={pile.x} cy={GROUND - 4 - k * 6 - coinLift} rx="15" ry="5" fill="#ffcc4d" stroke="#a8761b" strokeWidth="1.2" />
           )),
         )}
 
