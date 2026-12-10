@@ -1,0 +1,172 @@
+import { TRACKS, type TrackId } from './musicCatalog'
+
+const VOLUME_KEY = 'dobrich.music.volume'
+const AMBIENT_TRACKS = new Set<TrackId>(['main-menu', 'mayor-mode', 'dusk-night'])
+
+function savedVolume() {
+  try {
+    const saved = localStorage.getItem(VOLUME_KEY)
+    if (saved !== null && Number.isFinite(Number(saved))) return Math.min(1, Math.max(0, Number(saved)))
+  } catch {
+    // Music works without access to storage.
+  }
+  return 0.35
+}
+
+interface MusicState {
+  id: TrackId
+  status: 'paused' | 'loading' | 'playing' | 'error'
+  following: boolean
+  time: number
+  duration: number
+  volume: number
+}
+
+let state: MusicState = {
+  id: 'main-menu', status: 'paused', following: true, time: 0, duration: 0, volume: savedVolume(),
+}
+let scene: TrackId = 'main-menu'
+let audio: HTMLAudioElement | undefined
+let loaded: TrackId | undefined
+let started = false
+let triedTitleAutoplay = false
+let wantsPlayback = false
+let muted = false
+let request = 0
+const listeners = new Set<() => void>()
+
+function update(changes: Partial<MusicState>) {
+  if (Object.entries(changes).every(([key, value]) => state[key as keyof MusicState] === value)) return
+  state = { ...state, ...changes }
+  listeners.forEach((listener) => listener())
+}
+
+export const getMusicState = () => state
+
+export function subscribeMusic(listener: () => void) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+function getAudio() {
+  if (audio) return audio
+  const player = new Audio()
+  player.preload = 'none'
+  player.muted = muted
+  player.volume = state.volume
+  const updateTime = () => update({ time: player.currentTime, duration: Number.isFinite(player.duration) ? player.duration : 0 })
+  player.addEventListener('timeupdate', updateTime)
+  player.addEventListener('durationchange', updateTime)
+  player.addEventListener('playing', () => {
+    if (wantsPlayback && !player.paused) {
+      started = true
+      update({ status: 'playing' })
+    }
+  })
+  player.addEventListener('waiting', () => {
+    if (wantsPlayback && !player.paused) update({ status: 'loading' })
+  })
+  player.addEventListener('pause', () => {
+    if (state.status === 'playing') update({ status: 'paused' })
+  })
+  player.addEventListener('error', () => update({ status: 'error' }))
+  player.addEventListener('ended', () => {
+    if (!player.ended) return
+    if (!state.following && wantsPlayback) skipMusic(1)
+    else update({ status: 'paused' })
+  })
+  audio = player
+  return player
+}
+
+function playTrack(id: TrackId) {
+  const player = getAudio()
+  const attempt = ++request
+  wantsPlayback = true
+  player.loop = state.following && AMBIENT_TRACKS.has(id)
+  if (loaded !== id || player.error) {
+    loaded = id
+    player.src = `${import.meta.env.BASE_URL}music/${id}.mp3`
+    update({ id, time: 0, duration: 0 })
+  }
+  if (player.paused) update({ status: 'loading' })
+  void player.play().catch((error: DOMException) => {
+    if (attempt !== request) return
+    if (error.name === 'NotAllowedError') {
+      wantsPlayback = false
+      update({ status: 'paused' })
+    } else if (error.name !== 'AbortError') {
+      update({ status: 'error' })
+    }
+  })
+}
+
+// App-level scene changes share one player with the jukebox and respect manual selections.
+export function setMusicScene(id: TrackId) {
+  if (scene === id) return
+  scene = id
+  if (!state.following) return
+  if (wantsPlayback) playTrack(id)
+  else update({ id, time: 0, duration: 0, status: 'paused' })
+}
+
+export function tryTitleMusic() {
+  if (triedTitleAutoplay || started || muted || state.volume === 0) return
+  triedTitleAutoplay = true
+  playTrack('main-menu')
+}
+
+// Retry a blocked title start inside a trusted click without restarting an active or paused choice.
+export function startGameMusic() {
+  if (!started && !muted && state.volume > 0) playTrack(scene)
+}
+
+export function setMusicMuted(value: boolean) {
+  muted = value
+  if (audio) audio.muted = value
+}
+
+export function chooseTrack(id: TrackId) {
+  started = true
+  update({ following: false })
+  playTrack(id)
+}
+
+export function followGameMusic() {
+  started = true
+  update({ following: true })
+  playTrack(scene)
+}
+
+export function toggleMusicPlayback() {
+  started = true
+  if (state.status === 'playing' || state.status === 'loading') {
+    request++
+    wantsPlayback = false
+    audio?.pause()
+    update({ status: 'paused' })
+  } else {
+    playTrack(state.id)
+  }
+}
+
+export function skipMusic(step: -1 | 1) {
+  const current = TRACKS.findIndex(({ id }) => id === state.id)
+  chooseTrack(TRACKS[(current + step + TRACKS.length) % TRACKS.length].id)
+}
+
+export function seekMusic(time: number) {
+  if (!audio || loaded !== state.id || state.duration <= 0) return
+  audio.currentTime = Math.min(Math.max(0, time), state.duration)
+  update({ time: audio.currentTime })
+}
+
+export function setMusicVolume(value: number) {
+  if (audio) audio.volume = value
+  update({ volume: value })
+  try {
+    localStorage.setItem(VOLUME_KEY, String(value))
+  } catch {
+    // The volume applies for this session.
+  }
+}

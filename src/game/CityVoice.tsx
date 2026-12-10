@@ -9,13 +9,13 @@ import { voiceName } from './voices'
 export function CityVoice({ mayor, issues, onPickIssue }: { mayor: Mayor; issues: Issue[]; onPickIssue: (issue: Issue) => void }) {
   const { t, tf, lang, issueTitle } = useLang()
   const feed = mayor.state?.feed ?? []
+  // Until residents have something to say, the office gets the room.
+  if (feed.length === 0) return null
 
   return (
-    <Panel title={t('cityVoice')} icon={<MessagesSquare size={16} />} className="voice-panel" collapsible>
-      {feed.length === 0 ? (
-        <p className="muted small">{t('cityVoiceEmpty')}</p>
-      ) : (
-        <ul className="voice-list">
+    // Folded at first, so the office keeps its room; the count says there is something to read.
+    <Panel title={`${t('cityVoice')} · ${feed.length}`} icon={<MessagesSquare size={16} />} className="voice-panel" collapsible startClosed rememberAs="city-voice">
+      <ul className="voice-list">
           {feed.slice(0, 15).map((v) => {
             const issue = v.issueId ? issues.find((i) => i.id === v.issueId) : undefined
             const name = voiceName(v.who, lang)
@@ -41,8 +41,7 @@ export function CityVoice({ mayor, issues, onPickIssue }: { mayor: Mayor; issues
               </li>
             )
           })}
-        </ul>
-      )}
+      </ul>
     </Panel>
   )
 }

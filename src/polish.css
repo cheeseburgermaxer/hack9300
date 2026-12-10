@@ -16,9 +16,14 @@
 }
 
 /* Live blur over the WebGL canvas forces a separate composition pass under every panel. */
-.app:has(> .city-map) :is(.panel, .view-menu, .map-controls, .bottom-bar, .search-box input, .search-results, .map-message, .toast, .advisor, .mayor-strip, .news-inbox) {
+.app:has(> .city-map) :where(.panel, .view-menu, .map-controls, .bottom-bar, .search-box input, .search-results, .map-message, .toast, .advisor, .mayor-strip, .news-inbox) {
   backdrop-filter: none;
   background-color: var(--glass-flat);
+}
+
+/* The two working windows hold the most text: a near-solid backing keeps it readable over the lit map. */
+.app:has(> .city-map) :is(.issue-panel, .mayor-panel) {
+  background-color: rgba(14, 19, 28, 0.96);
 }
 
 .app:has(> .city-map) .report-btn::after {
@@ -253,8 +258,16 @@
 /* When the left column is short, the residents' comments give up their room
    before the mayor's numbers do. */
 .app:has(.mayor-panel) .left-column .voice-panel {
-  flex: 0 6 auto;
-  min-height: 96px;
+  flex: 0 0 auto;
+  min-height: 0;
+  max-height: min(24%, 190px);
+}
+
+/* The office gets the rest of the column, so its numbers rarely need a scroll. */
+.app:has(.mayor-panel) .left-column > .mayor-panel {
+  flex: 1 1 auto;
+  max-height: none;
+  min-height: 160px;
 }
 
 .app:has(.mayor-panel) .left-column .voice-panel.collapsed,
@@ -422,5 +435,237 @@
   /* A tip wraps to four lines on narrow phones; keep the chips clear of it. */
   .app:has(.mayor-strip):has(.advisor) {
     --mayor-feedback-top: calc(var(--search-top) + 244px);
+  }
+}
+
+/* Phones: the advisor speaks in fewer lines, so more of the map shows. */
+@media (max-width: 760px) {
+  .advisor {
+    padding-block: 8px;
+  }
+
+  .advisor-text {
+    font-size: 13px;
+    line-height: 1.35;
+  }
+
+  .advisor .advisor-dots {
+    display: none;
+  }
+
+  .advisor-foot:not(:has(.reward-chip)) {
+    display: none;
+  }
+
+  /* The collapsed list is a tray: its header alone, a tap away. */
+  .right-column:has(.issue-panel > .panel-body[hidden]) {
+    max-height: none;
+  }
+}
+
+/* ---------- Phones: search behind a button in the header row ---------- */
+.search-toggle {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .app {
+    /* Everything that used to sit under the search bar moves up by its height. */
+    --search-top: calc(63px + var(--safe-top));
+  }
+
+  .app .top-right {
+    top: calc(8px + var(--safe-top));
+    left: auto;
+    right: var(--side-right);
+    z-index: 9;
+  }
+
+  .search-toggle {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    background: var(--glass-flat);
+    color: var(--gold);
+  }
+
+  .app:not(.search-open) .top-right .search-box {
+    display: none;
+  }
+
+  .app.search-open .top-right {
+    left: var(--side-left);
+  }
+
+  .app.search-open .search-toggle {
+    display: none;
+  }
+}
+
+.advisor-unfold,
+.advisor-short {
+  display: none;
+}
+
+/* Phones: after the first step the advisor folds to a one-line summary; the arrow toggles it. */
+@media (max-width: 760px) {
+  .advisor:has(.advisor-unfold) .advisor-body {
+    position: relative;
+    padding-right: 40px;
+  }
+
+  .advisor.is-folded .advisor-full {
+    display: none;
+  }
+
+  .advisor.is-folded .advisor-short {
+    display: inline;
+  }
+
+  .advisor.is-folded .advisor-foot,
+  .advisor.is-folded .advisor-name span {
+    display: none;
+  }
+
+  .advisor .advisor-unfold {
+    position: absolute;
+    right: -2px;
+    top: 50%;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-top: -22px;
+    border: 0;
+    background: none;
+    color: var(--gold);
+  }
+
+  .advisor .advisor-unfold[aria-expanded='true'] svg {
+    rotate: 180deg;
+  }
+
+  .advisor .advisor-skip {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-width: 760px) {
+  .app:has(.mayor-strip):has(.advisor.is-folded) {
+    --mayor-feedback-top: calc(var(--search-top) + 176px);
+  }
+}
+
+/* "3D buildings" is a switch: a small light shows whether it is on */
+.buildings-toggle .toggle-pip {
+  width: 8px;
+  height: 8px;
+  margin-left: 2px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+
+.buildings-toggle[aria-pressed='true'] {
+  border-color: var(--gold-dim);
+}
+
+.buildings-toggle[aria-pressed='true'] .toggle-pip {
+  background: #7be08a;
+  box-shadow: 0 0 6px rgba(123, 224, 138, 0.9);
+}
+
+.panel-header-toggle {
+  cursor: pointer;
+}
+
+@media (max-width: 760px) {
+  .issue-panel .panel-header-toggle {
+    min-height: 56px;
+  }
+}
+
+/* ---------- Phones: map settings behind one button at the right edge ---------- */
+.map-tools-toggle {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .map-feedback:has(.map-view-tools) {
+    justify-items: end;
+  }
+
+  .map-view-tools {
+    flex-direction: row-reverse;
+    align-items: center;
+  }
+
+  .map-tools-toggle {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    background: var(--panel-solid);
+    color: var(--gold);
+  }
+
+  .map-tools-toggle[aria-expanded='true'] {
+    border-color: var(--gold-dim);
+  }
+
+  .map-view-tools:not(.is-open) > :not(.map-tools-toggle) {
+    display: none;
+  }
+}
+
+/* ---------- Role switch: the current role with a swap mark ---------- */
+.role-icons {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+}
+
+.role-swap {
+  position: absolute;
+  right: -7px;
+  bottom: -5px;
+  padding: 1px;
+  border-radius: 50%;
+  background: var(--panel-solid, #121820);
+  color: currentColor;
+}
+
+.role-caption {
+  display: none;
+}
+
+.role-btn .role-icons {
+  margin-right: 6px;
+}
+
+@media (max-width: 500px) {
+  .tools .tool-btn.role-btn {
+    flex-direction: column;
+    gap: 1px;
+    min-width: 48px;
+    padding-inline: 4px;
+  }
+
+  .tools .tool-btn.role-btn:not(.report-btn):not(.news-btn) > .role-icons {
+    display: inline-grid;
+    margin: 0 4px 2px 0;
+  }
+
+  .tools .tool-btn.role-btn:not(.report-btn):not(.news-btn) > .role-caption {
+    display: block;
+    font-size: 9.5px;
+    letter-spacing: 0.04em;
+    line-height: 1;
   }
 }

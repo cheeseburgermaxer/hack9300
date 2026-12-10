@@ -1,4 +1,4 @@
-import { Building2, Crosshair, LoaderCircle, MapPin, Menu, TriangleAlert } from 'lucide-react'
+import { Building2, Crosshair, LoaderCircle, MapPin, Menu, Search, SlidersHorizontal, TriangleAlert } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BottomBar } from './components/BottomBar'
 import { MainMenu } from './components/MainMenu'
@@ -22,6 +22,7 @@ import { useWeatherFx, weatherEffectFor } from './fx/weatherEffects'
 import { Advisor } from './game/Advisor'
 import { CityVoice } from './game/CityVoice'
 import { PoliciesDialog } from './game/PoliciesDialog'
+import { setMusicScene, startGameMusic } from './game/musicPlayer'
 import { useWeekClock } from './game/useWeekClock'
 import { useMayor } from './game/useMayor'
 import placesData from './data/places.json'
@@ -29,7 +30,8 @@ import { isInsideCity, type LatLon } from './geo'
 import { useWeather } from './hooks/useWeather'
 import { useLang, type TKey } from './i18n'
 import type { CityMap, MapStatus } from './map/CityMap'
-import type { MapTime, TimeOfDay } from './map/mapTime'
+import { warmCityPreparation } from './map/city3d/prepareCity'
+import { nightForMapTime, type MapTime, type TimeOfDay } from './map/mapTime'
 import type { NewsAction } from './news/news'
 import { NewsInbox } from './news/NewsInbox'
 import { NewsPopup } from './news/NewsPopup'
@@ -48,6 +50,14 @@ const places = placesData as Place[]
 const VIEW_ORDER: InfoView[] = ['overview', 'issues', 'places', 'buildings', 'accessibility']
 const ISSUE_HASH = '#issue='
 const ELECTION_KEY = 'dobrich.election.seen'
+
+let mapModule: Promise<typeof import('./map/CityMap')> | undefined
+function loadCityMap() {
+  return mapModule ??= import('./map/CityMap').catch((error: unknown) => {
+    mapModule = undefined
+    throw error
+  })
+}
 
 export default function App() {
   const { t } = useLang()
@@ -95,12 +105,16 @@ export default function App() {
   const [mapAttempt, setMapAttempt] = useState(0)
   const [submitError, setSubmitError] = useState<TKey | null>(null)
   const [actionError, setActionError] = useState<TKey | null>(null)
+  /** Phones: the mayor's office opened as a sheet over the map */
+  const [officeOpen, setOfficeOpen] = useState(false)
   const [newsOpen, setNewsOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
   const [policiesOpen, setPoliciesOpen] = useState(false)
   const [actionsOpen, setActionsOpen] = useState(false)
   const [locating, setLocating] = useState(false)
   const [menu, setMenu] = useState<'start' | 'pause' | null>(initialReport ? null : 'start')
+  const [warmHud, setWarmHud] = useState(false)
+  const showHud = menu !== 'start' || warmHud
   const [building, setBuilding] = useState<SelectedBuilding | null>(null)
   const [mapTime, setMapTime] = useState<MapTime>('live')
   const [photo, setPhoto] = useState(false)
@@ -112,6 +126,14 @@ export default function App() {
   const reportButtonRef = useRef<HTMLButtonElement>(null)
   const newsButtonRef = useRef<HTMLButtonElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  // Phones: search hides behind a button in the header row, so the map gets that room.
+  const [searchOpen, setSearchOpen] = useState(false)
+  // Phones: the map's 3D and time settings sit behind one small button.
+  const [mapToolsOpen, setMapToolsOpen] = useState(false)
+  const openSearch = () => {
+    setSearchOpen(true)
+    requestAnimationFrame(() => searchRef.current?.focus())
+  }
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const locationRequest = useRef<{ forReport: boolean } | null>(null)
   const lastHudFocus = useRef<HTMLElement | null>(null)
@@ -131,6 +153,13 @@ export default function App() {
   const election = termOver && termOver.term !== electionSeen && menu === null && !photo ? termOver : null
   const newsOnScreen = news.current && !menu && !reportMode && !helpOpen && !newsOpen && !policiesOpen && !actionsOpen &&
     !photo && !election && !(initialReport && selectedId === initialReport.id && !isMayor) ? news.current : null
+  const musicTrack = menu === 'start' ? 'main-menu'
+    : newsOnScreen?.kind === 'festival' ? 'city-festival'
+      : isMayor && !photo ? 'mayor-mode'
+        : nightForMapTime(photo ? photoTime : mapTime) >= 0.6 ? 'dusk-night' : 'main-menu'
+  useEffect(() => {
+    if (!election) setMusicScene(musicTrack)
+  }, [election, musicTrack])
   const modalOpen = Boolean(menu || newsOnScreen || helpOpen || policiesOpen || actionsOpen || election)
   const weatherEffect = mapVisible && mapStatus === 'ready' && !photo && !modalOpen && weatherFxEnabled
     ? weatherEffectFor(weather)
@@ -176,7 +205,7 @@ export default function App() {
   useEffect(() => {
     if (!mapVisible || MapView) return
     let active = true
-    void import('./map/CityMap').then(
+    void loadCityMap().then(
       (module) => { if (active) setMapView(() => module.CityMap) },
       () => { if (active) setMapStatus('error') },
     )
@@ -398,6 +427,7 @@ export default function App() {
   }
 
   const pickIssue = (issue: Issue) => {
+    setOfficeOpen(false)
     selectIssue(issue.id)
     focusIssue(issue)
   }
@@ -414,6 +444,7 @@ export default function App() {
 
   const switchRole = (next: Role) => {
     if (next === role) return
+    startGameMusic()
     cancelReport(false)
     selectIssue(null)
     setNewsOpen(false)
@@ -426,6 +457,7 @@ export default function App() {
 
   const openMap = (detailed: boolean) => {
     if (!mapVisible) {
+      if (detailed) warmCityPreparation()
       setMapStatus('loading')
       setShow3d(detailed)
       setMapVisible(true)
@@ -522,7 +554,7 @@ export default function App() {
         if (mayor.endWeek()) clock.reset()
       } else if ((e.code === 'Space' || e.code === 'KeyP') && isMayor && mayor.state && !mayor.state.over &&
         !(target instanceof HTMLElement && target.closest('button, a, [role="button"]'))) clock.setSpeed(clock.speed ? 0 : 1)
-      else if (!reportMode && (e.code === 'KeyF' || (e.code === 'Slash' && !e.shiftKey))) searchRef.current?.focus()
+      else if (!reportMode && (e.code === 'KeyF' || (e.code === 'Slash' && !e.shiftKey))) openSearch()
       else if (e.code === 'KeyA' && isMayor && mayor.state && !mayor.state.over) setActionsOpen(true)
       else if (e.code === 'KeyB') toggleNews()
       else if (e.code === 'KeyK' && mapVisible && mapStatus === 'ready') togglePhoto()
@@ -543,11 +575,13 @@ export default function App() {
     }
     return first
   }, [isMayor, issues])
+  // While the tutorial asks to pick a report, the list and the map both point at this one.
+  const suggestedId = isMayor && mayor.state?.tutorial === 0 && !mayor.state.over ? firstMayorIssue?.id ?? null : null
 
   return (
     <>
       <div
-        className={`app ${menu === 'start' ? 'app-intro' : ''} ${photo ? 'app-photo' : ''}`}
+        className={`app ${menu === 'start' ? 'app-intro' : ''} ${photo ? 'app-photo' : ''} ${isMayor && officeOpen && !reportMode ? 'office-open' : ''} ${searchOpen ? 'search-open' : ''}`}
         inert={modalOpen}
         onFocusCapture={(event) => {
           if (event.target instanceof HTMLElement) lastHudFocus.current = event.target
@@ -561,6 +595,7 @@ export default function App() {
           draftLocation={draft}
           highlight={highlight}
           selectedIssueId={selectedId}
+          suggestedIssueId={suggestedId}
           cameraToken={camera.token}
           focus={camera.focus}
           onSelectIssue={selectIssue}
@@ -600,17 +635,32 @@ export default function App() {
           setView(next)
         }} />
 
-        <div className="top-right" hidden={reportMode}>
-          <SearchBox issues={issues} places={places} inputRef={searchRef} onPickIssue={pickIssue} onPickPlace={pickPlace} />
+        <div
+          className="top-right"
+          hidden={reportMode}
+          onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSearchOpen(false) }}
+        >
+          {showHud && <>
+            <button type="button" className="icon-btn search-toggle" onClick={openSearch} aria-label={t('searchOpen')} title={t('searchOpen')}>
+              <Search size={19} aria-hidden />
+            </button>
+            <SearchBox
+              issues={issues}
+              places={places}
+              inputRef={searchRef}
+              onPickIssue={(issue) => { setSearchOpen(false); pickIssue(issue) }}
+              onPickPlace={(place) => { setSearchOpen(false); pickPlace(place) }}
+            />
+          </>}
         </div>
 
         <aside className="left-column">
-          {isMayor && <Suspense fallback={null}><MayorPanel mayor={mayor} clock={clock} issues={issues} onPickIssue={pickIssue} onPolicies={() => setPoliciesOpen(true)} onActions={() => setActionsOpen(true)} /></Suspense>}
-          {isMayor
+          {isMayor && <Suspense fallback={null}><MayorPanel mayor={mayor} clock={clock} issues={issues} onPickIssue={pickIssue} onPolicies={() => setPoliciesOpen(true)} onActions={() => setActionsOpen(true)} onClose={officeOpen ? () => setOfficeOpen(false) : undefined} /></Suspense>}
+          {showHud && (isMayor
             ? <CityVoice mayor={mayor} issues={issues} onPickIssue={pickIssue} />
-            : <StatsPanel issues={issues} places={places} view={view} />}
+            : <StatsPanel issues={issues} places={places} view={view} />)}
         </aside>
-        {isMayor && !reportMode && <Suspense fallback={null}><MayorStrip mayor={mayor} clock={clock} /></Suspense>}
+        {isMayor && !reportMode && <Suspense fallback={null}><MayorStrip mayor={mayor} clock={clock} officeOpen={officeOpen} onOffice={() => setOfficeOpen((open) => !open)} /></Suspense>}
         {isMayor && !reportMode && (
           <Advisor
             mayor={mayor}
@@ -623,7 +673,7 @@ export default function App() {
         )}
 
         <aside className="right-column" hidden={pickingOnMap}>
-          {pickingLocation ? (
+          {showHud && (pickingLocation ? (
             <ReportLocation places={places} locating={locating} pickingOnMap={pickOnMap && mapStatus !== 'error'}
               onLocate={locateMe} onPickOnMap={pickWithMap} onPickPlace={pickReportLocation} onCancel={() => cancelReport()} />
           ) : draft ? (
@@ -669,6 +719,7 @@ export default function App() {
               sharedIssue={sharedIssue}
               hasVoted={store.hasVoted}
               mayor={isMayor ? mayor : null}
+              suggestedId={suggestedId}
               onSelect={selectIssue}
               onFocus={selectedId ? showIssueOnMap : focusIssue}
               onVote={(id) => saveIssueChange(() => {
@@ -679,7 +730,7 @@ export default function App() {
               onRepair={repair}
               actionError={actionError}
             />
-          )}
+          ))}
         </aside>
 
         <div className="map-feedback">
@@ -717,9 +768,20 @@ export default function App() {
             </div>
           )}
           {mapVisible && mapStatus === 'ready' && !pickingOnMap && (
-            <div className="map-view-tools">
-              <button type="button" className="btn btn-small" aria-pressed={show3d} onClick={() => setShow3d((on) => !on)}>
-                <Building2 size={15} aria-hidden /> {t(show3d ? 'mapDetailOff' : 'mapDetailOn')}
+            <div className={`map-view-tools ${mapToolsOpen ? 'is-open' : ''}`}>
+              <button
+                type="button"
+                className="icon-btn map-tools-toggle"
+                aria-expanded={mapToolsOpen}
+                aria-label={t('mapSettings')}
+                title={t('mapSettings')}
+                onClick={() => setMapToolsOpen((open) => !open)}
+              >
+                <SlidersHorizontal size={18} aria-hidden />
+              </button>
+              <button type="button" className="btn btn-small buildings-toggle" aria-pressed={show3d} onClick={() => setShow3d((on) => !on)} title={t(show3d ? 'mapDetailOff' : 'mapDetailOn')}>
+                <Building2 size={15} aria-hidden /> {t('mapDetailOn')}
+                <span className="toggle-pip" aria-hidden />
               </button>
               <select className="map-time" aria-label={t('mapTime')} value={mapTime} onChange={(event) => setMapTime(event.target.value as MapTime)}>
                 <option value="live">{t('mapTimeLive')}</option>
@@ -761,7 +823,7 @@ export default function App() {
           <Suspense fallback={null}><PhotoMode map={mapHandle} time={photoTime} onTime={setPhotoTime} orbit={orbit} onOrbit={setOrbit} onClose={togglePhoto} /></Suspense>
         )}
 
-        <BottomBar
+        {showHud && <BottomBar
           issues={issues}
           onPhoto={togglePhoto}
           photoDisabled={!mapVisible || mapStatus !== 'ready'}
@@ -780,7 +842,7 @@ export default function App() {
           onToggleReport={toggleReport}
           onToggleRole={toggleRole}
           onToggleMap={toggleMap}
-        />
+        />}
       </div>
 
       {popupItem && (
@@ -793,6 +855,11 @@ export default function App() {
           mayor={mayor}
           popupsEnabled={news.popupsEnabled}
           onTogglePopups={setNewsPopups}
+          onPrepareMap={() => {
+            setWarmHud(true)
+            if (!mapVisible) warmCityPreparation()
+            void loadCityMap().catch(() => undefined)
+          }}
           onResume={() => setMenu(null)}
           onExplore={() => {
             switchRole('resident')
@@ -805,6 +872,7 @@ export default function App() {
             leaveMenu()
           }}
           onNewTerm={() => {
+            startGameMusic()
             const result = mayor.restartTerm()
             if (result) setToast(result)
             switchRole('mayor')
@@ -812,9 +880,12 @@ export default function App() {
             leaveMenu()
           }}
           onStartDemo={() => {
+            startGameMusic()
             mayorNews.clear()
             const result = mayor.startDemo()
             if (result) setToast(result)
+            // The demo looks the same at any hour: the city at dusk.
+            setMapTime('dusk')
             switchRole('mayor')
             openMap(true)
             leaveMenu()
@@ -829,10 +900,11 @@ export default function App() {
           term={election.term}
           impeached={Boolean(election.impeached)}
           legacy={t(legacyOf(election.deeds, election.scandal))}
+          onMusicCue={setMusicScene}
           onClose={closeElection}
         /></Suspense>
       )}
-      <AchievementToast />
+      <AchievementToast hold={modalOpen} />
       {policiesOpen && <PoliciesDialog mayor={mayor} onClose={() => setPoliciesOpen(false)} />}
       {actionsOpen && isMayor && <Suspense fallback={null}><ActionsDialog mayor={mayor} onClose={() => setActionsOpen(false)} /></Suspense>}
     </>

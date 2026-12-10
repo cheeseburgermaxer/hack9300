@@ -4,7 +4,7 @@ import type { CSSProperties } from 'react'
 // stars joined by thin lines on a 48 × 48 grid. The menu's CSS draws the lines on hover
 // (stroke-dashoffset), makes the stars pop, and on click blows them outward.
 
-export type GlyphName = 'resume' | 'explore' | 'mayor' | 'newTerm' | 'how' | 'settings' | 'about' | 'back' | 'collection'
+export type GlyphName = 'resume' | 'explore' | 'mayor' | 'newTerm' | 'how' | 'settings' | 'about' | 'back' | 'collection' | 'jukebox'
 
 type Pt = [number, number]
 
@@ -25,6 +25,7 @@ const GLYPHS: Record<GlyphName, { stars: Pt[]; lines: [number, number][] }> = {
   about: { stars: [[24, 8], [24, 20], [24, 40], [18, 40], [30, 40]], lines: [[1, 2], [3, 4]] },
   // The Big Dipper: the Collection is a sky of stars
   collection: { stars: [[6, 16], [14, 12], [22, 16], [28, 22], [30, 34], [42, 34], [42, 22]], lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 3]] },
+  jukebox: { stars: [[11, 40], [20, 36], [20, 12], [38, 7], [38, 29], [29, 33]], lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]] },
   // An arrow pointing left
   back: { stars: [[8, 24], [22, 12], [22, 36], [40, 24]], lines: [[0, 1], [0, 2], [0, 3]] },
 }

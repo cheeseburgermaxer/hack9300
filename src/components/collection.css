@@ -206,7 +206,8 @@
 .ach-toast {
   --c: #ffd27a;
   position: fixed;
-  top: 18px;
+  /* Below the view tabs and map chips, over the map: never on top of the navigation. */
+  top: 128px;
   left: 50%;
   z-index: 80;
   display: flex;
@@ -219,7 +220,7 @@
   box-shadow: 0 0 40px color-mix(in srgb, var(--c) 22%, transparent), 0 18px 50px rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(18px);
   translate: -50% 0;
-  animation: ach-toast 4.6s cubic-bezier(0.2, 0.7, 0.1, 1) both;
+  animation: ach-toast 2.8s cubic-bezier(0.2, 0.7, 0.1, 1) both;
   pointer-events: none;
 }
 
@@ -260,7 +261,7 @@
   border-radius: 0;
   background: linear-gradient(90deg, transparent, var(--c), transparent);
   box-shadow: none;
-  animation: ach-flare 4.6s ease-out both;
+  animation: ach-flare 2.8s ease-out both;
 }
 
 .ach-toast-star i:nth-child(3) {
@@ -308,4 +309,11 @@
 
 :root[data-motion='calm'] .ach-lines line.lit {
   stroke-dashoffset: 0;
+}
+
+@media (max-width: 760px) {
+  .ach-toast {
+    top: calc(var(--safe-top, 0px) + 120px);
+    max-width: calc(100vw - 24px);
+  }
 }

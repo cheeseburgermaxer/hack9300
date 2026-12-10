@@ -116,19 +116,39 @@
   from { opacity: 0; transform: translateY(3px); }
 }
 
-.meter-float {
+/* The last change rises from its own place under the number, toward it: never over the label or the value. */
+.meter {
+  position: relative;
+}
+
+.meter-slot {
   position: absolute;
   right: 0;
-  top: -2px;
+  top: 26px;
+  z-index: 1;
+  font-family: var(--font-mono);
   font-size: 11px;
   pointer-events: none;
-  animation: meter-float 1.6s var(--ease-out, ease-out) forwards;
+}
+
+.city-meters.compact .meter-slot {
+  top: 22px;
+}
+
+.meter-float {
+  display: inline-block;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(10, 13, 20, 0.9);
+  white-space: nowrap;
+  animation: meter-float 0.9s var(--ease-out, ease-out) forwards;
 }
 
 @keyframes meter-float {
   0% { opacity: 0; transform: translateY(4px); }
   15% { opacity: 1; }
-  100% { opacity: 0; transform: translateY(-18px); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-3px); }
 }
 
 .meter-bar {
@@ -248,11 +268,30 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
-  margin: 8px 0 4px;
+  margin: 10px 0 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(217, 178, 106, 0.18);
 }
 
 .mayor-buttons .btn {
   justify-content: center;
+  gap: 5px;
+  min-height: 38px;
+  padding-inline: 8px;
+  margin-top: 0;
+  white-space: nowrap;
+}
+
+.mayor-buttons .policies-btn.locked .policies-count {
+  display: none;
+}
+
+.mayor-buttons .policies-btn .policies-count {
+  margin-left: 2px;
+  padding: 1px 5px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 11px;
 }
 
 .actions-btn {
@@ -440,7 +479,7 @@
   padding: 2px 7px 2px 5px;
   border-radius: 10px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid currentColor;
   border-color: color-mix(in srgb, currentColor 40%, transparent);
@@ -463,8 +502,9 @@
   flex-direction: column;
   align-items: flex-end;
   gap: 2px;
+  min-width: 92px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text);
   text-align: right;
 }
@@ -482,7 +522,35 @@
 }
 
 .action-do {
+  min-width: 92px;
+  min-height: 40px;
+  justify-content: center;
   white-space: nowrap;
+  border-color: rgba(255, 179, 92, 0.4);
+  background: transparent;
+  color: #f1e6cc;
+}
+
+/* Only the card under the pointer or keyboard gets the warm button. */
+.action-card:is(:hover, :focus-within):not(.is-blocked) .action-do {
+  border-color: #ffc477;
+  background: linear-gradient(180deg, #ffc477, #f29b3f);
+  color: #1b1209;
+}
+
+.action-card.is-blocked .action-do {
+  border-color: var(--hair);
+  color: var(--text-dim);
+}
+
+.actions-notice {
+  grid-column: 1 / -1;
+  min-height: 1.4em;
+  margin: 0;
+}
+
+.actions-notice:empty {
+  display: none;
 }
 
 .policies-notice.ok {
@@ -510,4 +578,489 @@
 :root[data-motion='calm'] .meter-ghost,
 :root[data-motion='calm'] .meter.is-low .meter-bar {
   animation: none;
+}
+
+/* ---------- Council goal of the week ---------- */
+
+.council-goal {
+  margin: 10px 0 12px;
+  padding: 9px 10px 8px;
+  border: 1px solid rgba(255, 158, 74, 0.45);
+  border-radius: var(--radius);
+  background: linear-gradient(150deg, rgba(255, 140, 50, 0.13), rgba(7, 8, 13, 0.5));
+  box-shadow: 0 0 14px rgba(255, 122, 26, 0.12) inset;
+}
+
+.council-goal.done {
+  border-color: rgba(123, 224, 166, 0.5);
+  background: linear-gradient(150deg, rgba(123, 224, 166, 0.13), rgba(7, 8, 13, 0.5));
+  box-shadow: none;
+  animation: goal-done 0.9s ease-out;
+}
+
+@keyframes goal-done {
+  0% {
+    box-shadow: 0 0 0 0 rgba(123, 224, 166, 0.7);
+  }
+  100% {
+    box-shadow: 0 0 0 12px rgba(123, 224, 166, 0);
+  }
+}
+
+.council-goal-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #ffb066;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.council-goal.done .council-goal-head {
+  color: var(--ok);
+}
+
+.council-goal-label {
+  flex: 1;
+}
+
+.council-goal-count {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.council-goal-text {
+  margin: 5px 0 7px;
+  font-size: 13.5px;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.council-goal-bar {
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(220, 200, 165, 0.15);
+  overflow: hidden;
+}
+
+.council-goal-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #ff7a1a, #ffcf7a);
+  transition: width 0.6s ease;
+}
+
+.council-goal.done .council-goal-bar span {
+  background: var(--ok);
+}
+
+.council-goal-reward {
+  margin: 6px 0 0;
+  color: var(--warm);
+  line-height: 1.35;
+}
+
+/* ---------- This week's money ---------- */
+
+.ledger-line {
+  margin: 3px 0 0;
+  padding-inline: 3px;
+  line-height: 1.45;
+}
+
+.ledger-in {
+  color: var(--ok);
+}
+
+.ledger-out {
+  color: #ff8f84;
+}
+
+/* ---------- Districts ---------- */
+
+.districts {
+  margin-top: 12px;
+}
+
+.districts h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+}
+
+.district-list {
+  list-style: none;
+  margin: 0;
+  padding: 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.district-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px 40px;
+  grid-template-areas:
+    'name bar mood'
+    'open open open';
+  align-items: center;
+  column-gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(7, 8, 13, 0.35);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.district-row {
+  cursor: pointer;
+}
+
+button.district-row:hover {
+  border-color: var(--gold-dim);
+  background: rgba(217, 178, 106, 0.08);
+}
+
+.district-row.angry {
+  border-color: rgba(255, 107, 94, 0.5);
+  background: rgba(255, 107, 94, 0.08);
+}
+
+.district-name {
+  grid-area: name;
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.district-bar {
+  grid-area: bar;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(220, 200, 165, 0.15);
+  overflow: hidden;
+}
+
+.district-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: currentColor;
+  transition: width 0.6s ease;
+}
+
+.district-mood {
+  grid-area: mood;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.district-open {
+  grid-area: open;
+  font-size: 11.5px;
+}
+
+.district-toggle {
+  margin: 2px 3px 0;
+}
+
+:root[data-motion='calm'] .council-goal.done {
+  animation: none;
+}
+
+.goal-icon {
+  margin-left: 6px;
+  color: #ffb066;
+  vertical-align: -2px;
+}
+
+.goal-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 2px 7px;
+  border: 1px solid rgba(255, 158, 74, 0.5);
+  border-radius: 999px;
+  color: #ffb066;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.district-hint {
+  margin: 0 3px 6px;
+  line-height: 1.4;
+}
+
+/* ---------- Phones: the office sheet ---------- */
+
+@media (max-width: 760px) {
+  .mayor-strip .strip-office {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid var(--gold-dim);
+    border-radius: 6px;
+    background: rgba(217, 178, 106, 0.08);
+    color: var(--gold);
+    cursor: pointer;
+  }
+
+  .mayor-strip .strip-office[aria-pressed='true'] {
+    background: var(--gold);
+    color: #1a1408;
+  }
+
+  .mayor-strip .end-week-btn {
+    min-width: 44px;
+    justify-content: center;
+  }
+
+  /* An unfinished council goal: a small orange dot */
+  .strip-goal {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #ff7a1a;
+    box-shadow: 0 0 6px rgba(255, 122, 26, 0.9);
+  }
+
+  .strip-office.has-goal {
+    border-color: rgba(255, 158, 74, 0.7);
+    color: #ffb066;
+  }
+
+  .app.office-open .left-column {
+    display: flex;
+    position: absolute;
+    z-index: 6;
+    top: calc(var(--safe-top, 0px) + 8px);
+    bottom: calc(var(--bar-h) + 8px);
+    left: var(--side-left);
+    right: var(--side-right);
+    width: auto;
+  }
+
+  .app.office-open .left-column > :not(.mayor-panel) {
+    display: none;
+  }
+
+  .app.office-open .left-column > .mayor-panel {
+    flex: 1 1 auto;
+    max-height: none;
+    background: var(--panel-solid);
+  }
+
+  /* The office is a sheet of its own: one header, one footer, nothing repeated behind it. */
+  .app.office-open .right-column,
+  .app.office-open .advisor,
+  .app.office-open .top-left,
+  .app.office-open .view-menu,
+  .app.office-open .top-right,
+  .app.office-open .mayor-strip {
+    display: none;
+  }
+
+  .app.office-open .mayor-panel .panel-close {
+    width: 44px;
+    height: 44px;
+    margin: -8px -8px -8px 0;
+  }
+
+  .app.office-open .mayor-controls {
+    margin-top: 12px;
+  }
+}
+
+.action-chip .chip-name {
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+.agenda-pill b {
+  margin-left: 2px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text);
+}
+
+@media (pointer: coarse) {
+  .action-do {
+    min-height: 44px;
+  }
+}
+
+.strip-office-week {
+  display: none;
+}
+
+/* Narrow phones: the week number rides on the office button */
+@media (max-width: 430px) {
+  .mayor-strip .strip-office-week {
+    position: absolute;
+    bottom: -5px;
+    left: 50%;
+    display: block;
+    min-width: 18px;
+    padding: 0 4px;
+    border-radius: 7px;
+    background: #2a2216;
+    border: 1px solid var(--gold-dim);
+    color: var(--gold);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    line-height: 13px;
+    text-align: center;
+    translate: -50% 0;
+  }
+
+  .mayor-strip .strip-office[aria-pressed='true'] .strip-office-week {
+    background: #1a1408;
+  }
+}
+
+.meter-unit {
+  margin-left: 1px;
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+/* The 80% approval mark: a gold tick with its number above the bar */
+.meter-target {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: #ffd27a;
+  box-shadow: 0 0 6px rgba(255, 210, 122, 0.8);
+}
+
+.spark-range {
+  float: right;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  color: var(--text-dim);
+}
+
+.spark-range .up { color: #7be08a; }
+.spark-range .down { color: #ff7a6b; }
+
+.meter-bar:has(.meter-target) {
+  overflow: visible;
+}
+
+.meter-bar:has(.meter-target) .meter-fill {
+  border-radius: 3px;
+}
+
+/* Effects run along the bottom of the card, under the text and the button */
+.action-card {
+  row-gap: 8px;
+}
+
+.action-card > .action-chips {
+  grid-column: 2 / -1;
+  margin-top: 0;
+}
+
+.actions-filter-row {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--hair);
+}
+
+.actions-filter-row p {
+  margin: 0;
+}
+
+.actions-filter {
+  display: flex;
+  gap: 6px;
+}
+
+.filter-chip {
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--hair);
+  border-radius: 16px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.filter-chip:hover {
+  color: var(--text);
+  border-color: rgba(255, 179, 92, 0.4);
+}
+
+.filter-chip.active {
+  border-color: #ffc477;
+  background: rgba(255, 179, 92, 0.14);
+  color: #ffd596;
+}
+
+@media (pointer: coarse) {
+  .filter-chip {
+    min-height: 40px;
+  }
+}
+
+/* The soonest repair, always in sight above the office buttons */
+.next-repair {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 32px;
+  margin-bottom: 8px;
+  padding: 5px 10px;
+  border: 1px solid rgba(255, 176, 32, 0.28);
+  border-radius: var(--radius);
+  background: rgba(255, 176, 32, 0.07);
+  color: var(--text-dim);
+  text-align: left;
+  cursor: pointer;
+}
+
+.next-repair svg {
+  flex: none;
+  color: #ffb020;
+}
+
+.next-repair b {
+  color: #ffc35c;
+  font-weight: 600;
+}
+
+.next-repair:hover,
+.next-repair:focus-visible {
+  border-color: rgba(255, 176, 32, 0.55);
 }

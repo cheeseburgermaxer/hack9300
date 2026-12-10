@@ -1,8 +1,8 @@
-import { BadgePercent, Gavel, Lightbulb, Lock, Megaphone, Recycle, Truck, X, type LucideIcon } from 'lucide-react'
+import { BadgePercent, Gavel, Lightbulb, Lock, Megaphone, Recycle, Truck, Vote, X, type LucideIcon } from 'lucide-react'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { useLang, type TKey } from '../i18n'
 import { euro } from './mayor'
-import { POLICIES, POLICY_IDS, policySlots, type PolicyId } from './progress'
+import { POLICIES, POLICY_IDS, policyLevel, policySlots, type PolicyId } from './progress'
 import type { Mayor } from './useMayor'
 
 const ICONS: Record<PolicyId, LucideIcon> = {
@@ -11,6 +11,7 @@ const ICONS: Record<PolicyId, LucideIcon> = {
   clean: Recycle,
   voice: Megaphone,
   taxes: BadgePercent,
+  people: Vote,
 }
 
 /** City policies, like a city builder's policy window: switch them on and off, within the free slots. */
@@ -75,9 +76,11 @@ export function PoliciesDialog({ mayor, onClose }: { mayor: Mayor; onClose: () =
               const policy = POLICIES[id]
               const on = state.policies.includes(id)
               const Icon = ICONS[id]
-              const blocked = !on && (full || state.over)
+              const needs = policyLevel(id)
+              const tooLow = state.level < needs
+              const blocked = !on && (full || state.over || tooLow)
               return (
-                <li key={id} className={`policy-card ${on ? 'on' : ''} ${slots ? '' : 'locked'}`}>
+                <li key={id} className={`policy-card ${on ? 'on' : ''} ${slots && !tooLow ? '' : 'locked'}`}>
                   <span className="policy-icon" aria-hidden><Icon size={20} /></span>
                   <div className="policy-text">
                     <h3>{t(`policy_${id}_name` as TKey)}</h3>
@@ -93,13 +96,13 @@ export function PoliciesDialog({ mayor, onClose }: { mayor: Mayor; onClose: () =
                     aria-disabled={blocked}
                     onClick={() => {
                       if (blocked) {
-                        setNotice(state.over ? 'termOver' : slots ? 'noPolicySlot' : 'policiesLocked')
+                        setNotice(state.over ? 'termOver' : !slots ? 'policiesLocked' : tooLow ? 'policyLevelLocked' : 'noPolicySlot')
                         return
                       }
                       setNotice(mayor.policy(id))
                     }}
                   >
-                    {on ? t('policyOn') : t('policyOff')}
+                    {on ? t('policyOn') : tooLow ? <><Lock size={12} aria-hidden /> {tf('policyNeedsLevel', { level: needs })}</> : t('policyOff')}
                   </button>
                 </li>
               )

@@ -25,6 +25,34 @@ Object.defineProperties(globalThis, {
 
 const report = { id: 'legacy-resident', category: 'road', lat: 43.57, lon: 27.83, photo: null, votes: 1, status: 'new', createdAt: '2026-12-01T10:00:00Z' }
 const simulated = { ...report, id: 'legacy-simulated', demo: true }
+
+test('city draw ranges merge adjacent geometry without submitting any culled indices', async () => {
+  const { collectDrawRanges } = await import('../src/map/city3d/visibility.ts')
+  const chunks = [
+    { wallStart: 0, wallEnd: 6, roofStart: 0, roofEnd: 3 },
+    { wallStart: 6, wallEnd: 18, roofStart: 3, roofEnd: 3 },
+    { wallStart: 36, wallEnd: 42, roofStart: 12, roofEnd: 18 },
+  ]
+  const counts = new Int32Array(chunks.length)
+  const offsets = new Int32Array(chunks.length)
+  assert.equal(collectDrawRanges(chunks, 'wall', counts, offsets), 2)
+  assert.deepEqual([...counts.slice(0, 2)], [18, 6])
+  assert.deepEqual([...offsets.slice(0, 2)], [0, 144])
+  assert.equal(collectDrawRanges(chunks, 'roof', counts, offsets), 2)
+  assert.deepEqual([...counts.slice(0, 2)], [3, 6])
+  assert.deepEqual([...offsets.slice(0, 2)], [0, 48])
+  assert.equal(collectDrawRanges([], 'roof', counts, offsets), 0)
+})
+
+test('ray bounds keep the nearest positive hit, including rays parallel to box faces', async () => {
+  const { rayIntersectsBox } = await import('../src/map/city3d/visibility.ts')
+  const bounds = [1, 2, 3, 4, 5, 6]
+  assert.equal(rayIntersectsBox([0, 2, 6], [1, Infinity, Infinity], ...bounds, 10), true)
+  assert.equal(rayIntersectsBox([0, 1, 6], [1, Infinity, Infinity], ...bounds, 10), false)
+  assert.equal(rayIntersectsBox([8, 3, 4], [-1, Infinity, Infinity], ...bounds, 3), false)
+  assert.equal(rayIntersectsBox([8, 3, 4], [-1, Infinity, Infinity], ...bounds, 4), true)
+  assert.equal(rayIntersectsBox([8, 3, 4], [1, Infinity, Infinity], ...bounds, Infinity), false)
+})
 localStorage.setItem('dobrich.issues.v1', JSON.stringify({ issues: [report, simulated], votedIds: [report.id] }))
 localStorage.setItem('dobrich.mayor.v1', JSON.stringify({ week: 2, budget: 6000 }))
 

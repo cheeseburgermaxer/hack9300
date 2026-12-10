@@ -39,11 +39,11 @@ export function setMotion(value: Motion) {
 /** True when the user chose calm motion. */
 export const isCalm = () => motion === 'calm'
 
-function subscribe(listener: () => void) {
+export function subscribeMotion(listener: () => void) {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
 
 export function useMotion() {
-  return useSyncExternalStore(subscribe, () => motion)
+  return useSyncExternalStore(subscribeMotion, () => motion)
 }

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { setMusicMuted } from './musicPlayer'
 
 // Small game sounds, made with the Web Audio API (no sound files to download).
 // Muted state is remembered in localStorage.
@@ -9,6 +10,7 @@ const KEY = 'dobrich.sound'
 let ctx: AudioContext | null = null
 let muted = read()
 const listeners = new Set<() => void>()
+setMusicMuted(muted)
 
 function read() {
   try {
@@ -59,6 +61,7 @@ export function playSound(sound: Sound) {
 
 export function setMuted(value: boolean) {
   muted = value
+  setMusicMuted(value)
   try {
     localStorage.setItem(KEY, value ? 'off' : 'on')
   } catch {

@@ -1,6 +1,9 @@
 import {
   Award,
   Briefcase,
+  CircleCheck,
+  MapPinned,
+  Target,
   CalendarClock,
   ChevronsRight,
   FastForward,
@@ -22,7 +25,9 @@ import { CategoryIcon } from '../components/IssuePanel'
 import { Panel } from '../components/Panel'
 import { useLang, type TKey } from '../i18n'
 import type { Issue } from '../types'
-import { approvalLevel, dueText, euro, grade, TERM_WEEKS, type MayorState } from './mayor'
+import { approvalLevel, dueText, euro, grade, TERM_WEEKS, type Ledger, type MayorState } from './mayor'
+import { districtMoods, districtName, PROTEST_MOOD } from './districts'
+import { GOAL_MISS_POWER, GOAL_REWARDS, type Goal } from './goals'
 import { LEVELS, levelName, policySlots } from './progress'
 import { setMuted, useMuted } from './sound'
 import { AGENDA } from './actions'
@@ -37,6 +42,8 @@ interface Props {
   onPickIssue: (issue: Issue) => void
   onPolicies: () => void
   onActions: () => void
+  /** Phones: closes the office sheet */
+  onClose?: () => void
 }
 
 /** End the week by hand: the day bar starts again. */
@@ -45,23 +52,25 @@ function endWeekNow(mayor: Mayor, clock: WeekClock) {
 }
 
 /** Left window in Mayor mode: the week, budget, approval and repairs, and the "End the week" button. */
-export function MayorPanel({ mayor, clock, issues, onPickIssue, onPolicies, onActions }: Props) {
-  const { t, tf, lang, issueTitle } = useLang()
+export function MayorPanel({ mayor, clock, issues, onPickIssue, onPolicies, onActions, onClose }: Props) {
+  const { t, tf, lang } = useLang()
   const { state } = mayor
   if (!state) return null
   const works = state.works
     .map((w) => ({ work: w, issue: issues.find((i) => i.id === w.issueId) }))
     .filter((x): x is { work: typeof x.work; issue: Issue } => Boolean(x.issue && x.issue.status === 'in_progress'))
     .sort((a, b) => a.work.due - b.work.due)
+  const nextWork = works[0]
 
   return (
-    <Panel title={t('mayorOffice')} icon={<Landmark size={16} />} className="mayor-panel" collapsible>
+    <Panel title={t('mayorOffice')} icon={<Landmark size={16} />} className="mayor-panel" collapsible={!onClose} onClose={onClose} closeLabel={t('officeClose')}>
       <div className="mayor-content">
         <div className="mayor-week">
           <span>{state.over ? t('termOver') : tf('weekOf', { week: state.week, total: TERM_WEEKS })}</span>
           <WeekPips week={state.week} over={state.over} />
         </div>
         <Milestone state={state} />
+        {!state.over && state.goal && <CouncilGoal goal={state.goal} issues={issues} approval={mayor.approval} />}
 
         <div className="mayor-stats">
           <div className="mayor-stat">
@@ -77,6 +86,29 @@ export function MayorPanel({ mayor, clock, issues, onPickIssue, onPolicies, onAc
         </div>
         <CityMeters state={state} approval={mayor.approval} />
         {!state.over && <p className="mayor-sub">{t('nextIncome')} <b>{mayor.nextIncome < 0 ? '−' : '+'}{euro(Math.abs(mayor.nextIncome), lang)}</b></p>}
+        {!state.over && <LedgerLine ledger={state.ledger} />}
+
+        {state.over && <p className="mayor-grade">{t(grade(mayor.approval))}</p>}
+
+        <h3>{t('worksInProgress')}</h3>
+        {works.length === 0 ? (
+          <p className="muted small">{t('noWorks')}</p>
+        ) : (
+          <WorksList works={works} state={state} onPickIssue={onPickIssue} />
+        )}
+
+        {state.history.length > 1 && <Sparkline values={state.history} label={t('approvalTrend')} />}
+        <Districts issues={issues} onPickIssue={onPickIssue} />
+
+      </div>
+      <div className="mayor-controls">
+        <PendingEvent mayor={mayor} />
+        {nextWork && !state.over && (
+          <button type="button" className="next-repair small" onClick={() => onPickIssue(nextWork.issue)}>
+            <HardHat size={13} aria-hidden />
+            <span>{t('nextRepair')}: <b>{dueText(nextWork.work.due, state, t, tf)}</b></span>
+          </button>
+        )}
         <div className="mayor-buttons">
           <button type="button" className="btn btn-small actions-btn" onClick={onActions} aria-keyshortcuts="A" title={`${t('mayorActions')} (A)`}>
             <Briefcase size={14} aria-hidden />
@@ -84,29 +116,6 @@ export function MayorPanel({ mayor, clock, issues, onPickIssue, onPolicies, onAc
           </button>
           <PoliciesButton state={state} onClick={onPolicies} />
         </div>
-
-        {state.over && <p className="mayor-grade">{t(grade(mayor.approval))}</p>}
-        {state.history.length > 1 && <Sparkline values={state.history} label={t('approvalTrend')} />}
-
-        <h3>{t('worksInProgress')}</h3>
-        {works.length === 0 ? (
-          <p className="muted small">{t('noWorks')}</p>
-        ) : (
-          <ul className="works-list">
-            {works.map(({ work, issue }) => (
-              <li key={work.issueId}>
-                <button type="button" className="work-row" onClick={() => onPickIssue(issue)}>
-                  <CategoryIcon category={issue.category} size={13} />
-                  <span className="work-title">{issueTitle(issue)}</span>
-                  <span className="work-due"><HardHat size={12} aria-hidden /> {dueText(work.due, state, t, tf)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      <div className="mayor-controls">
-        <PendingEvent mayor={mayor} />
         {!state.over && <TimeControls clock={clock} />}
         <AdvanceWeek mayor={mayor} clock={clock} />
       </div>
@@ -115,12 +124,25 @@ export function MayorPanel({ mayor, clock, issues, onPickIssue, onPolicies, onAc
 }
 
 /** Compact version for phones, under the view menu. */
-export function MayorStrip({ mayor, clock }: { mayor: Mayor; clock: WeekClock }) {
+export function MayorStrip({ mayor, clock, officeOpen, onOffice }: { mayor: Mayor; clock: WeekClock; officeOpen: boolean; onOffice: () => void }) {
   const { t, tf, lang } = useLang()
   const { state } = mayor
   if (!state) return null
+  const goal = !state.over ? state.goal : null
   return (
     <div className="mayor-strip" role="group" aria-label={t('mayorOffice')}>
+      <button
+        type="button"
+        className={`strip-office ${goal && !goal.done ? 'has-goal' : ''}`}
+        aria-pressed={officeOpen}
+        aria-label={t('mayorOffice')}
+        title={t('mayorOffice')}
+        onClick={onOffice}
+      >
+        <Landmark size={15} aria-hidden />
+        <span className="strip-office-week" aria-hidden>{state.week}/{TERM_WEEKS}</span>
+        {goal && !goal.done && <span className="strip-goal" aria-hidden />}
+      </button>
       <span className="strip-week">
         <span className="sr-only">{state.over ? t('termOver') : tf('weekOf', { week: state.week, total: TERM_WEEKS })}</span>
         <span aria-hidden>{state.week}/{TERM_WEEKS}</span>
@@ -166,11 +188,141 @@ function AdvanceWeek({ mayor, clock, compact = false }: { mayor: Mayor; clock: W
         aria-describedby={reason ? reasonId : undefined}
       >
         {over ? <RotateCcw size={16} aria-hidden /> : <ChevronsRight size={18} aria-hidden />}
-        <span>{compact && !over ? t('endWeekShort') : label}</span>
+        {compact && !over ? <><span aria-hidden>{t('endWeekShort')}</span><span className="sr-only">{label}</span></> : <span>{label}</span>}
         {!compact && shortcut && <kbd aria-hidden>E</kbd>}
       </button>
       {reason && <p className="advance-reason muted small" id={reasonId}>{t(reason)}</p>}
     </>
+  )
+}
+
+/** The council's goal for the week, its progress and its reward. */
+function CouncilGoal({ goal, issues, approval }: { goal: Goal; issues: Issue[]; approval: number }) {
+  const { t, tf, lang, issueTitle } = useLang()
+  const issue = goal.issueId ? issues.find((i) => i.id === goal.issueId) : undefined
+  const text = tf(`goal_${goal.kind}` as TKey, {
+    target: goal.target,
+    district: goal.district ? t(districtName(goal.district)) : '',
+    category: goal.category ? t(`cat_${goal.category}` as TKey) : '',
+    issue: issue ? issueTitle(issue) : '…',
+  })
+  const reward = GOAL_REWARDS[goal.kind]
+  const parts = [
+    reward.money ? `+${euro(reward.money, lang)}` : '',
+    reward.power ? tf('goalRewardPower', { n: reward.power }) : '',
+    reward.mood ? tf('goalRewardMood', { n: reward.mood }) : '',
+  ].filter(Boolean)
+  // The approval goal shows today's approval against the target; the others count steps.
+  const value = goal.kind === 'approval' ? Math.min(approval, goal.target) : goal.progress
+  const share = goal.done ? 1 : goal.kind === 'approval' ? Math.max(0, Math.min(1, approval / goal.target)) : value / goal.target
+  return (
+    <section className={`council-goal ${goal.done ? 'done' : ''}`} aria-label={t('councilGoal')}>
+      <div className="council-goal-head">
+        {goal.done ? <CircleCheck size={15} aria-hidden /> : <Target size={15} aria-hidden />}
+        <span className="council-goal-label">{t('councilGoal')}</span>
+        <span className="council-goal-count">
+          {goal.done ? t('goalDoneBadge') : goal.kind === 'approval' ? `${approval}/${goal.target} %` : `${goal.progress}/${goal.target}`}
+        </span>
+      </div>
+      <p className="council-goal-text">{text}</p>
+      <div className="council-goal-bar" aria-hidden><span style={{ width: `${share * 100}%` }} /></div>
+      <p className="council-goal-reward small">
+        {tf('goalReward', { reward: parts.join(' · ') })}
+        {!goal.done && <span className="muted"> · {tf('goalMissNote', { power: GOAL_MISS_POWER })}</span>}
+      </p>
+    </section>
+  )
+}
+
+/** Where the money went this week, outside taxes. */
+function LedgerLine({ ledger }: { ledger: Ledger }) {
+  const { t, lang } = useLang()
+  const rows = ([
+    ['effect_spentRepairs', ledger.repairs],
+    ['effect_spentActions', ledger.actions],
+    ['effect_spentEvents', ledger.events],
+    ['effect_rewards', ledger.rewards],
+  ] as [TKey, number][]).filter(([, amount]) => amount)
+  if (!rows.length) return null
+  return (
+    <p className="ledger-line small">
+      <span className="muted">{t('ledgerThisWeek')}:</span>{' '}
+      {rows.map(([label, amount], i) => (
+        <span key={label} className={amount > 0 ? 'ledger-in' : 'ledger-out'}>
+          {i > 0 && <span className="muted"> · </span>}
+          {t(label)} {amount > 0 ? '+' : '−'}{euro(Math.abs(amount), lang)}
+        </span>
+      ))}
+    </p>
+  )
+}
+
+/** The districts of Dobrich, the unhappiest first; a click opens a district's loudest report. */
+/** Repairs underway, soonest first: two rows, the rest behind "More". */
+function WorksList({ works, state, onPickIssue }: { works: { work: MayorState['works'][number]; issue: Issue }[]; state: MayorState; onPickIssue: (issue: Issue) => void }) {
+  const { t, tf, issueTitle } = useLang()
+  const [all, setAll] = useState(false)
+  const shown = all ? works : works.slice(0, 2)
+  return (
+    <>
+      <ul className="works-list">
+        {shown.map(({ work, issue }) => (
+          <li key={work.issueId}>
+            <button type="button" className="work-row" onClick={() => onPickIssue(issue)} title={dueText(work.due, state, t, tf)}>
+              <CategoryIcon category={issue.category} size={13} />
+              <span className="work-title">{issueTitle(issue)}</span>
+              <span className="work-due"><HardHat size={11} aria-hidden /> {state.over || work.due > TERM_WEEKS ? t('dueNextTerm') : work.due <= state.week ? t('thisWeekShort') : tf('weekShort', { week: work.due })}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {works.length > 2 && (
+        <button type="button" className="link-btn district-toggle small" onClick={() => setAll(!all)} aria-expanded={all}>
+          {all ? t('districtShowLess') : tf('moreCount', { n: works.length - 2 })}
+        </button>
+      )}
+    </>
+  )
+}
+
+function Districts({ issues, onPickIssue }: { issues: Issue[]; onPickIssue: (issue: Issue) => void }) {
+  const { t, tf } = useLang()
+  const [all, setAll] = useState(false)
+  const rows = districtMoods(issues)
+  const shown = all ? rows : rows.slice(0, 1)
+  return (
+    <section className="districts" aria-label={t('districts')}>
+      <h3><MapPinned size={14} aria-hidden /> {t('districts')}</h3>
+      {all && <p className="small muted district-hint">{t('districtsHint')}</p>}
+      <ul className="district-list">
+        {shown.map((row) => {
+          const name = t(districtName(row.id))
+          const level = row.mood <= PROTEST_MOOD ? 'low' : approvalLevel(row.mood)
+          const content = (
+            <>
+              <span className="district-name">{name}</span>
+              <span className={`district-bar approval-${level}`} aria-hidden><span style={{ width: `${Math.max(4, row.mood)}%` }} /></span>
+              <span className={`district-mood approval-${level}`}>{row.mood} %</span>
+              <span className="district-open muted">{row.open ? tf('districtWaiting', { n: row.open }) : t('districtCalm')}</span>
+            </>
+          )
+          return (
+            <li key={row.id}>
+              {row.loudest ? (
+                <button type="button" className={`district-row ${row.mood <= PROTEST_MOOD ? 'angry' : ''}`} onClick={() => onPickIssue(row.loudest!)} title={tf('districtOpen', { district: name })}>
+                  {content}
+                </button>
+              ) : (
+                <div className="district-row">{content}</div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      <button type="button" className="link-btn district-toggle small" onClick={() => setAll(!all)} aria-expanded={all}>
+        {t(all ? 'districtShowLess' : 'districtShowAll')}
+      </button>
+    </section>
   )
 }
 
@@ -185,13 +337,14 @@ function Milestone({ state }: { state: MayorState }) {
       <div className="milestone-head">
         <Award size={15} aria-hidden />
         <b>{tf('levelOf', { level: state.level, name: t(levelName(state.level)) })}</b>
+        {next && <span className="milestone-count" title={tf('levelProgress', { done: state.repairsDone, need: next.need })}>{state.repairsDone}/{next.need}</span>}
       </div>
       <div className="milestone-bar" role="progressbar" aria-label={t(levelName(state.level))} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)}>
         <span style={{ width: `${share * 100}%` }} />
       </div>
       <p className="small muted">
         {next
-          ? <>{tf('levelProgress', { done: state.repairsDone, need: next.need })} · {tf('levelNext', { unlock: t(next.unlock as TKey) })}</>
+          ? <><span className="sr-only">{tf('levelProgress', { done: state.repairsDone, need: next.need })} · </span>{tf('levelNext', { unlock: t(next.unlock as TKey) })}</>
           : t('levelMax')}
       </p>
     </div>
@@ -202,10 +355,10 @@ function PoliciesButton({ state, onClick }: { state: MayorState; onClick: () => 
   const { t, tf } = useLang()
   const slots = policySlots(state.level)
   return (
-    <button type="button" className={`btn btn-small policies-btn ${slots ? '' : 'locked'}`} onClick={onClick}>
+    <button type="button" className={`btn btn-small policies-btn ${slots ? '' : 'locked'}`} onClick={onClick} title={slots ? undefined : `${t('policies')} · ${t('policiesLockedShort')}`}>
       {slots ? <Gavel size={14} aria-hidden /> : <Lock size={14} aria-hidden />}
       <span>{t('policies')}</span>
-      <span className="policies-count">{slots ? tf('policySlotsUsed', { used: state.policies.length, total: slots }) : t('policiesLockedShort')}</span>
+      <span className="policies-count" title={slots ? tf('policySlotsUsed', { used: state.policies.length, total: slots }) : undefined}>{slots ? `${state.policies.length}/${slots}` : t('policiesLockedShort')}</span>
     </button>
   )
 }
@@ -317,7 +470,10 @@ function Sparkline({ values, label }: { values: number[]; label: string }) {
   const last = values[values.length - 1]
   return (
     <figure className="sparkline">
-      <figcaption className="small muted">{label}</figcaption>
+      <figcaption className="small muted">
+        {label}
+        <b className="spark-range">{values[0]} % → <span className={last >= values[0] ? 'up' : 'down'}>{last} %</span></b>
+      </figcaption>
       <svg viewBox={`-4 0 ${w + 8} ${h}`} role="img" aria-label={`${label}: ${values.join(', ')} %`}>
         <line x1="0" x2={w} y1={y(50)} y2={y(50)} className="spark-mid" />
         <polyline points={`0,${h} ${points} ${w},${h}`} className="spark-area" />

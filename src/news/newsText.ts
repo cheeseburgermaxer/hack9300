@@ -22,6 +22,7 @@ import {
   Gavel,
   Handshake,
   Mail,
+  Megaphone,
   Siren,
   Sparkles,
   Trash2,
@@ -60,6 +61,7 @@ export const NEWS_ICONS: Record<NewsKind, LucideIcon> = {
   fireworks: Sparkles,
   parkSale: Trees,
   cousin: Handshake,
+  protest: Megaphone,
   falloutEnvelope: Siren,
   falloutAsphalt: Construction,
   falloutCousin: Siren,
@@ -88,6 +90,7 @@ export function useNewsText() {
     }
     vars.issue = issue ? shorten(issueTitle(issue), 90) : t('newsIssueUnavailable')
     if (item.kind === 'week') {
+      vars.advice = issue && typeof item.vars.votes === 'number' ? tf('news_week_advice', { issue: vars.issue, votes: item.vars.votes }) : t('news_week_adviceCalm')
       vars.repairs = item.vars.done === 1 ? t('news_oneRepair') : tf('news_manyRepairs', { n: vars.done })
       vars.reports = item.vars.new === 1 ? t('news_oneReport') : tf('news_manyReports', { n: vars.new })
     }
@@ -100,7 +103,7 @@ export function useNewsText() {
       extra: issue && item.extra && typeof t(item.extra) === 'string' ? tf(item.extra, vars) : null,
       effects: item.effects.flatMap((e) => {
         const label = t(e.label)
-        return typeof label === 'string' ? [{ label, value: resolve(e.value), tone: e.tone }] : []
+        return typeof label === 'string' ? [{ key: e.label, label, value: resolve(e.value), tone: e.tone }] : []
       }),
       options: item.options.flatMap(({ label: key, hint: hintKey, action, disabledReason, risky }) => {
         const label = t(key)

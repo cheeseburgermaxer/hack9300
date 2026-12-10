@@ -1,6 +1,6 @@
 import type { Feature, FeatureCollection, Position } from 'geojson'
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl'
-import { isCalm } from '../motion'
+import { isCalm, subscribeMotion } from '../motion'
 
 // The city breathes: little cars drive along the real roads in view. Warm headlights one way,
 // red tail lights the other. Roads come from the base map's own vector tiles; the cars are a
@@ -50,8 +50,13 @@ function toRoad(pts: Position[], major: boolean): Road | null {
 
 /** A point `d` metres along the road, moved `lane` metres to its right. */
 function pointAt(r: Road, d: number, lane: number): Position {
-  let i = 1
-  while (i < r.at.length - 1 && r.at[i] < d) i++
+  let first = 1, last = r.at.length - 1
+  while (first < last) {
+    const middle = (first + last) >>> 1
+    if (r.at[middle] < d) first = middle + 1
+    else last = middle
+  }
+  const i = first
   const a = r.pts[i - 1]
   const b = r.pts[i]
   const seg = r.at[i] - r.at[i - 1] || 1
@@ -99,7 +104,7 @@ export function startAmbience(map: MapLibreMap, before?: string): Ambience {
     layout: { visibility: 'none' },
     paint: {
       'circle-color': '#ffb259',
-      'circle-radius': ['interpolate', ['exponential', 1.6], ['zoom'], MIN_ZOOM, 6, 17, 22, 19, 60],
+      'circle-radius': ['interpolate', ['exponential', 1.6], ['zoom'], MIN_ZOOM, 4.5, 17, 16, 19, 44],
       'circle-blur': 1,
       'circle-opacity': 0,
       'circle-pitch-alignment': 'map',
@@ -135,6 +140,18 @@ export function startAmbience(map: MapLibreMap, before?: string): Ambience {
   let roads: Road[] = []
   let cars: Car[] = []
   const source = map.getSource<GeoJSONSource>('cars')
+  let frame = 0
+  let last = 0
+  const canAnimate = () => cars.length > 0 && !isCalm() && !document.hidden
+  const syncAnimation = () => {
+    if (!canAnimate()) {
+      cancelAnimationFrame(frame)
+      frame = 0
+    } else if (!frame) {
+      last = performance.now()
+      frame = requestAnimationFrame(run)
+    }
+  }
 
   const spawn = (): Car | null => {
     if (!roads.length) return null
@@ -161,9 +178,11 @@ export function startAmbience(map: MapLibreMap, before?: string): Ambience {
   /** Reads the roads in view from the loaded tiles and puts cars on them. */
   const collect = () => {
     if (map.getZoom() < MIN_ZOOM - 0.3) {
+      if (!roads.length) return
       roads = []
       cars = []
       source?.setData({ type: 'FeatureCollection', features: [] })
+      syncAnimation()
       return
     }
     const found: Road[] = []
@@ -181,6 +200,7 @@ export function startAmbience(map: MapLibreMap, before?: string): Ambience {
       }
     }
     // Longest and main roads first: spawn() favours the start of this list.
+    if (!found.length && !roads.length) return
     found.sort((a, b) => Number(b.major) - Number(a.major) || b.length - a.length)
     roads = found.slice(0, 600)
     placeLamps()
@@ -190,6 +210,8 @@ export function startAmbience(map: MapLibreMap, before?: string): Ambience {
       const car = spawn()
       if (car) cars.push(car)
     }
+    if (!cars.length) source?.setData({ type: 'FeatureCollection', features: [] })
+    syncAnimation()
   }
 
   let collectTimer = 0
@@ -198,20 +220,20 @@ export function startAmbience(map: MapLibreMap, before?: string): Ambience {
     collectTimer = window.setTimeout(collect, 250)
   }
   map.on('moveend', scheduleCollect)
-  map.on('idle', () => {
-    if (!roads.length) scheduleCollect()
-  })
+  const collectWhenTilesArrive = () => {
+    if (!roads.length && map.getZoom() >= MIN_ZOOM - 0.3) scheduleCollect()
+  }
+  map.on('idle', collectWhenTilesArrive)
   scheduleCollect()
 
-  let frame = 0
-  let last = performance.now()
-  const run = (now: number) => {
-    frame = requestAnimationFrame(run)
-    const dt = (now - last) / 1000
-    if (dt < 1 / FPS || isCalm() || document.hidden || !cars.length) {
-      if (dt > 1) last = now
+  function run(now: number) {
+    if (!canAnimate()) {
+      frame = 0
       return
     }
+    frame = requestAnimationFrame(run)
+    const dt = (now - last) / 1000
+    if (dt < 1 / FPS) return
     last = now
     const step = Math.min(dt, 0.2)
     const features: Feature[] = []
@@ -232,7 +254,8 @@ export function startAmbience(map: MapLibreMap, before?: string): Ambience {
     }
     source?.setData({ type: 'FeatureCollection', features } satisfies FeatureCollection)
   }
-  frame = requestAnimationFrame(run)
+  const unsubscribeMotion = subscribeMotion(syncAnimation)
+  document.addEventListener('visibilitychange', syncAnimation)
 
   let lit = -1
   const setLook = (lamps: number) => {
@@ -241,7 +264,7 @@ export function startAmbience(map: MapLibreMap, before?: string): Ambience {
     lit = level
     const on = level > 0.05
     for (const id of ['lamps-glow', 'lamps']) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none')
-    map.setPaintProperty('lamps-glow', 'circle-opacity', 0.55 * level)
+    map.setPaintProperty('lamps-glow', 'circle-opacity', 0.3 * level)
     map.setPaintProperty('lamps', 'circle-opacity', level)
     // By night: headlights and tail lights with a glow. By day: just the cars, in their own colours.
     const night = level >= 0.4
@@ -256,7 +279,10 @@ export function startAmbience(map: MapLibreMap, before?: string): Ambience {
     stop: () => {
       cancelAnimationFrame(frame)
       clearTimeout(collectTimer)
+      unsubscribeMotion()
+      document.removeEventListener('visibilitychange', syncAnimation)
       map.off('moveend', scheduleCollect)
+      map.off('idle', collectWhenTilesArrive)
     },
     setLook,
   }

@@ -1,10 +1,12 @@
-import { ArrowLeft, CircleCheck, Clock, HardHat, Link, Locate, Lock, MapPin, Megaphone, MessageSquareQuote, ThumbsUp, Zap } from 'lucide-react'
-import { useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from 'react'
+import { ArrowLeft, CircleCheck, Clock, HardHat, Link, Locate, Lock, MapPin, MapPinned, Megaphone, MessageSquareQuote, Target, ThumbsUp, Zap } from 'lucide-react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { CATEGORIES, STATUS_COLORS } from '../config'
 import { reportLinkHash } from '../data/reportLink'
 import { nearestNamedPlace, placeName, roundMeters } from '../geo'
-import { dueText, euro, repairDueWeek, repairPrice } from '../game/mayor'
-import { urgentUnlocked } from '../game/progress'
+import { dueText, euro, repairDueWeek, repairPrice, TERM_WEEKS } from '../game/mayor'
+import { TUTORIAL, urgentUnlocked } from '../game/progress'
+import { districtName, districtOf } from '../game/districts'
+import { goalCounts } from '../game/goals'
 import type { Mayor } from '../game/useMayor'
 import { useLang, type TKey } from '../i18n'
 import type { Issue, IssueCategory, IssueStatus, Place } from '../types'
@@ -24,12 +26,17 @@ interface Props {
   onVote: (id: string) => void
   onRepair: (issue: Issue, urgent: boolean) => void
   actionError?: TKey | null
+  /** The report the tutorial suggests starting with */
+  suggestedId?: string | null
 }
 
 type Sort = 'newest' | 'votes'
 
+/** On a phone the list starts as a slim tray over the map; a tap opens it. */
+const PHONE = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 760px)').matches
+
 /** Right window: the list of issues, or the details of the selected one. */
-export function IssuePanel({ issues, places, onCopyLink, selectedId, sharedIssue, hasVoted, mayor, onSelect, onFocus, onVote, onRepair, actionError }: Props) {
+export function IssuePanel({ issues, places, onCopyLink, selectedId, sharedIssue, hasVoted, mayor, onSelect, onFocus, onVote, onRepair, actionError, suggestedId }: Props) {
   const { t, lang, issueTitle } = useLang()
   const [category, setCategory] = useState<IssueCategory | 'all'>('all')
   const [status, setStatus] = useState<IssueStatus | 'all'>('all')
@@ -40,8 +47,14 @@ export function IssuePanel({ issues, places, onCopyLink, selectedId, sharedIssue
   const sortSelect = useRef<HTMLSelectElement>(null)
   const previousIssueId = useRef<string | null>(null)
 
-  const selected = issues.find((i) => i.id === selectedId) ?? sharedIssue
+  const selected = useMemo(() => (selectedId ? issues.find((i) => i.id === selectedId) : null) ?? sharedIssue, [issues, selectedId, sharedIssue])
   const openIssueId = selected?.id ?? null
+  const shown = useMemo(() => {
+    if (openIssueId) return []
+    return issues
+      .filter((i) => (category === 'all' || i.category === category) && (status === 'all' || i.status === status))
+      .sort((a, b) => (sort === 'votes' ? b.votes - a.votes : b.createdAt.localeCompare(a.createdAt)))
+  }, [issues, category, status, sort, openIssueId])
 
   // Keep keyboard focus in the panel when its list is replaced by details or vice versa.
   useEffect(() => {
@@ -76,12 +89,8 @@ export function IssuePanel({ issues, places, onCopyLink, selectedId, sharedIssue
     )
   }
 
-  const shown = issues
-    .filter((i) => (category === 'all' || i.category === category) && (status === 'all' || i.status === status))
-    .sort((a, b) => (sort === 'votes' ? b.votes - a.votes : b.createdAt.localeCompare(a.createdAt)))
-
   return (
-    <Panel key="list" title={`${t('issues')} (${shown.length})`} icon={<Megaphone size={16} />} className="issue-panel" collapsible>
+    <Panel key="list" title={`${t('issues')} (${shown.length})`} icon={<Megaphone size={16} />} className="issue-panel" collapsible startClosed={PHONE} rememberAs={PHONE ? 'phone-issues' : undefined}>
       <div className="filters">
         <label>
           {t('category')}
@@ -108,32 +117,39 @@ export function IssuePanel({ issues, places, onCopyLink, selectedId, sharedIssue
 
       <ul className="issue-list">
         {shown.length === 0 && <li className="muted empty">{t('noIssues')}</li>}
-        {shown.map((i) => (
-          <li key={i.id}>
-            <button
-              type="button"
-              id={`${rowId}-${i.id}`}
-              className="issue-row"
-              onClick={() => {
-                onSelect(i.id)
-                onFocus(i)
-              }}
-            >
-              <CategoryIcon category={i.category} />
-              <span className="issue-row-text">
-                <span className="issue-row-title" title={issueTitle(i)}>{issueTitle(i)}</span>
-                <span className="issue-row-meta">
-                  <StatusBadge status={i.status} /> · {shortDate(i.createdAt, lang)}
-                  {mayor && i.status === 'new' && <span className="cost-chip">{euro(repairPrice(i, false, mayor.state?.policies), lang)}</span>}
-                  {mayor && i.status === 'in_progress' && <HardHat size={12} className="work-icon" aria-label={t('status_in_progress')} />}
+        {shown.map((i) => {
+          const title = issueTitle(i)
+          return (
+            <li key={i.id}>
+              <button
+                type="button"
+                id={`${rowId}-${i.id}`}
+                className={`issue-row ${i.id === suggestedId ? 'is-suggested' : ''}`}
+                onClick={() => {
+                  onSelect(i.id)
+                  onFocus(i)
+                }}
+              >
+                <CategoryIcon category={i.category} />
+                <span className="issue-row-text">
+                  <span className="issue-row-title" title={title}>{title}</span>
+                  {i.id === suggestedId && <span className="suggested-tag">{t('suggestedTag')}</span>}
+                  <span className="issue-row-meta">
+                    <StatusBadge status={i.status} /> · {shortDate(i.createdAt, lang)}
+                    {mayor && i.status === 'new' && <span className="cost-chip">{euro(repairPrice(i, false, mayor.state?.policies), lang)}</span>}
+                    {mayor && i.status === 'in_progress' && <HardHat size={12} className="work-icon" aria-label={t('status_in_progress')} />}
+                    {mayor && i.status === 'new' && !mayor.state?.over && goalCounts(mayor.state?.goal, i) && (
+                      <Target size={12} className="goal-icon" aria-label={t('goalChip')}><title>{t('goalChip')}</title></Target>
+                    )}
+                  </span>
                 </span>
-              </span>
-              <span className="issue-row-votes" title={t(i.votes === 1 ? 'vote' : 'votes')}>
-                <ThumbsUp size={12} aria-hidden="true" /> {i.votes}<span className="sr-only"> {t(i.votes === 1 ? 'vote' : 'votes')}</span>
-              </span>
-            </button>
-          </li>
-        ))}
+                <span className="issue-row-votes" title={t(i.votes === 1 ? 'vote' : 'votes')}>
+                  <ThumbsUp size={12} aria-hidden="true" /> {i.votes}<span className="sr-only"> {t(i.votes === 1 ? 'vote' : 'votes')}</span>
+                </span>
+              </button>
+            </li>
+          )
+        })}
       </ul>
     </Panel>
   )
@@ -223,8 +239,13 @@ function IssueDetails({
 
       {mayor && <RepairBox issue={issue} mayor={mayor} onRepair={onRepair} />}
 
-      {(landmark || isOpen) && (
+      {(landmark || isOpen || mayor) && (
         <ul className="issue-facts">
+          {mayor && (
+            <li>
+              <MapPinned size={13} aria-hidden /> {tf('issueDistrict', { district: t(districtName(districtOf(issue))) })}
+            </li>
+          )}
           {landmark && (
             <li>
               <MapPin size={13} aria-hidden /> {t('near')} {placeName(landmark.place, lang) ?? t('unnamed')} ·{' '}
@@ -243,7 +264,7 @@ function IssueDetails({
       {actionError && <p className="error" role="alert">{t(actionError)}</p>}
       <div className="btn-row">
         {!shared && <button
-          className={`btn ${voted ? 'btn-done' : 'btn-primary'}`}
+          className={`btn ${voted ? 'btn-done' : mayor ? '' : 'btn-primary'}`}
           onClick={() => { if (!voted) onVote(issue.id) }}
           aria-disabled={voted}
           aria-label={`${supportLabel} · ${issue.votes} ${t(issue.votes === 1 ? 'vote' : 'votes')}`}
@@ -304,10 +325,16 @@ function RepairBox({ issue, mayor, onRepair }: { issue: Issue; mayor: Mayor; onR
     )
   }
 
+  // While the tutorial waits for the first repair, starting one also pays its reward.
+  const tutorStep = state.tutorial === null ? undefined : TUTORIAL[state.tutorial]
+  const tutorReward = tutorStep?.event === 'repair' ? tutorStep.reward : 0
+  // "Finished at the end of week 3": the same calendar the week report uses
+  const finishText = (due: number) => (due > TERM_WEEKS ? t('dueNextTerm') : tf('plannedWeek', { week: due }))
   const sharedReason = state.over ? 'termOver' : repairPrice(issue, false, state.policies) > state.budget ? 'notEnoughMoney' : null
+  const forGoal = !state.over && goalCounts(state.goal, issue)
   return (
-    <div className="repair-box">
-      <h3><HardHat size={15} aria-hidden /> {t('repair')}</h3>
+    <div className={`repair-box ${urgentUnlocked(state.level) ? '' : 'repair-single'}`}>
+      <h3><HardHat size={15} aria-hidden /> {t('repair')}{forGoal && <span className="goal-chip"><Target size={12} aria-hidden /> {t('goalChip')}</span>}</h3>
       <div className="repair-options">
         {[false, true].map((urgent) => {
           const price = repairPrice(issue, urgent, state.policies)
@@ -315,6 +342,14 @@ function RepairBox({ issue, mayor, onRepair }: { issue: Issue; mayor: Mayor; onR
           const reason = sharedReason ?? (locked ? 'urgentLocked' : price > state.budget ? 'notEnoughMoney' : null)
           const ownReasonId = `${reasonId}-urgent`
           const Icon = urgent ? Zap : HardHat
+          // Not unlocked yet: a quiet line, so the one usable button stands out.
+          if (locked) {
+            return (
+              <p className="repair-locked-line small" key="urgent" title={t('urgentLocked')}>
+                <Lock size={12} aria-hidden /> {t('urgentRepair')} · {t('urgentLockedShort')}
+              </p>
+            )
+          }
           return (
             <div className="repair-option" key={String(urgent)}>
               <button
@@ -330,8 +365,19 @@ function RepairBox({ issue, mayor, onRepair }: { issue: Issue; mayor: Mayor; onR
               >
                 <span className="repair-action-title">{locked ? <Lock size={15} aria-hidden /> : <Icon size={15} aria-hidden />} {t(urgent ? 'urgentRepair' : 'startRepair')}</span>
                 <strong>{locked ? t('urgentLockedShort') : euro(price, lang)}</strong>
-                <span className="repair-timing">{dueText(repairDueWeek(state.week, issue, urgent, state.policies, state.morale), state, t, tf)}</span>
+                <span className="repair-timing">{finishText(repairDueWeek(state.week, issue, urgent, state.policies, state.morale))}</span>
               </button>
+              {!reason && (
+                <p className="repair-after small">
+                  {tutorReward > 0 ? (
+                    <>
+                      <span className="down">{tf('repairCost', { amount: `−${euro(price, lang)}` })}</span>
+                      <span className="up">{tf('tutReward', { amount: `+${euro(tutorReward, lang)}` })}</span>
+                      <span>{tf('budgetAfter', { amount: euro(state.budget - price + tutorReward, lang) })}</span>
+                    </>
+                  ) : tf('budgetAfter', { amount: euro(state.budget - price, lang) })}
+                </p>
+              )}
               {!sharedReason && reason && <p id={ownReasonId} className="repair-reason small">{t(reason)}</p>}
             </div>
           )
@@ -360,8 +406,13 @@ export function StatusBadge({ status }: { status: IssueStatus }) {
   )
 }
 
+const DATE_OPTIONS = { day: 'numeric', month: 'short' } as const
+const SHORT_DATES = { bg: new Intl.DateTimeFormat('bg-BG', DATE_OPTIONS), en: new Intl.DateTimeFormat('en-GB', DATE_OPTIONS) }
+
 function shortDate(iso: string, lang: string) {
-  return new Date(iso).toLocaleDateString(lang === 'bg' ? 'bg-BG' : 'en-GB', { day: 'numeric', month: 'short' })
+  const date = new Date(iso)
+  const formatter = lang === 'bg' ? SHORT_DATES.bg : SHORT_DATES.en
+  return Number.isNaN(date.getTime()) ? date.toLocaleDateString(formatter.resolvedOptions().locale, DATE_OPTIONS) : formatter.format(date)
 }
 
 /** Whole days between a date and now. */

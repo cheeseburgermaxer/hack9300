@@ -30,6 +30,8 @@ export interface WeekChanges {
   votes: Record<string, number>
   /** New simulated reports; they are marked as demo reports */
   add: (NewIssue & { votes: number })[]
+  /** Waiting reports whose repair starts now (the residents' choice of the participatory budget) */
+  start?: string[]
 }
 
 const LEGACY_ISSUES_KEY = 'dobrich.issues.v1'
@@ -176,13 +178,16 @@ class LocalIssueStore implements IssueStore {
     })
   }
 
-  applyWeek({ fix, votes, add }: WeekChanges, prepare?: PrepareWeek): Issue[] {
+  applyWeek({ fix, votes, add, start = [] }: WeekChanges, prepare?: PrepareWeek): Issue[] {
     const { issues, votedIds } = this.load()
     const fixed = new Set(fix)
+    const started = new Set(start)
     const created: Issue[] = add.map((input) => ({ ...input, id: makeIssueId(), status: 'new', createdAt: new Date().toISOString(), demo: true }))
     const changed = issues.map((issue) => {
       const extra = Object.hasOwn(votes, issue.id) ? votes[issue.id] : 0
-      const status = fixed.has(issue.id) && issue.status === 'in_progress' ? 'fixed' : issue.status
+      const status = fixed.has(issue.id) && issue.status === 'in_progress' ? 'fixed'
+        : started.has(issue.id) && issue.status === 'new' ? 'in_progress'
+        : issue.status
       return extra || status !== issue.status ? { ...issue, status, votes: issue.votes + extra } : issue
     })
     this.update({ issues: [...created, ...changed], votedIds }, prepare, created)

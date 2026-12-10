@@ -1,6 +1,8 @@
-import { Bell, BellOff, CloudRain, Languages, Presentation, Sparkles, Trash2, Volume2, VolumeX, type LucideIcon } from 'lucide-react'
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { Bell, BellOff, CloudRain, Languages, Music2, Pause, Presentation, Sparkles, Trash2, Volume2, VolumeX, type LucideIcon } from 'lucide-react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { levelName } from '../game/progress'
+import { MUSIC_CREDIT } from '../game/musicCatalog'
+import { getMusicState, startGameMusic, subscribeMusic, toggleMusicPlayback, tryTitleMusic } from '../game/musicPlayer'
 import { playSound, setMuted, useMuted } from '../game/sound'
 import type { Mayor } from '../game/useMayor'
 import { useLang } from '../i18n'
@@ -9,12 +11,14 @@ import type { Role } from '../types'
 import { ACHIEVEMENTS, useAchievements } from '../game/achievements'
 import { Constellation, type GlyphName } from './Constellation'
 import { Starfield } from './Starfield'
+import { MenuSkyline } from './MenuSkyline'
 import { useWeatherFx } from '../fx/weatherEffects'
 import './menu.css'
 
 const CollectionSky = lazy(() => import('./CollectionSky').then(({ CollectionSky }) => ({ default: CollectionSky })))
+const Jukebox = lazy(() => import('./Jukebox').then(({ Jukebox }) => ({ default: Jukebox })))
 
-type Screen = 'main' | 'how' | 'settings' | 'about' | 'confirmTerm' | 'confirmReset' | 'confirmDemo' | 'collection'
+type Screen = 'main' | 'how' | 'settings' | 'about' | 'confirmTerm' | 'confirmReset' | 'confirmDemo' | 'collection' | 'jukebox'
 
 interface Props {
   /** "start" when the app opens, "pause" when opened from the map (shows Resume) */
@@ -23,6 +27,7 @@ interface Props {
   mayor: Mayor
   popupsEnabled: boolean
   onTogglePopups: (on: boolean) => void
+  onPrepareMap: () => void
   onResume: () => void
   onExplore: () => void
   onPlay: () => void
@@ -38,7 +43,7 @@ interface Item {
   hint?: string
   /** Leaves the menu with a short transition */
   leaves?: boolean
-  accent?: 'gold'
+  accent?: 'gold' | 'pale'
   run: () => void
 }
 
@@ -46,7 +51,7 @@ interface Item {
 const LAUNCH_MS = 420
 
 /** Title screen and pause menu with an illustrated night sky. */
-export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onResume, onExplore, onPlay, onNewTerm, onStartDemo }: Props) {
+export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onPrepareMap, onResume, onExplore, onPlay, onNewTerm, onStartDemo }: Props) {
   const { t, tf, lang, setLang } = useLang()
   const muted = useMuted()
   const [screen, setScreen] = useState<Screen>('main')
@@ -58,6 +63,10 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
   const motion = useMotion()
   const [weatherFx, setWeatherFx] = useWeatherFx()
   const still = motion === 'calm'
+
+  useEffect(() => {
+    if (mode === 'start') tryTitleMusic()
+  }, [mode])
 
   // Move focus to the first option of every screen.
   useLayoutEffect(() => {
@@ -74,6 +83,7 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
 
   const go = (item: Item, el: HTMLElement) => {
     if (launch) return
+    startGameMusic()
     if (!item.leaves) {
       playSound('click')
       item.run()
@@ -81,8 +91,14 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
     }
     const glyph = el.querySelector('.nx-glyph')?.getBoundingClientRect() ?? el.getBoundingClientRect()
     pending.current = item.run
+    if (item.id === 'mayor' || item.id === 'explore') onPrepareMap()
     playSound('launch')
     setLaunch({ id: item.id, x: glyph.left + glyph.width / 2, y: glyph.top + glyph.height / 2 })
+  }
+
+  const changeSound = (off: boolean) => {
+    setMuted(off)
+    if (!off) startGameMusic()
   }
 
   const playHint = !started
@@ -96,11 +112,12 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
       ? [{ id: 'resume', glyph: 'resume' as const, label: t('menuResume'), hint: `${t('menuResumeHint')} · ${tf('menuNowAs', { role: t(role) })}`, leaves: true, run: onResume }]
       : []),
     { id: 'mayor', glyph: 'mayor', label: t('menuPlay'), hint: playHint, leaves: true, accent: 'gold', run: state?.over ? onNewTerm : onPlay },
-    { id: 'explore', glyph: 'explore', label: t('menuExplore'), hint: t('menuExploreHint'), leaves: true, run: onExplore },
+    { id: 'explore', glyph: 'explore', label: t('menuExplore'), hint: t('menuExploreHint'), leaves: true, accent: 'pale', run: onExplore },
     ...(started && !state?.over
       ? [{ id: 'newTerm', glyph: 'newTerm' as const, label: t('menuNewTerm'), hint: t('menuNewTermHint'), run: () => setScreen('confirmTerm') }]
       : []),
     { id: 'collection', glyph: 'collection', label: t('menuCollection'), hint: tf('menuCollectionHint', { n: earned, total: ACHIEVEMENTS.length }), run: () => setScreen('collection') },
+    { id: 'jukebox', glyph: 'jukebox', label: t('menuJukebox'), hint: t('menuJukeboxHint'), run: () => setScreen('jukebox') },
     { id: 'how', glyph: 'how', label: t('menuHowTo'), hint: t('menuHowToHint'), run: () => setScreen('how') },
     { id: 'settings', glyph: 'settings', label: t('menuSettings'), hint: t('menuSettingsHint'), run: () => setScreen('settings') },
     { id: 'about', glyph: 'about', label: t('menuAbout'), hint: t('menuAboutHint'), run: () => setScreen('about') },
@@ -119,7 +136,7 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
       else if (mode === 'pause') onResume()
       return
     }
-    const focusables = [...(root.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]') ?? [])]
+    const focusables = [...(root.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled)') ?? [])]
     const i = focusables.indexOf(document.activeElement as HTMLElement)
     if (e.key === 'Tab') {
       // Keep focus inside the menu.
@@ -156,8 +173,11 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
       <div className="nx-shade" aria-hidden />
       <Starfield density={mode === 'start' ? 1 : 0.6} animated={mode === 'start' && !launch} />
       <div className="nx-horizon" aria-hidden />
+      {mode === 'start' && <MenuSkyline />}
 
       <div className="nx-column">
+        {/* Phones scroll this part; the footer stays its own row below it. */}
+        <div className="nx-scroll">
         <header className="nx-brand">
           <p className="nx-coords" aria-hidden>
             <span>43°34′ N</span><i /><span>27°50′ E</span><i /><span>{t('cityCode')}</span>
@@ -166,7 +186,12 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
             <TitleWords text={t('appName')} />
           </h1>
           <PulseLine />
-          {screen === 'main' && <p className="nx-tagline">{t('menuIntro')}</p>}
+          {screen === 'main' && (
+            <p className="nx-tagline">
+              <span className="nx-tagline-long">{t('menuIntro')}</span>
+              <span className="nx-tagline-short">{t('menuIntroShort')}</span>
+            </p>
+          )}
         </header>
 
         {screen === 'main' && (
@@ -220,6 +245,8 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
                   <li>{t('howMayor4')}</li>
                   <li>{t('howMayor5')}</li>
                   <li>{t('howMayor6')}</li>
+                  <li>{t('howMayor7')}</li>
+                  <li>{t('howMayor8')}</li>
                 </ol>
               </section>
             </div>
@@ -230,6 +257,12 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
         {screen === 'collection' && (
           <SubScreen title={t('menuCollection')} onBack={() => setScreen('main')}>
             <Suspense fallback={null}><CollectionSky /></Suspense>
+          </SubScreen>
+        )}
+
+        {screen === 'jukebox' && (
+          <SubScreen title={t('menuJukebox')} onBack={() => setScreen('main')} className="nx-jukebox-screen">
+            <Suspense fallback={null}><Jukebox /></Suspense>
           </SubScreen>
         )}
 
@@ -248,7 +281,7 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
                 <TextToggle
                   options={[{ id: 'on', label: t('settingsOn') }, { id: 'off', label: t('settingsOff') }]}
                   value={muted ? 'off' : 'on'}
-                  onChange={(id) => setMuted(id === 'off')}
+                  onChange={(id) => changeSound(id === 'off')}
                   label={t('settingsSound')}
                 />
               </SettingRow>
@@ -293,6 +326,7 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
               <p>{t('aboutHow')}</p>
               <p className="nx-note">{t('aboutData')}</p>
               <p className="nx-note">{t('aboutStorage')}</p>
+              <p>{tf('musicCredit', { name: MUSIC_CREDIT[lang] })}</p>
             </div>
           </SubScreen>
         )}
@@ -327,19 +361,22 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
           </SubScreen>
         )}
 
+        </div>
+
         <footer className="nx-footer">
           <div className="nx-footer-toggles">
             <div className="nx-lang" role="group" aria-label={t('language')}>
               {(['bg', 'en'] as const).map((l) => (
-                <button key={l} type="button" className={lang === l ? 'active' : ''} onClick={() => setLang(l)} aria-pressed={lang === l}>
+                <button key={l} type="button" className={lang === l ? 'active' : ''} onClick={() => { startGameMusic(); setLang(l) }} aria-pressed={lang === l}>
                   {t(`langCode_${l}`)}
                 </button>
               ))}
             </div>
-            <button type="button" className="nx-sound" onClick={() => setMuted(!muted)} aria-pressed={!muted} aria-label={t(muted ? 'soundOn' : 'soundOff')}>
+            <button type="button" className="nx-sound" onClick={() => changeSound(!muted)} aria-pressed={!muted} aria-label={t(muted ? 'soundOn' : 'soundOff')}>
               {muted ? <VolumeX size={14} aria-hidden /> : <Volume2 size={14} aria-hidden />}
               <span>{t(muted ? 'settingsOff' : 'settingsOn')}</span>
             </button>
+            {mode === 'start' && !muted && screen !== 'jukebox' && <TitleMusicButton onOpenJukebox={() => setScreen('jukebox')} />}
           </div>
           <span className="nx-keys" aria-hidden>{t('menuKeysHint')}</span>
           <span className="nx-credit">{t('menuFooter')}</span>
@@ -347,6 +384,25 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
       </div>
       <div className="nx-flash" aria-hidden />
     </div>
+  )
+}
+
+function titleMusicControl() {
+  const { status, volume } = getMusicState()
+  return volume === 0 ? 'volume' : status
+}
+
+function TitleMusicButton({ onOpenJukebox }: { onOpenJukebox: () => void }) {
+  const { t } = useLang()
+  const status = useSyncExternalStore(subscribeMusic, titleMusicControl)
+  const active = status === 'playing' || status === 'loading'
+  const Icon = status === 'volume' ? Volume2 : active ? Pause : Music2
+  const text = t(status === 'volume' ? 'musicVolume' : active ? 'musicPause' : 'musicPlay')
+  return (
+    <button type="button" className="nx-sound nx-title-music" onClick={status === 'volume' ? onOpenJukebox : toggleMusicPlayback}>
+      <Icon size={14} aria-hidden />
+      <span>{text}</span>
+    </button>
   )
 }
 
@@ -385,10 +441,10 @@ function resetEverything() {
   window.location.reload()
 }
 
-function SubScreen({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
+function SubScreen({ title, onBack, children, className = '' }: { title: string; onBack: () => void; children: ReactNode; className?: string }) {
   const { t } = useLang()
   return (
-    <section className="nx-sub">
+    <section className={`nx-sub ${className}`}>
       <button type="button" className="nx-back" onClick={onBack} data-first>
         <span className="nx-back-glyph"><Constellation name="back" /></span>
         <span>{t('menuBack')}</span>

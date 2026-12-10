@@ -11,6 +11,8 @@ import {
   levelName,
   policyMood,
   policySlots,
+  peoplesChoice,
+  policyLevel,
   policyUpkeep,
   taxRate,
   tutorialStep,
@@ -18,7 +20,9 @@ import {
   type PolicyId,
 } from './progress'
 import { MAX_VOICES, voice, weekVoices, type Voice } from './voices'
-import { AGENDA, clamp100, drift, MORALE_START, moraleWeeks, POWER_START, powerIncome, type ActionId } from './actions'
+import { AGENDA, applyAction, clamp100, drift, MORALE_START, moraleWeeks, POWER_START, powerIncome, type ActionId } from './actions'
+import { angriestDistrict, districtName, type DistrictId } from './districts'
+import { GOAL_MISS_POWER, GOAL_REWARDS, goalCounts, pickGoal, type Goal } from './goals'
 
 // Mayor mode: a small turn-based city game played on top of the real reports.
 //
@@ -56,6 +60,8 @@ export type EventKind =
   | 'subsidy' | 'stormDamage' | 'festival' | 'petition' | 'frost' | 'donor'
   // Temptations: option "a" is the bad decision. It pays now and bites later.
   | 'envelope' | 'statue' | 'cheapAsphalt' | 'fireworks' | 'parkSale' | 'cousin'
+  // A neglected district takes to the streets
+  | 'protest'
 
 /** A bad decision coming back to haunt the mayor some weeks later. */
 export type FalloutKind = 'envelope' | 'cheapAsphalt' | 'cousin' | 'fireworks' | 'statue'
@@ -76,7 +82,7 @@ export interface MayorState {
   history: number[]
   fixedThisTerm: number
   /** A city event waiting for the mayor's decision */
-  pending: { kind: EventKind; newsId: string } | null
+  pending: { kind: EventKind; newsId: string; district?: DistrictId } | null
   lastEvent: EventKind | null
   over: boolean
   termNewsId?: string
@@ -109,7 +115,26 @@ export interface MayorState {
   used: Partial<Record<ActionId, number>>
   /** Set for the repeatable demo term: the same choices bring the same reports and events */
   seed?: number
+  /** The council's goal for this week (see goals.ts), or null during the tutorial */
+  goal: Goal | null
+  /** Where the money went this week, for the weekly report */
+  ledger: Ledger
+  /** Council goals reached this term */
+  goalsMet?: number
 }
+
+/** Money moved this week outside taxes. Spending is negative. */
+export interface Ledger {
+  repairs: number
+  actions: number
+  events: number
+  rewards: number
+}
+
+export const EMPTY_LEDGER: Ledger = { repairs: 0, actions: 0, events: 0, rewards: 0 }
+
+const book = (ledger: Ledger | undefined, entry: keyof Ledger, amount: number): Ledger =>
+  amount ? { ...(ledger ?? EMPTY_LEDGER), [entry]: (ledger ?? EMPTY_LEDGER)[entry] + amount } : ledger ?? EMPTY_LEDGER
 
 /** Seed of the demo term shown to the jury. */
 export const DEMO_SEED = 9300
@@ -184,7 +209,7 @@ const money = (amount: number) => `#eur:${Math.round(amount)}`
 export function newTerm(issues: Issue[], previous?: MayorState | null, seed = previous?.seed): MayorState {
   const works = (previous?.works ?? []).filter((w) => issues.some((i) => i.id === w.issueId && i.status === 'in_progress'))
   const policies = previous?.policies ?? []
-  return withOrphanWorks({
+  const state = withOrphanWorks({
     term: (previous?.term ?? 0) + 1,
     week: 1,
     budget: START_BUDGET,
@@ -211,7 +236,50 @@ export function newTerm(issues: Issue[], previous?: MayorState | null, seed = pr
     agenda: AGENDA,
     used: {},
     ...(seed === undefined ? {} : { seed }),
+    goal: null,
+    ledger: EMPTY_LEDGER,
+    goalsMet: 0,
   }, issues)
+  return withGoal(state, issues)
+}
+
+/** Gives the week a council goal when it has none (not during the tutorial or after the term). */
+export function withGoal(state: MayorState, issues: Issue[]): MayorState {
+  if (state.goal?.week === state.week || state.tutorial !== null || state.over) return state
+  const goal = pickGoal(state.week, issues, approval(issues, moodOf(state)), randomFor(state, 'goal'), state.goal?.kind)
+  return { ...state, goal }
+}
+
+/** Pays the goal's reward and marks it done. */
+function reachGoal(state: MayorState): MayorState {
+  if (!state.goal || state.goal.done) return state
+  const reward = GOAL_REWARDS[state.goal.kind]
+  return {
+    ...state,
+    goal: { ...state.goal, done: true, progress: state.goal.target },
+    goalsMet: (state.goalsMet ?? 0) + 1,
+    budget: state.budget + reward.money,
+    power: clamp100(state.power + reward.power),
+    mood: state.mood + reward.mood,
+    ledger: book(state.ledger, 'rewards', reward.money),
+  }
+}
+
+/** One step towards the goal; pays the reward when it is reached. */
+function advanceGoal(state: MayorState, by = 1): MayorState {
+  const goal = state.goal
+  if (!goal || goal.done) return state
+  const progress = Math.min(goal.target, goal.progress + by)
+  const next = { ...state, goal: { ...goal, progress } }
+  return progress >= goal.target ? reachGoal(next) : next
+}
+
+/** A mayor action (see actions.ts), with the money booked and the "hold meetings" goal counted. */
+export function takeAction(state: MayorState, id: ActionId): MayorState | null {
+  const next = applyAction(state, id)
+  if (!next) return null
+  const booked = { ...next, ledger: book(state.ledger, 'actions', next.budget - state.budget) }
+  return booked.goal?.kind === 'meetings' ? advanceGoal(booked) : booked
 }
 
 /** Reports already "in progress" without a repair of ours (e.g. the sample reports) finish next week. */
@@ -229,8 +297,9 @@ export function introNews(): NewsItem {
   return makeNews('mayorIntro', {
     vars: { weeks: TERM_WEEKS, budget: money(START_BUDGET) },
     effects: [
-      { label: 'effect_budget', value: money(START_BUDGET), tone: 'neutral' },
       { label: 'effect_weeks', value: String(TERM_WEEKS), tone: 'neutral' },
+      { label: 'effect_budget', value: money(START_BUDGET), tone: 'neutral' },
+      { label: 'effect_goalApproval', value: '80 %', tone: 'good' },
     ],
     options: [{ label: 'news_mayorIntro_opt_start', hint: 'news_mayorIntro_opt_start_hint', action: { type: 'view', view: 'issues' } }],
   })
@@ -258,7 +327,7 @@ export function levelUpNews(level: number, reward: number): NewsItem {
 export function togglePolicy(state: MayorState, id: PolicyId): MayorState | null {
   if (state.over) return null
   if (state.policies.includes(id)) return { ...state, policies: state.policies.filter((p) => p !== id) }
-  if (state.policies.length >= policySlots(state.level)) return null
+  if (state.policies.length >= policySlots(state.level) || state.level < policyLevel(id)) return null
   return { ...state, policies: [...state.policies, id] }
 }
 
@@ -268,13 +337,16 @@ export function startRepair(state: MayorState, issue: Issue, urgent: boolean, ra
   const cost = repairPrice(issue, urgent, state.policies)
   if (state.over || cost > state.budget || issue.status !== 'new' || (urgent && !urgentUnlocked(state.level))) return null
   const due = repairDueWeek(state.week, issue, urgent, state.policies, state.morale)
-  const next: MayorState = {
+  let next: MayorState = {
     ...state,
     budget: state.budget - cost,
     works: [...state.works.filter((w) => w.issueId !== issue.id), { issueId: issue.id, due, cost, urgent }],
     feed: addVoices(state.feed, [voice(issue.votes >= 8 ? 'voice_workingFinally' : 'voice_working', 'good', state.week, random, { issueId: issue.id })]),
+    ledger: book(state.ledger, 'repairs', -cost),
   }
-  return tutorialStep(next, 'repair').state
+  if (goalCounts(state.goal, issue)) next = advanceGoal(next)
+  const tutorial = tutorialStep(next, 'repair')
+  return { ...tutorial.state, ledger: book(tutorial.state.ledger, 'rewards', tutorial.reward) }
 }
 
 export function repairDueWeek(week: number, issue: Issue, urgent: boolean, policies: PolicyId[] = [], morale = MORALE_START) {
@@ -299,6 +371,10 @@ export interface WeekPlan {
   budgetBefore: number
   /** Bad decisions that came back this week */
   fallout: FalloutKind[]
+  /** The district that protests (event "protest") */
+  district: DistrictId | null
+  /** The report residents chose for a free repair (participatory budget) */
+  peoplesPick: string | null
 }
 
 /** Decides everything that happens at the end of the week. The caller saves `changes`, then calls finishWeek. */
@@ -339,8 +415,23 @@ export function planWeek(state: MayorState, issues: Issue[], places: Place[], ra
     }
   }
 
+  // A district left with many waiting problems takes to the streets. Its own random
+  // stream keeps the rest of a seeded (demo) week as it was.
+  let district: DistrictId | null = null
+  const angry = state.week >= 2 && state.lastEvent !== 'protest' && event !== 'petition' ? angriestDistrict(issues) : null
+  if (angry && randomFor(state, 'protest')() < 0.5) {
+    event = 'protest'
+    district = angry.id
+  }
+
+  // Participatory budget: residents pick the most supported waiting problem; the city repairs it for free.
+  const peoplesPick = peoplesChoice(state.policies)
+    ? issues.filter((i) => i.status === 'new' && i.id !== petitionIssue).sort((a, b) => b.votes - a.votes)[0]?.id ?? null
+    : null
+
   // An event left undecided gets its default outcome now
   let next: MayorState = { ...state, works: works.filter((w) => !done.includes(w.issueId)) }
+  if (peoplesPick) next = { ...next, works: [...next.works, { issueId: peoplesPick, due: state.week + 1, cost: 0, urgent: false }] }
   const defaults = state.pending ? applyChoice(next, state.pending.kind, DEFAULT_CHOICE[state.pending.kind], places, random) : null
   if (defaults) {
     next = defaults.state
@@ -356,6 +447,7 @@ export function planWeek(state: MayorState, issues: Issue[], places: Place[], ra
     next = {
       ...next,
       budget: Math.max(0, next.budget - (hit.fine ?? 0)),
+      ledger: book(next.ledger, 'events', -Math.min(next.budget, hit.fine ?? 0)),
       mood: next.mood - (hit.mood ?? 0),
       scandal: clamp(next.scandal + (hit.scandal ?? 0), 0, SCANDAL_MAX),
     }
@@ -365,7 +457,7 @@ export function planWeek(state: MayorState, issues: Issue[], places: Place[], ra
   next = { ...next, fallout: next.fallout.filter((f) => f.due > state.week) }
 
   return {
-    changes: { fix: done, votes, add },
+    changes: { fix: done, votes, add, ...(peoplesPick ? { start: [peoplesPick] } : {}) },
     state: next,
     done,
     event,
@@ -373,16 +465,24 @@ export function planWeek(state: MayorState, issues: Issue[], places: Place[], ra
     approvalBefore,
     budgetBefore: state.budget,
     fallout: fired,
+    district,
+    peoplesPick,
   }
 }
 
 /** After the week's changes are saved: taxes, the new week, and the stories for the news pop-ups. */
 export function finishWeek(plan: WeekPlan, after: Issue[], created: Issue[], random = Math.random): { state: MayorState; stories: NewsItem[] } {
-  const s = plan.state
+  let s = plan.state
+  // The approval goal is checked now, before the new week starts.
+  if (s.goal?.kind === 'approval' && !s.goal.done && approval(after, moodOf(s)) >= s.goal.target) s = reachGoal(s)
+  const goal = s.goal
+  const goalMissed = goal !== null && !goal.done
   const approvalNow = approval(after, moodOf(s))
+  const taxes = weeklyIncome(approvalNow, s.policies, POWER_START) + policyUpkeep(s.policies)
+  const council = powerIncome(s.power)
   const income = weeklyIncome(approvalNow, s.policies, s.power)
   // Finished repairs show the council the mayor delivers; otherwise power and morale drift to the middle.
-  const powerNow = clamp100(drift(s.power, 45) + Math.min(4, plan.done.length))
+  const powerNow = clamp100(drift(s.power, 45) + Math.min(4, plan.done.length) - (goalMissed ? GOAL_MISS_POWER : 0))
   const moraleNow = clamp100(drift(s.morale, 55))
   const upkeep = policyUpkeep(s.policies)
   const finishedWeek = s.week
@@ -402,6 +502,7 @@ export function finishWeek(plan: WeekPlan, after: Issue[], created: Issue[], ran
     budget: s.budget + income,
     taxesCut: s.policies.includes('taxes'),
   }, random)
+  if (plan.peoplesPick) voices.unshift(voice('voice_people', 'good', finishedWeek, random, { issueId: plan.peoplesPick }))
   let state: MayorState = withOrphanWorks({
     ...s,
     week: over ? finishedWeek : finishedWeek + 1,
@@ -421,27 +522,48 @@ export function finishWeek(plan: WeekPlan, after: Issue[], created: Issue[], ran
     power: powerNow,
     morale: moraleNow,
     agenda: AGENDA,
+    ledger: EMPTY_LEDGER,
   }, after)
-  state = tutorialStep(state, 'week').state
-  if (state.level >= 2) state = tutorialStep(state, 'level').state
+  const weekStep = tutorialStep(state, 'week')
+  const levelStep = weekStep.state.level >= 2 ? tutorialStep(weekStep.state, 'level') : { state: weekStep.state, reward: 0 }
+  state = withGoal(levelStep.state, after)
   const budget = state.budget
+  const ledger = s.ledger ?? EMPTY_LEDGER
+  // The budget at the start of the week: the ledger explains every euro from there to now.
+  const weekStart = s.budget - ledger.repairs - ledger.actions - ledger.events - ledger.rewards
+  const spent = (label: TKey, amount: number) =>
+    amount ? [{ label, value: `${amount > 0 ? '+' : '−'}${money(Math.abs(amount))}`, tone: amount > 0 ? 'good' : 'bad' } as const] : []
 
   const stories: NewsItem[] = []
   const newest = created[0]
+  // When the next repair now underway will be finished, for the report's headline
+  const lastCheckpoint = s.history[s.history.length - 1] ?? plan.approvalBefore
+  const nextDue = state.works.length ? Math.min(...state.works.map((w) => w.due)) : 0
   stories.push(
     makeNews('week', {
-      vars: { week: finishedWeek, done: plan.done.length, new: created.length, income: money(income + upkeep) },
+      ...(loudest ? { issueId: loudest.id } : {}),
+      vars: { week: finishedWeek, done: plan.done.length, new: created.length, income: money(income + upkeep), ...(nextDue ? { nextDue } : {}), ...(loudest ? { votes: loudest.votes } : {}) },
       effects: [
-        ...(upkeep ? [{ label: 'effect_upkeep', value: `−${money(upkeep)}`, tone: 'bad' } as const] : []),
-        { label: 'effect_budget', value: `${money(plan.budgetBefore)} → ${money(budget)}`, tone: budget >= plan.budgetBefore ? 'good' : 'bad' },
-        { label: 'effect_approval', value: `${plan.approvalBefore} % → ${approvalNow} %`, tone: tone(approvalNow - plan.approvalBefore) },
+        ...spent('effect_taxes', taxes),
+        ...spent('effect_council', council),
+        ...spent('effect_upkeep', -upkeep),
+        ...spent('effect_spentRepairs', ledger.repairs),
+        ...spent('effect_spentActions', ledger.actions),
+        ...spent('effect_spentEvents', ledger.events),
+        ...spent('effect_rewards', ledger.rewards + reward + weekStep.reward + levelStep.reward),
+        { label: 'effect_budget', value: `${money(weekStart)} → ${money(budget)}`, tone: budget >= weekStart ? 'good' : 'bad' },
+        // From the last weekly checkpoint (the same line the office's chart draws)
+        { label: 'effect_approval', value: `${lastCheckpoint} % → ${approvalNow} %`, tone: tone(approvalNow - lastCheckpoint) },
         { label: 'effect_power', value: `${s.power} → ${powerNow}`, tone: tone(powerNow - s.power) },
         { label: 'effect_repairs', value: String(plan.done.length), tone: plan.done.length ? 'good' : 'neutral' },
         { label: 'effect_new', value: `+${created.length}`, tone: created.length ? 'bad' : 'neutral' },
+        ...(goal ? [{ label: 'effect_goal', value: `@${goal.done ? 'goal_reached' : 'goal_missed'}`, tone: goal.done ? 'good' : 'bad' } as const] : []),
       ],
       options: [
         closeOption(over ? 'news_opt_ok' : 'news_week_opt_next'),
-        ...(newest ? [{ label: 'news_week_opt_newest', hint: 'news_opt_show_hint', action: { type: 'issue', issueId: newest.id } } as NewsOption] : []),
+        ...(loudest
+          ? [{ label: 'news_week_opt_loudest', hint: 'news_week_opt_loudest_hint', action: { type: 'issue', issueId: loudest.id } } as NewsOption]
+          : newest ? [{ label: 'news_week_opt_newest', hint: 'news_opt_show_hint', action: { type: 'issue', issueId: newest.id } } as NewsOption] : []),
       ],
     }),
   )
@@ -473,6 +595,7 @@ export function finishWeek(plan: WeekPlan, after: Issue[], created: Issue[], ran
         effects: [
           { label: 'effect_approval', value: `${approvalNow} %`, tone: approvalNow >= 50 ? 'good' : 'bad' },
           { label: 'effect_repairs', value: String(state.fixedThisTerm), tone: 'good' },
+          ...(state.goalsMet ? [{ label: 'effect_goals', value: String(state.goalsMet), tone: 'good' } as const] : []),
           { label: 'effect_fixed', value: String(fixed), tone: 'neutral' },
           { label: 'effect_budget', value: money(budget), tone: 'neutral' },
           { label: 'effect_legacy', value: `@${legacyOf(s.deeds, s.scandal)}`, tone: s.deeds.length ? 'bad' : 'good' },
@@ -487,9 +610,10 @@ export function finishWeek(plan: WeekPlan, after: Issue[], created: Issue[], ran
   }
 
   if (plan.event) {
-    const story = eventNews(plan.event, plan.petitionIssue, after)
+    const district = plan.district ?? undefined
+    const story = eventNews(plan.event, plan.petitionIssue, after, district)
     stories.push(story)
-    if (plan.event !== 'petition') return { state: { ...state, pending: { kind: plan.event, newsId: story.id } }, stories }
+    if (plan.event !== 'petition') return { state: { ...state, pending: { kind: plan.event, newsId: story.id, ...(district ? { district } : {}) } }, stories }
   }
   return { state, stories }
 }
@@ -523,6 +647,11 @@ const EVENT_AMOUNTS = {
   parkSaleScandal: 10,
   cousin: 1_200,
   cousinScandal: 25,
+  protest: 300,
+  protestMood: 5,
+  protestTrust: 6,
+  protestAnger: 6,
+  protestPower: 5,
 }
 
 /** What each bad decision does when it comes back. */
@@ -548,13 +677,14 @@ const DEFAULT_CHOICE: Record<EventKind, string> = {
   fireworks: 'b',
   parkSale: 'b',
   cousin: 'b',
+  protest: 'b',
 }
 
 /** Options each event offers. "c" means "do nothing" and is only used as a default. */
 const OPTIONS: Partial<Record<EventKind, string[]>> = { donor: ['a'] }
 export const eventOptions = (kind: EventKind) => OPTIONS[kind] ?? ['a', 'b']
 
-export function eventNews(kind: EventKind, petitionIssue: string | null, issues: Issue[]): NewsItem {
+export function eventNews(kind: EventKind, petitionIssue: string | null, issues: Issue[], district?: DistrictId): NewsItem {
   const a = EVENT_AMOUNTS
   const option = (choice: 'a' | 'b'): NewsOption => ({
     label: `news_${kind}_opt_${choice}` as TKey,
@@ -587,6 +717,11 @@ export function eventNews(kind: EventKind, petitionIssue: string | null, issues:
       return makeNews(kind, { vars: { a: money(a.parkSale), mood: a.parkSaleMood, moodB: a.honestMood }, options: both })
     case 'cousin':
       return makeNews(kind, { vars: { a: money(a.cousin) }, options: both })
+    case 'protest':
+      return makeNews(kind, {
+        vars: { district: district ? `@${districtName(district)}` : '', a: money(a.protest), mood: a.protestMood, trust: a.protestTrust, anger: a.protestAnger, power: a.protestPower },
+        options: both,
+      })
     case 'petition': {
       const issue = issues.find((i) => i.id === petitionIssue)
       return makeNews(kind, {
@@ -637,6 +772,7 @@ const COSTS: Partial<Record<string, number>> = {
   'statue:a': EVENT_AMOUNTS.statue,
   'statue:b': EVENT_AMOUNTS.trees,
   'fireworks:a': EVENT_AMOUNTS.fireworks,
+  'protest:a': EVENT_AMOUNTS.protest,
 }
 
 export function choiceCost(kind: EventKind, choice: string) {
@@ -705,11 +841,20 @@ export function applyChoice(state: MayorState, kind: EventKind, choice: string, 
       scandal += a.cousinScandal
       later('cousin')
     }
+  } else if (kind === 'protest') {
+    if (choice === 'a') {
+      mood += a.protestMood
+      scandal -= a.protestTrust
+    } else {
+      mood -= a.protestAnger
+      power -= a.protestPower
+    }
   }
   return {
     state: {
       ...state,
       budget,
+      ledger: book(state.ledger, 'events', budget - state.budget),
       mood,
       power: clamp100(power),
       scandal: clamp(scandal, 0, SCANDAL_MAX),
@@ -792,5 +937,5 @@ function tone(delta: number): 'good' | 'bad' | 'neutral' {
 
 export const MAYOR_KINDS: NewsKind[] = [
   'mayorIntro', 'week', 'term', 'levelUp', 'subsidy', 'stormDamage', 'festival', 'petition', 'frost', 'donor',
-  ...TEMPTATIONS, 'falloutEnvelope', 'falloutAsphalt', 'falloutCousin', 'falloutFireworks', 'falloutStatue', 'impeached',
+  ...TEMPTATIONS, 'protest', 'falloutEnvelope', 'falloutAsphalt', 'falloutCousin', 'falloutFireworks', 'falloutStatue', 'impeached',
 ] as NewsKind[]
