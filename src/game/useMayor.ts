@@ -8,6 +8,7 @@ import {
   approval,
   choiceCost,
   DEMO_SEED,
+  EMPTY_LEDGER,
   eventNews,
   finishWeek,
   introNews,
@@ -19,15 +20,21 @@ import {
   planWeek,
   randomFor,
   startRepair,
+  takeAction,
   TERM_WEEKS,
   togglePolicy,
   weeklyIncome,
+  withGoal,
+  type Ledger,
   type MayorState,
   type Work,
 } from './mayor'
-import { isPolicyId, levelFor, MAX_LEVEL, policySlots, TUTORIAL, tutorialStep, urgentUnlocked, type PolicyId, type TutorialEvent } from './progress'
+import { isDistrictId } from './districts'
+import { isGoalKind, type Goal } from './goals'
+import { CATEGORIES } from '../config'
+import { isPolicyId, levelFor, MAX_LEVEL, policyLevel, policySlots, TUTORIAL, tutorialStep, urgentUnlocked, type PolicyId, type TutorialEvent } from './progress'
 import { playSound } from './sound'
-import { ACTIONS, actionProblem, AGENDA, applyAction, isActionId, MORALE_START, POWER_START, type ActionId } from './actions'
+import { ACTIONS, actionProblem, AGENDA, isActionId, MORALE_START, POWER_START, type ActionId } from './actions'
 import { NAMES, type Voice } from './voices'
 import { SEED_ISSUES } from '../data/seedIssues'
 
@@ -61,7 +68,9 @@ function load(): MayorState | null {
       history: Array.isArray(raw.history) ? raw.history.filter((n) => isCount(n) && n <= 100).slice(0, TERM_WEEKS + 1) : [],
       fixedThisTerm,
       pending: !over && pending && isEventKind(pending.kind) && pending.kind !== 'petition' &&
-        typeof pending.newsId === 'string' && pending.newsId ? pending : null,
+        typeof pending.newsId === 'string' && pending.newsId
+        ? { kind: pending.kind, newsId: pending.newsId, ...(isDistrictId(pending.district) ? { district: pending.district } : {}) }
+        : null,
       lastEvent: raw.lastEvent && isEventKind(raw.lastEvent) ? raw.lastEvent : null,
       over,
       termNewsId: over && typeof raw.termNewsId === 'string' ? raw.termNewsId : undefined,
@@ -85,10 +94,36 @@ function load(): MayorState | null {
         ? Object.fromEntries(Object.entries(raw.used).filter(([id, week]) => isActionId(id) && isCount(week, 1))) as Partial<Record<ActionId, number>>
         : {},
       ...(isCount(raw.seed) ? { seed: raw.seed } : {}),
+      goal: loadGoal(raw.goal),
+      ledger: loadLedger(raw.ledger),
+      goalsMet: isCount(raw.goalsMet) ? raw.goalsMet : 0,
     }
   } catch {
     return null
   }
+}
+
+function loadGoal(raw: unknown): Goal | null {
+  if (!raw || typeof raw !== 'object') return null
+  const goal = raw as Partial<Goal>
+  if (!isGoalKind(goal.kind) || !isCount(goal.week, 1) || !isCount(goal.target, 1) || !isCount(goal.progress)) return null
+  return {
+    kind: goal.kind,
+    week: goal.week,
+    target: goal.target,
+    progress: Math.min(goal.progress, goal.target),
+    done: goal.done === true,
+    ...(isDistrictId(goal.district) ? { district: goal.district } : {}),
+    ...(typeof goal.category === 'string' && Object.hasOwn(CATEGORIES, goal.category) ? { category: goal.category } : {}),
+    ...(typeof goal.issueId === 'string' ? { issueId: goal.issueId } : {}),
+  }
+}
+
+function loadLedger(raw: unknown): Ledger {
+  if (!raw || typeof raw !== 'object') return EMPTY_LEDGER
+  const ledger = raw as Partial<Ledger>
+  const n = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) ? v : 0)
+  return { repairs: n(ledger.repairs), actions: n(ledger.actions), events: n(ledger.events), rewards: n(ledger.rewards) }
 }
 
 function isVoice(v: unknown): v is Voice {
@@ -198,8 +233,9 @@ export function useMayor(
       return storageMessage(error)
     }
     update(next)
-    playSound(next.tutorial !== current.tutorial ? 'success' : 'coin')
-    return 'repairStarted'
+    const goalReached = next.goal?.done && !current.goal?.done
+    playSound(next.tutorial !== current.tutorial || goalReached ? 'success' : 'coin')
+    return goalReached ? 'goalReachedToast' : 'repairStarted'
   }, [update])
 
   /** `auto`: the week clock ended it, so the routine weekly report goes to the inbox without a pop-up. */
@@ -253,7 +289,7 @@ export function useMayor(
     const current = stateRef.current
     if (!current) return null
     const next = togglePolicy(current, id)
-    if (!next) return current.over ? 'termOver' : 'noPolicySlot'
+    if (!next) return current.over ? 'termOver' : current.level < policyLevel(id) ? 'policyLevelLocked' : 'noPolicySlot'
     playSound('click')
     return save(next)
   }, [save])
@@ -264,28 +300,29 @@ export function useMayor(
     if (!current || !active) return 'mayorRequired'
     const problem = actionProblem(current, id)
     if (problem) return problem
-    const next = applyAction(current, id)
+    const next = takeAction(current, id)
     if (!next) return 'choiceMade'
     const saved = save(next)
     if (saved) return saved
     const { money = 0 } = ACTIONS[id].effect
-    playSound(money > 0 ? 'coin' : 'success')
-    return 'actionDone'
+    const goalReached = next.goal?.done && !current.goal?.done
+    playSound(money > 0 && !goalReached ? 'coin' : 'success')
+    return goalReached ? 'goalReachedToast' : 'actionDone'
   }, [active, save])
 
   /** Something happened that a tutorial step may be waiting for. */
   const tutorial = useCallback((event: TutorialEvent) => {
     const current = stateRef.current
     if (!active || !current) return
-    const { state: next } = tutorialStep(current, event)
-    if (next === current) return
+    const { state: stepped } = tutorialStep(current, event)
+    if (stepped === current) return
     playSound('success')
-    save(next)
+    save(withGoal(stepped, store.getAll()))
   }, [active, save])
 
   const skipTutorial = useCallback(() => {
     const current = stateRef.current
-    if (current && current.tutorial !== null) save({ ...current, tutorial: null })
+    if (current && current.tutorial !== null) save(withGoal({ ...current, tutorial: null }, store.getAll()))
   }, [save])
 
   /** A choice from a news pop-up: "newTerm", or "<event>:<a|b>". */
@@ -367,7 +404,7 @@ export function useMayor(
     choiceReason: (choice: string, storyId: string) => choiceProblem(state, active, choice, storyId),
     openPending: () => {
       const pending = stateRef.current?.pending
-      if (active && pending) open(pending.newsId, { ...eventNews(pending.kind, null, issues), id: pending.newsId })
+      if (active && pending) open(pending.newsId, { ...eventNews(pending.kind, null, issues, pending.district), id: pending.newsId })
     },
   }
 }

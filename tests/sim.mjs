@@ -40,10 +40,12 @@ export function play(strategy, seed = 1) {
       }
     }
     const plan = M.planWeek(state, issues, placeList, random)
-    const { fix, votes, add } = plan.changes
+    const { fix, votes, add, start = [] } = plan.changes
     const created = add.map((a) => ({ ...a, id: `sim-${n++}`, status: 'new', createdAt: '', demo: true }))
     const fixed = new Set(fix)
-    issues = [...created, ...issues.map((i) => ({ ...i, votes: i.votes + (votes[i.id] ?? 0), status: fixed.has(i.id) && i.status === 'in_progress' ? 'fixed' : i.status }))]
+    const started = new Set(start)
+    const statusOf = (i) => fixed.has(i.id) && i.status === 'in_progress' ? 'fixed' : started.has(i.id) && i.status === 'new' ? 'in_progress' : i.status
+    issues = [...created, ...issues.map((i) => ({ ...i, votes: i.votes + (votes[i.id] ?? 0), status: statusOf(i) }))]
     const turn = M.finishWeek(plan, issues, created, random)
     state = turn.state
     // Events: take the honest default (the pending one resolves next planWeek).

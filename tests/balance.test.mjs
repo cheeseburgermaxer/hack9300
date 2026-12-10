@@ -44,6 +44,52 @@ test('after the tutorial the advisor points at the most urgent thing', async () 
   assert.equal(adviceFor({ ...base, budget: 0 }, SEED_ISSUES)?.id, 'broke')
   const loud = SEED_ISSUES.map((issue) => issue.id === 'demo-13' ? { ...issue, votes: 40 } : issue)
   assert.deepEqual(adviceFor(base, loud), { id: 'loud', action: 'issue', issueId: 'demo-13', votes: 40 })
-  assert.equal(adviceFor({ ...base, week: 3 }, SEED_ISSUES)?.id, 'meetings')
+  // The sample reports crowd the centre: the advisor warns before a protest.
+  assert.deepEqual(adviceFor(base, SEED_ISSUES)?.id, 'district')
+  const calm = SEED_ISSUES.map((issue) => issue.status === 'new' ? { ...issue, status: 'in_progress' } : issue)
+  assert.equal(adviceFor({ ...base, week: 3 }, calm)?.id, 'meetings')
   assert.equal(adviceFor({ ...base, over: true, scandal: 90 }, SEED_ISSUES), null)
+})
+
+test('districts: reports belong to the nearest neighbourhood and a neglected one can protest', async () => {
+  const D = await import('../src/game/districts.ts')
+  assert.equal(D.districtOf({ lat: 43.5697, lon: 27.8293 }), 'center')
+  assert.equal(D.districtOf({ lat: 43.5526, lon: 27.8307 }), 'dobrotitsa')
+  assert.equal(D.districtOf({ lat: 43.5643, lon: 27.8464 }), 'druzhba')
+  const near = (i) => ({ id: `p${i}`, category: 'road', lat: 43.5526, lon: 27.8307, status: 'new', votes: 30, createdAt: '', photo: null })
+  const angry = D.angriestDistrict([near(1), near(2), near(3), near(4)])
+  assert.equal(angry?.id, 'dobrotitsa')
+  assert.ok(angry.mood <= D.PROTEST_MOOD)
+  // Repairs underway calm a district down.
+  assert.equal(D.angriestDistrict([near(1), near(2), near(3), near(4)].map((i) => ({ ...i, status: 'in_progress' }))), null)
+})
+
+test('council goals: starting the right repairs pays the reward once', async () => {
+  const M = await import('../src/game/mayor.ts')
+  const { SEED_ISSUES } = await import('../src/data/seedIssues.ts')
+  const { GOAL_REWARDS } = await import('../src/game/goals.ts')
+  const open = SEED_ISSUES.filter((i) => i.status === 'new')
+  const target = open[0]
+  const state = { ...M.newTerm(SEED_ISSUES, null), tutorial: null, goal: { kind: 'loud', week: 1, target: 1, progress: 0, done: false, issueId: target.id } }
+  const other = M.startRepair(state, open[1], false)
+  assert.equal(other.goal.done, false)
+  const hit = M.startRepair(state, target, false)
+  assert.equal(hit.goal.done, true)
+  assert.equal(hit.budget, state.budget - M.repairPrice(target, false) + GOAL_REWARDS.loud.money)
+  assert.equal(hit.ledger.rewards, GOAL_REWARDS.loud.money)
+  // A new term after the tutorial starts with a goal for week 1.
+  assert.equal(M.newTerm(SEED_ISSUES, state).goal?.week, 1)
+})
+
+test('participatory budget: needs level 4 and repairs the most supported report for free', async () => {
+  const M = await import('../src/game/mayor.ts')
+  const { SEED_ISSUES } = await import('../src/data/seedIssues.ts')
+  const base = { ...M.newTerm(SEED_ISSUES, null), tutorial: null, level: 3 }
+  assert.equal(M.togglePolicy(base, 'people'), null)
+  const state = M.togglePolicy({ ...base, level: 4 }, 'people')
+  assert.deepEqual(state.policies, ['people'])
+  const plan = M.planWeek(state, SEED_ISSUES, [], () => 0.99)
+  const loudest = SEED_ISSUES.filter((i) => i.status === 'new').sort((a, b) => b.votes - a.votes)[0]
+  assert.deepEqual(plan.changes.start, [loudest.id])
+  assert.ok(plan.state.works.some((w) => w.issueId === loudest.id && w.cost === 0))
 })

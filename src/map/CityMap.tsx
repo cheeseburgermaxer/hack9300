@@ -1,5 +1,5 @@
 import type { FeatureCollection } from 'geojson'
-import { Compass, Minus, Plus, RotateCcw, RotateCw, Satellite } from 'lucide-react'
+import { Compass, Minus, Plus, Rotate3d, RotateCcw, RotateCw, Satellite, SquareDashed } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Map as MapLibreMap, Popup, setWorkerUrl, type GeoJSONSource, type MapLayerMouseEvent } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
@@ -16,7 +16,7 @@ import { IssueBeacons } from './IssueBeacons'
 import { startAmbience, type Ambience } from './ambience'
 import { addGround, setGroundVisible } from './ground'
 import { addShadowLayer, SHADOW_LAYER, updateShadows } from './shadows'
-import { createBaseStyle, createLocalStyle, labelField, roadOpacity, satellitePaint } from './mapStyle'
+import { createBaseStyle, createLocalStyle, labelField, landmarkField, roadOpacity, satellitePaint } from './mapStyle'
 
 // Vite needs the map's background worker file to be given explicitly.
 setWorkerUrl(workerUrl)
@@ -32,6 +32,8 @@ export interface CityMapProps {
   /** A gold ring on the map: a search result or "my location" */
   highlight?: { lat: number; lon: number } | null
   selectedIssueId: string | null
+  /** The report the tutorial suggests: its pin gets an amber ring */
+  suggestedIssueId?: string | null
   /** Change this number to fly the camera to `focus` (or back to the city view when focus is null). */
   cameraToken: number
   focus: { lat: number; lon: number } | null
@@ -91,7 +93,7 @@ function issuesToGeoJSON(issues: Issue[]): FeatureCollection {
 
 /** A small square around each issue, extruded by its number of votes: the "data columns" of the Issues view. */
 function issueColumns(issues: Issue[]): FeatureCollection {
-  const d = 0.000045 // about 4-5 meters
+  const d = 0.00003 // about 3 meters
   return {
     type: 'FeatureCollection',
     features: issues
@@ -110,7 +112,7 @@ function issueColumns(issues: Issue[]): FeatureCollection {
             ],
           ],
         },
-        properties: { id: i.id, color: CATEGORIES[i.category].color, height: 25 + i.votes * 5 },
+        properties: { id: i.id, color: CATEGORIES[i.category].color, height: Math.min(40, 10 + i.votes * 1.2) },
       })),
   }
 }
@@ -293,7 +295,7 @@ export function CityMap(props: CityMapProps) {
         paint: {
           'fill-extrusion-color': ['get', 'color'],
           'fill-extrusion-height': ['get', 'height'],
-          'fill-extrusion-opacity': 0.9,
+          'fill-extrusion-opacity': 0.4,
         },
       })
       map.addLayer({
@@ -621,6 +623,7 @@ export function CityMap(props: CityMapProps) {
     }
     if (previous?.lang !== lang) {
       for (const layer of ['road-labels', 'place-labels']) map.setLayoutProperty(layer, 'text-field', labelField(lang))
+      if (map.getLayer('landmark-labels')) map.setLayoutProperty('landmark-labels', 'text-field', landmarkField(lang))
     }
     synced.current = { props: p, lang, satellite: sat, night }
   }
@@ -740,6 +743,34 @@ export function CityMap(props: CityMapProps) {
     popupRef.current?.remove()
   }, [lang, props.view, props.reportMode])
 
+  // When the tutorial points at a report, make sure its pin is in the clear part of the map, between the panels.
+  // One gentle nudge, keeping zoom, pitch and bearing; nothing happens if it is already in view.
+  useEffect(() => {
+    const id = props.suggestedIssueId
+    const map = mapRef.current
+    if (!id || !map || !baseReady) return
+    const issue = latest.current.issues.find((i) => i.id === id)
+    if (!issue) return
+    const timer = window.setTimeout(() => {
+      const box = map.getContainer().getBoundingClientRect()
+      const blockers = ['.left-column', '.right-column', '.map-controls', '.advisor', '.bottom-bar', '.top-left', '.view-menu']
+        .map((sel) => document.querySelector(sel)?.getBoundingClientRect())
+        .filter((r): r is DOMRect => Boolean(r && r.width && r.height))
+      const phone = box.width <= 760
+      // The open rectangle: right of the left panels, left of the right ones, under the header, above the advisor and bar
+      const left = phone ? 0 : Math.max(0, ...blockers.filter((r) => r.right < box.width / 2).map((r) => r.right - box.left)) + 24
+      const right = phone ? box.width : Math.min(box.width, ...blockers.filter((r) => r.left > box.width / 2).map((r) => r.left - box.left)) - 24
+      const top = Math.max(0, ...blockers.filter((r) => r.bottom < box.height / 3).map((r) => r.bottom - box.top)) + 48
+      const bottom = Math.min(box.height, ...blockers.filter((r) => r.top > box.height / 2).map((r) => r.top - box.top)) - 36
+      if (right - left < 80 || bottom - top < 80) return
+      const at = map.project([issue.lon, issue.lat])
+      if (at.x >= left && at.x <= right && at.y >= top && at.y <= bottom) return
+      const offset: [number, number] = [(left + right) / 2 - box.width / 2, (top + bottom) / 2 - box.height / 2]
+      map.easeTo({ center: [issue.lon, issue.lat], offset, duration: 1200 })
+    }, 400)
+    return () => window.clearTimeout(timer)
+  }, [props.suggestedIssueId, baseReady])
+
   // Only react to a new camera request. Requests before load run once the map is ready.
   useEffect(() => {
     const map = mapRef.current
@@ -754,6 +785,7 @@ export function CityMap(props: CityMapProps) {
         ready={baseReady}
         issues={props.issues}
         selectedId={props.selectedIssueId}
+        suggestedId={props.suggestedIssueId ?? null}
         visible={BEACON_VIEWS.includes(props.view)}
         passive={props.reportMode}
         onSelect={(id) => latest.current.onSelectIssue(id)}
@@ -808,7 +840,7 @@ function MapControls({ map, pitch, bearing, detailed, satellite, onSatellite }: 
         aria-label={t(flat ? 'map3d' : 'mapTop')}
         title={t(flat ? 'map3d' : 'mapTop')}
       >
-        <span>{flat ? '3D' : '2D'}</span>
+        {flat ? <Rotate3d size={17} aria-hidden /> : <SquareDashed size={17} aria-hidden />}
       </button>
       <button
         type="button"

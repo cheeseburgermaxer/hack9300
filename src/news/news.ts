@@ -37,6 +37,7 @@ export type NewsKind =
   | 'fireworks'
   | 'parkSale'
   | 'cousin'
+  | 'protest'
   | 'falloutEnvelope'
   | 'falloutAsphalt'
   | 'falloutCousin'
@@ -109,6 +110,7 @@ export const TITLE_KEYS: Record<NewsKind, TKey> = {
   fireworks: 'news_fireworks_title',
   parkSale: 'news_parkSale_title',
   cousin: 'news_cousin_title',
+  protest: 'news_protest_title',
   falloutEnvelope: 'news_falloutEnvelope_title',
   falloutAsphalt: 'news_falloutAsphalt_title',
   falloutCousin: 'news_falloutCousin_title',
@@ -144,6 +146,7 @@ export const BODY_KEYS: Record<NewsKind, TKey> = {
   fireworks: 'news_fireworks_body',
   parkSale: 'news_parkSale_body',
   cousin: 'news_cousin_body',
+  protest: 'news_protest_body',
   falloutEnvelope: 'news_falloutEnvelope_body',
   falloutAsphalt: 'news_falloutAsphalt_body',
   falloutCousin: 'news_falloutCousin_body',

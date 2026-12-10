@@ -18,9 +18,16 @@ interface Props {
  * A city news pop-up, in the style of strategy-game event windows:
  * illustration, dated headline, story, its effects on the city and a few choices.
  */
+const HEADLINE = ['effect_approval', 'effect_budget', 'effect_repairs', 'effect_new']
+
 export function NewsPopup({ item, issues, position, onAction, onSkipAll }: Props) {
   const { t, tf, lang } = useLang()
   const text = useNewsText()(item, issues)
+  // The weekly report leads with its three results; the money lines follow below.
+  const headline = item.kind === 'week'
+    ? HEADLINE.flatMap((key) => text.effects.filter((e) => e.key === key))
+    : item.kind === 'mayorIntro' ? text.effects : []
+  const rest = text.effects.filter((e) => !headline.includes(e))
   const titleId = useId()
   const bodyId = useId()
   const dialog = useRef<HTMLDivElement>(null)
@@ -91,16 +98,42 @@ export function NewsPopup({ item, issues, position, onAction, onSkipAll }: Props
           <h2 id={titleId} ref={title} className="news-title" tabIndex={-1}>
             {text.title}
           </h2>
+          {headline.length > 0 && (
+            <div className="news-headline">
+              {headline.map((e) => {
+                const [before, after] = e.value.split('→').map((v) => v.trim())
+                const change = after !== undefined ? Number.parseInt(after, 10) - Number.parseInt(before, 10) : Number.NaN
+                return (
+                  <div key={e.key} className={`news-stat tone-${e.tone}`}>
+                    <span className="news-stat-label">{e.label}</span>
+                    <strong>{after ?? before}</strong>
+                    {e.key === 'effect_repairs' && typeof item.vars.nextDue === 'number' && (
+                      <span className="news-stat-from">{tf('nextRepairDue', { week: item.vars.nextDue })}</span>
+                    )}
+                    {after !== undefined && (
+                      <span className="news-stat-from">
+                        {e.key === 'effect_approval' && Number.isFinite(change) && change !== 0
+                          ? <em>{change > 0 ? '+' : '−'}{Math.abs(change)} {t('pointsShort')}</em>
+                          : null}
+                        {' '}{tf('fromValue', { value: before })}
+                      </span>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+
           <div id={bodyId} className="news-body">
             <p>{text.body}</p>
             {text.extra && <p>{text.extra}</p>}
           </div>
 
-          {text.effects.length > 0 && (
+          {rest.length > 0 && (
             <div className="news-effects">
-              <h3>{t('newsEffects')}</h3>
+              <h3>{t(item.kind === 'week' ? 'newsWeekBreakdown' : 'newsEffects')}</h3>
               <ul>
-                {text.effects.map((e) => (
+                {rest.map((e) => (
                   <li key={e.label} className={`tone-${e.tone}`}>
                     <span>{e.label}</span>
                     <strong>{e.value}</strong>
