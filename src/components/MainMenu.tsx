@@ -26,6 +26,7 @@ interface Props {
   mayor: Mayor
   popupsEnabled: boolean
   onTogglePopups: (on: boolean) => void
+  onPrepareMap: () => void
   onResume: () => void
   onExplore: () => void
   onPlay: () => void
@@ -49,7 +50,7 @@ interface Item {
 const LAUNCH_MS = 420
 
 /** Title screen and pause menu with an illustrated night sky. */
-export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onResume, onExplore, onPlay, onNewTerm, onStartDemo }: Props) {
+export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onPrepareMap, onResume, onExplore, onPlay, onNewTerm, onStartDemo }: Props) {
   const { t, tf, lang, setLang } = useLang()
   const muted = useMuted()
   const [screen, setScreen] = useState<Screen>('main')
@@ -84,6 +85,7 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
     }
     const glyph = el.querySelector('.nx-glyph')?.getBoundingClientRect() ?? el.getBoundingClientRect()
     pending.current = item.run
+    if (item.id === 'mayor' || item.id === 'explore') onPrepareMap()
     playSound('launch')
     startGameMusic()
     setLaunch({ id: item.id, x: glyph.left + glyph.width / 2, y: glyph.top + glyph.height / 2 })

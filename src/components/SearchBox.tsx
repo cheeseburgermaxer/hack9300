@@ -28,22 +28,32 @@ export function SearchBox({ issues, places, inputRef, onPickIssue, onPickPlace }
   const normalizedQuery = searchKey(query)
   const hasQuery = normalizedQuery.length >= 2
 
+  const index = useMemo(() => {
+    if (!hasQuery) return null
+    const kinds = Object.fromEntries(Object.keys(PLACE_KINDS).map((kind) => [kind, searchKey(t(`place_${kind as Place['kind']}`))]))
+    return {
+      places: places.filter((place) => place.name?.trim() || place.nameEn?.trim()).map((place) => ({
+        place, terms: [searchKey(place.name ?? ''), searchKey(place.nameEn ?? ''), kinds[place.kind] ?? ''],
+      })),
+      issues: issues.map((issue) => ({ issue, terms: [searchKey(issueTitle(issue)), searchKey(issue.note ?? '')] })),
+    }
+  }, [hasQuery, issues, places, t, issueTitle])
+
   const results = useMemo<Result[]>(() => {
-    if (!hasQuery) return []
-    const matches = (text: string | null | undefined) => text && searchKey(text).includes(normalizedQuery)
-    const issueHits: Result[] = issues
-      .filter((i) => matches(issueTitle(i)) || matches(i.note))
-      .slice(0, 4)
-      .map((issue) => ({ type: 'issue', issue }))
-    const placeHits: Result[] = places
-      .filter((p) => {
-        const name = p.name?.trim() || p.nameEn?.trim()
-        return name && (matches(p.name) || matches(p.nameEn) || matches(t(`place_${p.kind}`)))
-      })
-      .slice(0, 6)
-      .map((place) => ({ type: 'place', place }))
-    return [...placeHits, ...issueHits]
-  }, [hasQuery, normalizedQuery, issues, places, t, issueTitle])
+    if (!index) return []
+    const matches = (term: string) => term.includes(normalizedQuery)
+    const hits: Result[] = []
+    for (const { place, terms } of index.places) {
+      if (terms.some(matches)) hits.push({ type: 'place', place })
+      if (hits.length === 6) break
+    }
+    const limit = hits.length + 4
+    for (const { issue, terms } of index.issues) {
+      if (terms.some(matches)) hits.push({ type: 'issue', issue })
+      if (hits.length === limit) break
+    }
+    return hits
+  }, [index, normalizedQuery])
 
   const showList = open && results.length > 0
   const showEmpty = open && hasQuery && results.length === 0

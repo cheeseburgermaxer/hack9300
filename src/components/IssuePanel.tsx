@@ -1,5 +1,5 @@
 import { ArrowLeft, CircleCheck, Clock, HardHat, Link, Locate, Lock, MapPin, Megaphone, MessageSquareQuote, ThumbsUp, Zap } from 'lucide-react'
-import { useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { CATEGORIES, STATUS_COLORS } from '../config'
 import { reportLinkHash } from '../data/reportLink'
 import { nearestNamedPlace, placeName, roundMeters } from '../geo'
@@ -40,8 +40,14 @@ export function IssuePanel({ issues, places, onCopyLink, selectedId, sharedIssue
   const sortSelect = useRef<HTMLSelectElement>(null)
   const previousIssueId = useRef<string | null>(null)
 
-  const selected = issues.find((i) => i.id === selectedId) ?? sharedIssue
+  const selected = useMemo(() => (selectedId ? issues.find((i) => i.id === selectedId) : null) ?? sharedIssue, [issues, selectedId, sharedIssue])
   const openIssueId = selected?.id ?? null
+  const shown = useMemo(() => {
+    if (openIssueId) return []
+    return issues
+      .filter((i) => (category === 'all' || i.category === category) && (status === 'all' || i.status === status))
+      .sort((a, b) => (sort === 'votes' ? b.votes - a.votes : b.createdAt.localeCompare(a.createdAt)))
+  }, [issues, category, status, sort, openIssueId])
 
   // Keep keyboard focus in the panel when its list is replaced by details or vice versa.
   useEffect(() => {
@@ -76,10 +82,6 @@ export function IssuePanel({ issues, places, onCopyLink, selectedId, sharedIssue
     )
   }
 
-  const shown = issues
-    .filter((i) => (category === 'all' || i.category === category) && (status === 'all' || i.status === status))
-    .sort((a, b) => (sort === 'votes' ? b.votes - a.votes : b.createdAt.localeCompare(a.createdAt)))
-
   return (
     <Panel key="list" title={`${t('issues')} (${shown.length})`} icon={<Megaphone size={16} />} className="issue-panel" collapsible>
       <div className="filters">
@@ -108,32 +110,35 @@ export function IssuePanel({ issues, places, onCopyLink, selectedId, sharedIssue
 
       <ul className="issue-list">
         {shown.length === 0 && <li className="muted empty">{t('noIssues')}</li>}
-        {shown.map((i) => (
-          <li key={i.id}>
-            <button
-              type="button"
-              id={`${rowId}-${i.id}`}
-              className="issue-row"
-              onClick={() => {
-                onSelect(i.id)
-                onFocus(i)
-              }}
-            >
-              <CategoryIcon category={i.category} />
-              <span className="issue-row-text">
-                <span className="issue-row-title" title={issueTitle(i)}>{issueTitle(i)}</span>
-                <span className="issue-row-meta">
-                  <StatusBadge status={i.status} /> · {shortDate(i.createdAt, lang)}
-                  {mayor && i.status === 'new' && <span className="cost-chip">{euro(repairPrice(i, false, mayor.state?.policies), lang)}</span>}
-                  {mayor && i.status === 'in_progress' && <HardHat size={12} className="work-icon" aria-label={t('status_in_progress')} />}
+        {shown.map((i) => {
+          const title = issueTitle(i)
+          return (
+            <li key={i.id}>
+              <button
+                type="button"
+                id={`${rowId}-${i.id}`}
+                className="issue-row"
+                onClick={() => {
+                  onSelect(i.id)
+                  onFocus(i)
+                }}
+              >
+                <CategoryIcon category={i.category} />
+                <span className="issue-row-text">
+                  <span className="issue-row-title" title={title}>{title}</span>
+                  <span className="issue-row-meta">
+                    <StatusBadge status={i.status} /> · {shortDate(i.createdAt, lang)}
+                    {mayor && i.status === 'new' && <span className="cost-chip">{euro(repairPrice(i, false, mayor.state?.policies), lang)}</span>}
+                    {mayor && i.status === 'in_progress' && <HardHat size={12} className="work-icon" aria-label={t('status_in_progress')} />}
+                  </span>
                 </span>
-              </span>
-              <span className="issue-row-votes" title={t(i.votes === 1 ? 'vote' : 'votes')}>
-                <ThumbsUp size={12} aria-hidden="true" /> {i.votes}<span className="sr-only"> {t(i.votes === 1 ? 'vote' : 'votes')}</span>
-              </span>
-            </button>
-          </li>
-        ))}
+                <span className="issue-row-votes" title={t(i.votes === 1 ? 'vote' : 'votes')}>
+                  <ThumbsUp size={12} aria-hidden="true" /> {i.votes}<span className="sr-only"> {t(i.votes === 1 ? 'vote' : 'votes')}</span>
+                </span>
+              </button>
+            </li>
+          )
+        })}
       </ul>
     </Panel>
   )
@@ -360,8 +365,13 @@ export function StatusBadge({ status }: { status: IssueStatus }) {
   )
 }
 
+const DATE_OPTIONS = { day: 'numeric', month: 'short' } as const
+const SHORT_DATES = { bg: new Intl.DateTimeFormat('bg-BG', DATE_OPTIONS), en: new Intl.DateTimeFormat('en-GB', DATE_OPTIONS) }
+
 function shortDate(iso: string, lang: string) {
-  return new Date(iso).toLocaleDateString(lang === 'bg' ? 'bg-BG' : 'en-GB', { day: 'numeric', month: 'short' })
+  const date = new Date(iso)
+  const formatter = lang === 'bg' ? SHORT_DATES.bg : SHORT_DATES.en
+  return Number.isNaN(date.getTime()) ? date.toLocaleDateString(formatter.resolvedOptions().locale, DATE_OPTIONS) : formatter.format(date)
 }
 
 /** Whole days between a date and now. */

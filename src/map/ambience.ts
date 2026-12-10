@@ -50,8 +50,13 @@ function toRoad(pts: Position[], major: boolean): Road | null {
 
 /** A point `d` metres along the road, moved `lane` metres to its right. */
 function pointAt(r: Road, d: number, lane: number): Position {
-  let i = 1
-  while (i < r.at.length - 1 && r.at[i] < d) i++
+  let first = 1, last = r.at.length - 1
+  while (first < last) {
+    const middle = (first + last) >>> 1
+    if (r.at[middle] < d) first = middle + 1
+    else last = middle
+  }
+  const i = first
   const a = r.pts[i - 1]
   const b = r.pts[i]
   const seg = r.at[i] - r.at[i - 1] || 1
@@ -161,6 +166,7 @@ export function startAmbience(map: MapLibreMap, before?: string): Ambience {
   /** Reads the roads in view from the loaded tiles and puts cars on them. */
   const collect = () => {
     if (map.getZoom() < MIN_ZOOM - 0.3) {
+      if (!roads.length) return
       roads = []
       cars = []
       source?.setData({ type: 'FeatureCollection', features: [] })
@@ -181,6 +187,7 @@ export function startAmbience(map: MapLibreMap, before?: string): Ambience {
       }
     }
     // Longest and main roads first: spawn() favours the start of this list.
+    if (!found.length && !roads.length) return
     found.sort((a, b) => Number(b.major) - Number(a.major) || b.length - a.length)
     roads = found.slice(0, 600)
     placeLamps()
@@ -190,6 +197,7 @@ export function startAmbience(map: MapLibreMap, before?: string): Ambience {
       const car = spawn()
       if (car) cars.push(car)
     }
+    if (!cars.length) source?.setData({ type: 'FeatureCollection', features: [] })
   }
 
   let collectTimer = 0
@@ -198,9 +206,10 @@ export function startAmbience(map: MapLibreMap, before?: string): Ambience {
     collectTimer = window.setTimeout(collect, 250)
   }
   map.on('moveend', scheduleCollect)
-  map.on('idle', () => {
-    if (!roads.length) scheduleCollect()
-  })
+  const collectWhenTilesArrive = () => {
+    if (!roads.length && map.getZoom() >= MIN_ZOOM - 0.3) scheduleCollect()
+  }
+  map.on('idle', collectWhenTilesArrive)
   scheduleCollect()
 
   let frame = 0
@@ -257,6 +266,7 @@ export function startAmbience(map: MapLibreMap, before?: string): Ambience {
       cancelAnimationFrame(frame)
       clearTimeout(collectTimer)
       map.off('moveend', scheduleCollect)
+      map.off('idle', collectWhenTilesArrive)
     },
     setLook,
   }

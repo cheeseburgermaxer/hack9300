@@ -605,14 +605,16 @@ export function CityMap(props: CityMapProps) {
     cityRef.current?.setSun(sun.azimuth, sun.altitude)
     ambienceRef.current?.setLook(night)
     const real = p.view === 'overview' && p.detailed
-    setGroundVisible(map, real && Boolean(satelliteRef.current))
-    map.setLayoutProperty(SHADOW_LAYER, 'visibility', real ? 'visible' : 'none')
+    const sat = Boolean(p.detailed && satelliteRef.current)
+    if (before?.view !== p.view || before?.detailed !== p.detailed || previous?.satellite !== sat) {
+      setGroundVisible(map, real && sat)
+      map.setLayoutProperty(SHADOW_LAYER, 'visibility', real ? 'visible' : 'none')
+    }
     if (previous?.night !== night || before?.time !== p.time) {
       map.setPaintProperty(SHADOW_LAYER, 'fill-opacity', ['interpolate', ['linear'], ['zoom'], 14.6, 0, 15.1, 0.34 * (1 - night)])
       updateShadows(map, sun.azimuth, night < 0.9 ? sun.altitude : -1)
     }
     cityRef.current?.setSelected(p.selectedBuilding ? Number(p.selectedBuilding.id) : null)
-    const sat = Boolean(p.detailed && satelliteRef.current)
     if (previous?.satellite !== sat) {
       map.setLayoutProperty('satellite', 'visibility', sat ? 'visible' : 'none')
       for (const layer of ['roads-minor', 'roads-major-casing', 'roads-major', 'road-centre']) map.setPaintProperty(layer, 'line-opacity', roadOpacity(sat))

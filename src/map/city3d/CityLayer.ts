@@ -3,7 +3,7 @@ import type { BuildingChunk, MeshData } from './city.worker'
 import { FACADE_COUNT, KINDS, ROOF_COUNT, type Kind } from './styles'
 import { drawTextures, type TextureImages } from './textures'
 import { VisibleTreeBatches } from './treeBatches'
-import { boxInFrustum, clipPlanes } from './visibility'
+import { boxInFrustum, clipPlanes, collectDrawRanges, rayIntersectsBox } from './visibility'
 
 // The 3D city drawn straight with WebGL inside the map: real building outlines from OpenStreetMap,
 // textured walls whose windows match each building's floors, hipped tile roofs, flat roofs and trees.
@@ -383,6 +383,7 @@ function transform(m: ArrayLike<number>, x: number, y: number, z: number, w: num
 interface Program {
   program: WebGLProgram
   uniforms: Record<string, WebGLUniformLocation | null>
+  projectionRevision: number
 }
 
 interface GpuMesh {
@@ -393,6 +394,12 @@ interface GpuMesh {
 
 type UploadData = Pick<MeshData, 'wallFloats' | 'wallBytes' | 'wallIndex' | 'roofFloats' | 'roofBytes' | 'roofIndex'>
 type CityInfo = Omit<MeshData, keyof UploadData | 'trees' | 'treeChunks' | 'conifersFrom'>
+
+interface DrawRanges {
+  counts: Int32Array
+  offsets: Int32Array
+  length: number
+}
 
 export class CityLayer implements CustomLayerInterface {
   readonly id = 'city-3d'
@@ -416,6 +423,13 @@ export class CityLayer implements CustomLayerInterface {
   private inverseMatrix: Float64Array | null = null
   private readonly frustum = new Float64Array(24)
   private readonly visibleBuildings: BuildingChunk[] = []
+  private readonly lastProjection = new Float64Array(16).fill(NaN)
+  private readonly localMatrix = new Float32Array(16)
+  private projectionRevision = 0
+  private wallRanges: DrawRanges | null = null
+  private roofRanges: DrawRanges | null = null
+  private multiDraw: WEBGL_multi_draw | null = null
+  private treeVisibilityDirty = true
   private camera = [0, 0, 1000]
   private origin = MercatorCoordinate.fromLngLat([0, 0])
   private scale = 1
@@ -580,10 +594,11 @@ export class CityLayer implements CustomLayerInterface {
       const info = gl.getActiveUniform(program, i)
       if (info) uniforms[info.name] = gl.getUniformLocation(program, info.name)
     }
-    return { program, uniforms }
+    return { program, uniforms, projectionRevision: -1 }
   }
 
   private upload(gl: WebGL2RenderingContext) {
+    this.multiDraw = gl.getExtension('WEBGL_multi_draw')
     const mesh = this.uploadData!
     const images = this.images!
     // MapLibre may have left these on for its own images.
@@ -680,38 +695,58 @@ export class CityLayer implements CustomLayerInterface {
     this.uploaded = true
   }
 
-  render(gl: WebGL2RenderingContext, args: CustomRenderMethodInput) {
-    if (!this.mesh || !this.programs) return
-    if (!this.uploaded) this.upload(gl)
+  private updateProjection(projection: ArrayLike<number>, chunks: BuildingChunk[]) {
+    // Traffic and other dynamic layers redraw the map even when the camera is stationary.
+    if (this.lastProjection.every((value, i) => value === projection[i])) return
+    this.lastProjection.set(projection)
+    this.projectionRevision++
     const s = this.scale
     const local = [s, 0, 0, 0, 0, -s, 0, 0, 0, 0, s, 0, this.origin.x, this.origin.y, 0, 1]
-    const m = multiply(args.defaultProjectionData.mainMatrix as ArrayLike<number>, local)
+    const m = multiply(projection, local)
     const inv = invert(m)
     this.inverseMatrix = inv
     if (inv) {
       const c = transform(inv, 0, 0, 1, 0)
       if (Math.abs(c[3]) > 1e-12) this.camera = [c[0] / c[3], c[1] / c[3], c[2] / c[3]]
     }
-    const matrix = new Float32Array(m)
-    const night = this.night
-    const dim = this.mode === 0 ? night : night * 0.4
-    const planes = clipPlanes(matrix, this.frustum)
+    this.localMatrix.set(m)
+    const planes = clipPlanes(this.localMatrix, this.frustum)
     this.visibleBuildings.length = 0
-    for (const chunk of this.mesh.buildingChunks) {
+    for (const chunk of chunks) {
       if (boxInFrustum(planes, ...chunk.bounds)) this.visibleBuildings.push(chunk)
     }
+    if (!this.wallRanges || !this.roofRanges) {
+      const makeRanges = () => ({ counts: new Int32Array(chunks.length), offsets: new Int32Array(chunks.length), length: 0 })
+      this.wallRanges = makeRanges()
+      this.roofRanges = makeRanges()
+    }
+    const { wallRanges, roofRanges } = this
+    wallRanges.length = collectDrawRanges(this.visibleBuildings, 'wall', wallRanges.counts, wallRanges.offsets)
+    roofRanges.length = collectDrawRanges(this.visibleBuildings, 'roof', roofRanges.counts, roofRanges.offsets)
+    this.treeVisibilityDirty = true
+  }
+
+  render(gl: WebGL2RenderingContext, args: CustomRenderMethodInput) {
+    if (!this.mesh || !this.programs) return
+    if (!this.uploaded) this.upload(gl)
+    this.updateProjection(args.defaultProjectionData.mainMatrix, this.mesh.buildingChunks)
+    const night = this.night
+    const dim = this.mode === 0 ? night : night * 0.4
 
     const setCommon = (p: Program) => {
       gl.useProgram(p.program)
       const u = p.uniforms
-      gl.uniformMatrix4fv(u.uMatrix, false, matrix)
+      if (p.projectionRevision !== this.projectionRevision) {
+        gl.uniformMatrix4fv(u.uMatrix, false, this.localMatrix)
+        gl.uniform3f(u.uCamera, this.camera[0], this.camera[1], this.camera[2])
+        p.projectionRevision = this.projectionRevision
+      }
       // The real sun over Dobrich (setSun): long warm light in the morning and evening.
       gl.uniform3f(u.uSun, this.sun[0], this.sun[1], this.sun[2])
       const gold = this.golden * (1 - dim)
       gl.uniform3f(u.uSunColor, (0.56 - 0.46 * dim) * (1 + 0.12 * gold), (0.52 - 0.39 * dim) * (1 - 0.08 * gold), (0.44 - 0.22 * dim) * (1 - 0.32 * gold))
       gl.uniform3f(u.uSky, 0.55 - 0.24 * dim, 0.6 - 0.20 * dim, 0.67 - 0.10 * dim)
       gl.uniform3f(u.uBounce, 0.43 - 0.25 * dim, 0.41 - 0.20 * dim, 0.38 - 0.10 * dim)
-      gl.uniform3f(u.uCamera, this.camera[0], this.camera[1], this.camera[2])
       gl.uniform1f(u.uMode, this.mode)
       gl.uniform1f(u.uHover, this.hover)
       gl.uniform1f(u.uSelected, this.selected)
@@ -725,45 +760,42 @@ export class CityLayer implements CustomLayerInterface {
     gl.disable(gl.BLEND)
 
     const { wall, roof, tree } = this.programs
-    if (this.walls) {
+    if (this.walls && this.wallRanges?.length) {
       setCommon(wall)
       gl.activeTexture(gl.TEXTURE0)
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.facadeTex)
       gl.uniform1i(wall.uniforms.uTex, 0)
       gl.bindVertexArray(this.walls.vao)
-      this.drawBuildings(gl, 'wallStart', 'wallEnd')
+      this.drawBuildings(gl, this.wallRanges)
     }
-    if (this.roofs) {
+    if (this.roofs && this.roofRanges?.length) {
       setCommon(roof)
       gl.activeTexture(gl.TEXTURE0)
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.roofTex)
       gl.uniform1i(roof.uniforms.uTex, 0)
       gl.bindVertexArray(this.roofs.vao)
-      this.drawBuildings(gl, 'roofStart', 'roofEnd')
+      this.drawBuildings(gl, this.roofRanges)
     }
-    if (this.showTrees && this.treeShapes && this.map && this.map.getZoom() >= 14.6) this.drawTrees(gl, tree, setCommon, planes)
+    if (this.showTrees && this.treeShapes && this.map && this.map.getZoom() >= 14.6) this.drawTrees(gl, tree, setCommon)
 
     gl.bindVertexArray(null)
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, null)
     gl.enable(gl.BLEND)
   }
 
-  private drawBuildings(gl: WebGL2RenderingContext, startField: 'wallStart' | 'roofStart', endField: 'wallEnd' | 'roofEnd') {
-    let start = 0, end = 0
-    for (const chunk of this.visibleBuildings) {
-      if (chunk[startField] !== end) {
-        if (end > start) gl.drawElements(gl.TRIANGLES, end - start, gl.UNSIGNED_INT, start * 4)
-        start = chunk[startField]
-      }
-      end = chunk[endField]
+  private drawBuildings(gl: WebGL2RenderingContext, { counts, offsets, length }: DrawRanges) {
+    if (this.multiDraw && length > 1) {
+      this.multiDraw.multiDrawElementsWEBGL(gl.TRIANGLES, counts, 0, gl.UNSIGNED_INT, offsets, 0, length)
+    } else {
+      for (let i = 0; i < length; i++) gl.drawElements(gl.TRIANGLES, counts[i], gl.UNSIGNED_INT, offsets[i])
     }
-    if (end > start) gl.drawElements(gl.TRIANGLES, end - start, gl.UNSIGNED_INT, start * 4)
   }
 
-  private drawTrees(gl: WebGL2RenderingContext, p: Program, setCommon: (p: Program) => void, planes: Float64Array) {
+  private drawTrees(gl: WebGL2RenderingContext, p: Program, setCommon: (p: Program) => void) {
     const batches = this.treeBatches!
     const { near, far, conifer } = this.treeShapes!
-    const changed = batches.update(planes, this.camera)
+    const changed = this.treeVisibilityDirty && batches.update(this.frustum, this.camera)
+    this.treeVisibilityDirty = false
     const [nearCount, farCount, coniferCount] = batches.counts
     const total = nearCount + farCount + coniferCount
     if (!total) return
@@ -796,29 +828,18 @@ export class CityLayer implements CustomLayerInterface {
     const ox = a[0] / a[3], oy = a[1] / a[3], oz = a[2] / a[3]
     const dx = b[0] / b[3] - ox, dy = b[1] / b[3] - oy, dz = b[2] / b[3] - oz
     const meta = mesh.meta
-    const o = [ox, oy, oz], d = [dx, dy, dz]
+    const o = [ox, oy, oz]
+    const reciprocal = [dx, dy, dz].map((d) => Math.abs(d) < 1e-12 ? Infinity : 1 / d)
     let best = -1
     let bestT = Infinity
-    for (const { first, end } of this.visibleBuildings) for (let i = first; i < end; i++) {
-      const k = i * 8
-      // Ray against the building's box first.
-      let t0 = 0, t1 = bestT
-      let hit = true
-      for (let ax = 0; ax < 3 && hit; ax++) {
-        const low = meta[k + (ax === 2 ? 4 : ax)], high = meta[k + (ax === 2 ? 6 : ax + 2)]
-        if (Math.abs(d[ax]) < 1e-12) {
-          if (o[ax] < low || o[ax] > high) hit = false
-          continue
-        }
-        let ta = (low - o[ax]) / d[ax], tb = (high - o[ax]) / d[ax]
-        if (ta > tb) [ta, tb] = [tb, ta]
-        t0 = Math.max(t0, ta)
-        t1 = Math.min(t1, tb)
-        if (t0 > t1) hit = false
+    for (const { first, end, bounds } of this.visibleBuildings) {
+      if (!rayIntersectsBox(o, reciprocal, ...bounds, bestT)) continue
+      for (let i = first; i < end; i++) {
+        const k = i * 8
+        if (!rayIntersectsBox(o, reciprocal, meta[k], meta[k + 1], meta[k + 4], meta[k + 2], meta[k + 3], meta[k + 6], bestT)) continue
+        const t = this.hitBuilding(i, ox, oy, oz, dx, dy, dz)
+        if (t < bestT) { bestT = t; best = i }
       }
-      if (!hit) continue
-      const t = this.hitBuilding(i, ox, oy, oz, dx, dy, dz)
-      if (t < bestT) { bestT = t; best = i }
     }
     return best
   }
