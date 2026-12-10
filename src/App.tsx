@@ -22,8 +22,7 @@ import { useWeatherFx, weatherEffectFor } from './fx/weatherEffects'
 import { Advisor } from './game/Advisor'
 import { CityVoice } from './game/CityVoice'
 import { PoliciesDialog } from './game/PoliciesDialog'
-import { setMusicMuted, setMusicScene, startGameMusic } from './game/musicPlayer'
-import { useMuted } from './game/sound'
+import { setMusicScene, startGameMusic } from './game/musicPlayer'
 import { useWeekClock } from './game/useWeekClock'
 import { useMayor } from './game/useMayor'
 import placesData from './data/places.json'
@@ -61,7 +60,6 @@ function loadCityMap() {
 
 export default function App() {
   const { t } = useLang()
-  const muted = useMuted()
   const resident = useIssues(residentIssueStore)
   const simulation = useIssues(mayorIssueStore)
   const weather = useWeather()
@@ -148,7 +146,6 @@ export default function App() {
     : newsOnScreen?.kind === 'festival' ? 'city-festival'
       : isMayor && !photo ? 'mayor-mode'
         : nightForMapTime(photo ? photoTime : mapTime) >= 0.6 ? 'dusk-night' : 'main-menu'
-  useEffect(() => setMusicMuted(muted), [muted])
   useEffect(() => {
     if (!election) setMusicScene(musicTrack)
   }, [election, musicTrack])

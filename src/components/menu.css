@@ -679,6 +679,10 @@
   font-size: 11px;
 }
 
+.nx-title-music {
+  color: var(--nx-amber);
+}
+
 .nx-keys {
   font-family: var(--font-mono);
   letter-spacing: 0.08em;

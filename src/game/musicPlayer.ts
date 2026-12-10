@@ -29,6 +29,7 @@ let scene: TrackId = 'main-menu'
 let audio: HTMLAudioElement | undefined
 let loaded: TrackId | undefined
 let started = false
+let triedTitleAutoplay = false
 let wantsPlayback = false
 let muted = false
 let request = 0
@@ -57,7 +58,10 @@ function getAudio() {
   player.addEventListener('timeupdate', updateTime)
   player.addEventListener('durationchange', updateTime)
   player.addEventListener('playing', () => {
-    if (wantsPlayback && !player.paused) update({ status: 'playing' })
+    if (wantsPlayback && !player.paused) {
+      started = true
+      update({ status: 'playing' })
+    }
   })
   player.addEventListener('waiting', () => {
     if (wantsPlayback && !player.paused) update({ status: 'loading' })
@@ -78,7 +82,6 @@ function getAudio() {
 function playTrack(id: TrackId) {
   const player = getAudio()
   const attempt = ++request
-  started = true
   wantsPlayback = true
   player.loop = state.following && AMBIENT_TRACKS.has(id)
   if (loaded !== id || player.error) {
@@ -107,9 +110,15 @@ export function setMusicScene(id: TrackId) {
   else update({ id, time: 0, duration: 0, status: 'paused' })
 }
 
-// Called inside the launch gesture so browsers can grant media playback permission.
+export function tryTitleMusic() {
+  if (triedTitleAutoplay || started || muted || state.volume === 0) return
+  triedTitleAutoplay = true
+  playTrack('main-menu')
+}
+
+// Retry a blocked title start inside a trusted click without restarting an active or paused choice.
 export function startGameMusic() {
-  if (!started) playTrack(scene)
+  if (!started && !muted && state.volume > 0) playTrack(scene)
 }
 
 export function setMusicMuted(value: boolean) {
@@ -118,16 +127,19 @@ export function setMusicMuted(value: boolean) {
 }
 
 export function chooseTrack(id: TrackId) {
+  started = true
   update({ following: false })
   playTrack(id)
 }
 
 export function followGameMusic() {
+  started = true
   update({ following: true })
   playTrack(scene)
 }
 
 export function toggleMusicPlayback() {
+  started = true
   if (state.status === 'playing' || state.status === 'loading') {
     request++
     wantsPlayback = false

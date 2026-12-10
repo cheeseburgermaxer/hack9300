@@ -1,8 +1,8 @@
-import { Bell, BellOff, CloudRain, Languages, Presentation, Sparkles, Trash2, Volume2, VolumeX, type LucideIcon } from 'lucide-react'
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { Bell, BellOff, CloudRain, Languages, Music2, Pause, Presentation, Sparkles, Trash2, Volume2, VolumeX, type LucideIcon } from 'lucide-react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { levelName } from '../game/progress'
 import { MUSIC_CREDIT } from '../game/musicCatalog'
-import { startGameMusic } from '../game/musicPlayer'
+import { getMusicState, startGameMusic, subscribeMusic, toggleMusicPlayback, tryTitleMusic } from '../game/musicPlayer'
 import { playSound, setMuted, useMuted } from '../game/sound'
 import type { Mayor } from '../game/useMayor'
 import { useLang } from '../i18n'
@@ -63,6 +63,10 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
   const [weatherFx, setWeatherFx] = useWeatherFx()
   const still = motion === 'calm'
 
+  useEffect(() => {
+    if (mode === 'start') tryTitleMusic()
+  }, [mode])
+
   // Move focus to the first option of every screen.
   useLayoutEffect(() => {
     root.current?.querySelector<HTMLElement>('[data-first], .nx-item, button')?.focus({ preventScroll: true })
@@ -78,6 +82,7 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
 
   const go = (item: Item, el: HTMLElement) => {
     if (launch) return
+    startGameMusic()
     if (!item.leaves) {
       playSound('click')
       item.run()
@@ -87,8 +92,12 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
     pending.current = item.run
     if (item.id === 'mayor' || item.id === 'explore') onPrepareMap()
     playSound('launch')
-    startGameMusic()
     setLaunch({ id: item.id, x: glyph.left + glyph.width / 2, y: glyph.top + glyph.height / 2 })
+  }
+
+  const changeSound = (off: boolean) => {
+    setMuted(off)
+    if (!off) startGameMusic()
   }
 
   const playHint = !started
@@ -261,7 +270,7 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
                 <TextToggle
                   options={[{ id: 'on', label: t('settingsOn') }, { id: 'off', label: t('settingsOff') }]}
                   value={muted ? 'off' : 'on'}
-                  onChange={(id) => setMuted(id === 'off')}
+                  onChange={(id) => changeSound(id === 'off')}
                   label={t('settingsSound')}
                 />
               </SettingRow>
@@ -345,15 +354,16 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
           <div className="nx-footer-toggles">
             <div className="nx-lang" role="group" aria-label={t('language')}>
               {(['bg', 'en'] as const).map((l) => (
-                <button key={l} type="button" className={lang === l ? 'active' : ''} onClick={() => setLang(l)} aria-pressed={lang === l}>
+                <button key={l} type="button" className={lang === l ? 'active' : ''} onClick={() => { startGameMusic(); setLang(l) }} aria-pressed={lang === l}>
                   {t(`langCode_${l}`)}
                 </button>
               ))}
             </div>
-            <button type="button" className="nx-sound" onClick={() => setMuted(!muted)} aria-pressed={!muted} aria-label={t(muted ? 'soundOn' : 'soundOff')}>
+            <button type="button" className="nx-sound" onClick={() => changeSound(!muted)} aria-pressed={!muted} aria-label={t(muted ? 'soundOn' : 'soundOff')}>
               {muted ? <VolumeX size={14} aria-hidden /> : <Volume2 size={14} aria-hidden />}
               <span>{t(muted ? 'settingsOff' : 'settingsOn')}</span>
             </button>
+            {mode === 'start' && !muted && screen !== 'jukebox' && <TitleMusicButton onOpenJukebox={() => setScreen('jukebox')} />}
           </div>
           <span className="nx-keys" aria-hidden>{t('menuKeysHint')}</span>
           <span className="nx-credit">{t('menuFooter')}</span>
@@ -361,6 +371,25 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
       </div>
       <div className="nx-flash" aria-hidden />
     </div>
+  )
+}
+
+function titleMusicControl() {
+  const { status, volume } = getMusicState()
+  return volume === 0 ? 'volume' : status
+}
+
+function TitleMusicButton({ onOpenJukebox }: { onOpenJukebox: () => void }) {
+  const { t } = useLang()
+  const status = useSyncExternalStore(subscribeMusic, titleMusicControl)
+  const active = status === 'playing' || status === 'loading'
+  const Icon = status === 'volume' ? Volume2 : active ? Pause : Music2
+  const text = t(status === 'volume' ? 'musicVolume' : active ? 'musicPause' : 'musicPlay')
+  return (
+    <button type="button" className="nx-sound nx-title-music" onClick={status === 'volume' ? onOpenJukebox : toggleMusicPlayback}>
+      <Icon size={14} aria-hidden />
+      <span>{text}</span>
+    </button>
   )
 }
 
