@@ -22,6 +22,8 @@ import { useWeatherFx, weatherEffectFor } from './fx/weatherEffects'
 import { Advisor } from './game/Advisor'
 import { CityVoice } from './game/CityVoice'
 import { PoliciesDialog } from './game/PoliciesDialog'
+import { setMusicMuted, setMusicScene, startGameMusic } from './game/musicPlayer'
+import { useMuted } from './game/sound'
 import { useWeekClock } from './game/useWeekClock'
 import { useMayor } from './game/useMayor'
 import placesData from './data/places.json'
@@ -29,7 +31,7 @@ import { isInsideCity, type LatLon } from './geo'
 import { useWeather } from './hooks/useWeather'
 import { useLang, type TKey } from './i18n'
 import type { CityMap, MapStatus } from './map/CityMap'
-import type { MapTime, TimeOfDay } from './map/mapTime'
+import { nightForMapTime, type MapTime, type TimeOfDay } from './map/mapTime'
 import type { NewsAction } from './news/news'
 import { NewsInbox } from './news/NewsInbox'
 import { NewsPopup } from './news/NewsPopup'
@@ -51,6 +53,7 @@ const ELECTION_KEY = 'dobrich.election.seen'
 
 export default function App() {
   const { t } = useLang()
+  const muted = useMuted()
   const resident = useIssues(residentIssueStore)
   const simulation = useIssues(mayorIssueStore)
   const weather = useWeather()
@@ -131,6 +134,14 @@ export default function App() {
   const election = termOver && termOver.term !== electionSeen && menu === null && !photo ? termOver : null
   const newsOnScreen = news.current && !menu && !reportMode && !helpOpen && !newsOpen && !policiesOpen && !actionsOpen &&
     !photo && !election && !(initialReport && selectedId === initialReport.id && !isMayor) ? news.current : null
+  const musicTrack = menu === 'start' ? 'main-menu'
+    : newsOnScreen?.kind === 'festival' ? 'city-festival'
+      : isMayor && !photo ? 'mayor-mode'
+        : nightForMapTime(photo ? photoTime : mapTime) >= 0.6 ? 'dusk-night' : 'main-menu'
+  useEffect(() => setMusicMuted(muted), [muted])
+  useEffect(() => {
+    if (!election) setMusicScene(musicTrack)
+  }, [election, musicTrack])
   const modalOpen = Boolean(menu || newsOnScreen || helpOpen || policiesOpen || actionsOpen || election)
   const weatherEffect = mapVisible && mapStatus === 'ready' && !photo && !modalOpen && weatherFxEnabled
     ? weatherEffectFor(weather)
@@ -414,6 +425,7 @@ export default function App() {
 
   const switchRole = (next: Role) => {
     if (next === role) return
+    startGameMusic()
     cancelReport(false)
     selectIssue(null)
     setNewsOpen(false)
@@ -805,6 +817,7 @@ export default function App() {
             leaveMenu()
           }}
           onNewTerm={() => {
+            startGameMusic()
             const result = mayor.restartTerm()
             if (result) setToast(result)
             switchRole('mayor')
@@ -812,6 +825,7 @@ export default function App() {
             leaveMenu()
           }}
           onStartDemo={() => {
+            startGameMusic()
             mayorNews.clear()
             const result = mayor.startDemo()
             if (result) setToast(result)
@@ -829,6 +843,7 @@ export default function App() {
           term={election.term}
           impeached={Boolean(election.impeached)}
           legacy={t(legacyOf(election.deeds, election.scandal))}
+          onMusicCue={setMusicScene}
           onClose={closeElection}
         /></Suspense>
       )}

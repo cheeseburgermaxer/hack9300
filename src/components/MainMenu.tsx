@@ -1,6 +1,8 @@
 import { Bell, BellOff, CloudRain, Languages, Presentation, Sparkles, Trash2, Volume2, VolumeX, type LucideIcon } from 'lucide-react'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { levelName } from '../game/progress'
+import { MUSIC_CREDIT } from '../game/musicCatalog'
+import { startGameMusic } from '../game/musicPlayer'
 import { playSound, setMuted, useMuted } from '../game/sound'
 import type { Mayor } from '../game/useMayor'
 import { useLang } from '../i18n'
@@ -13,8 +15,9 @@ import { useWeatherFx } from '../fx/weatherEffects'
 import './menu.css'
 
 const CollectionSky = lazy(() => import('./CollectionSky').then(({ CollectionSky }) => ({ default: CollectionSky })))
+const Jukebox = lazy(() => import('./Jukebox').then(({ Jukebox }) => ({ default: Jukebox })))
 
-type Screen = 'main' | 'how' | 'settings' | 'about' | 'confirmTerm' | 'confirmReset' | 'confirmDemo' | 'collection'
+type Screen = 'main' | 'how' | 'settings' | 'about' | 'confirmTerm' | 'confirmReset' | 'confirmDemo' | 'collection' | 'jukebox'
 
 interface Props {
   /** "start" when the app opens, "pause" when opened from the map (shows Resume) */
@@ -82,6 +85,7 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
     const glyph = el.querySelector('.nx-glyph')?.getBoundingClientRect() ?? el.getBoundingClientRect()
     pending.current = item.run
     playSound('launch')
+    startGameMusic()
     setLaunch({ id: item.id, x: glyph.left + glyph.width / 2, y: glyph.top + glyph.height / 2 })
   }
 
@@ -101,6 +105,7 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
       ? [{ id: 'newTerm', glyph: 'newTerm' as const, label: t('menuNewTerm'), hint: t('menuNewTermHint'), run: () => setScreen('confirmTerm') }]
       : []),
     { id: 'collection', glyph: 'collection', label: t('menuCollection'), hint: tf('menuCollectionHint', { n: earned, total: ACHIEVEMENTS.length }), run: () => setScreen('collection') },
+    { id: 'jukebox', glyph: 'jukebox', label: t('menuJukebox'), hint: t('menuJukeboxHint'), run: () => setScreen('jukebox') },
     { id: 'how', glyph: 'how', label: t('menuHowTo'), hint: t('menuHowToHint'), run: () => setScreen('how') },
     { id: 'settings', glyph: 'settings', label: t('menuSettings'), hint: t('menuSettingsHint'), run: () => setScreen('settings') },
     { id: 'about', glyph: 'about', label: t('menuAbout'), hint: t('menuAboutHint'), run: () => setScreen('about') },
@@ -119,7 +124,7 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
       else if (mode === 'pause') onResume()
       return
     }
-    const focusables = [...(root.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]') ?? [])]
+    const focusables = [...(root.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled)') ?? [])]
     const i = focusables.indexOf(document.activeElement as HTMLElement)
     if (e.key === 'Tab') {
       // Keep focus inside the menu.
@@ -233,6 +238,12 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
           </SubScreen>
         )}
 
+        {screen === 'jukebox' && (
+          <SubScreen title={t('menuJukebox')} onBack={() => setScreen('main')} className="nx-jukebox-screen">
+            <Suspense fallback={null}><Jukebox /></Suspense>
+          </SubScreen>
+        )}
+
         {screen === 'settings' && (
           <SubScreen title={t('menuSettings')} onBack={() => setScreen('main')}>
             <div className="nx-settings">
@@ -293,6 +304,7 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onR
               <p>{t('aboutHow')}</p>
               <p className="nx-note">{t('aboutData')}</p>
               <p className="nx-note">{t('aboutStorage')}</p>
+              <p>{tf('musicCredit', { name: MUSIC_CREDIT[lang] })}</p>
             </div>
           </SubScreen>
         )}
@@ -385,10 +397,10 @@ function resetEverything() {
   window.location.reload()
 }
 
-function SubScreen({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
+function SubScreen({ title, onBack, children, className = '' }: { title: string; onBack: () => void; children: ReactNode; className?: string }) {
   const { t } = useLang()
   return (
-    <section className="nx-sub">
+    <section className={`nx-sub ${className}`}>
       <button type="button" className="nx-back" onClick={onBack} data-first>
         <span className="nx-back-glyph"><Constellation name="back" /></span>
         <span>{t('menuBack')}</span>

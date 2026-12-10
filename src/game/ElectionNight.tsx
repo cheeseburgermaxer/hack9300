@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties
 import { useLang } from '../i18n'
 import { useMotion } from '../motion'
 import { electionText } from './electionText'
+import type { TrackId } from './musicCatalog'
 import './election.css'
 
 type ElectionNightProps = {
@@ -10,6 +11,7 @@ type ElectionNightProps = {
   term: number
   impeached: boolean
   legacy: string
+  onMusicCue: (id: TrackId) => void
   onClose: () => void
 }
 
@@ -78,7 +80,7 @@ function FallingPaper({ won }: { won: boolean }) {
   )
 }
 
-function ElectionBroadcast({ approval, history, term, impeached, legacy, onClose }: ElectionNightProps) {
+function ElectionBroadcast({ approval, history, term, impeached, legacy, onMusicCue, onClose }: ElectionNightProps) {
   const { lang } = useLang()
   const motion = useMotion()
   const text = electionText[lang]
@@ -118,6 +120,8 @@ function ElectionBroadcast({ approval, history, term, impeached, legacy, onClose
   const playerTenths = sampledPlayer * 2 === available * 10 ? sampledPlayer + draw.swingDirection : sampledPlayer
   const player = impeached ? 0 : playerTenths / 10
   const won = !impeached && playerTenths * 2 > available * 10
+  const resultMusic = impeached ? 'removed-from-office' : won ? 'election-victory' : 'election-defeat'
+  useEffect(() => onMusicCue(revealed ? resultMusic : 'vote-count'), [onMusicCue, revealed, resultMusic])
   const winner = won ? text.victory : text.defeat(rival.name)
   const closingLine = impeached ? text.removalLegacy : won ? text.winLegacy : text.lossLegacy
 
