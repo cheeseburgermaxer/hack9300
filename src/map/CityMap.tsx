@@ -679,7 +679,7 @@ export function CityMap(props: CityMapProps) {
       if (!active) return
       setDetailStatus('loading')
       try {
-        preparedLayer = new CityLayer(`${import.meta.env.BASE_URL}data/city3d.json`, () => {
+        preparedLayer = new CityLayer(() => {
           if (!active || !readyRef.current) return
           syncAll()
           setDetailStatus('ready')

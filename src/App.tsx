@@ -30,6 +30,7 @@ import { isInsideCity, type LatLon } from './geo'
 import { useWeather } from './hooks/useWeather'
 import { useLang, type TKey } from './i18n'
 import type { CityMap, MapStatus } from './map/CityMap'
+import { warmCityPreparation } from './map/city3d/prepareCity'
 import { nightForMapTime, type MapTime, type TimeOfDay } from './map/mapTime'
 import type { NewsAction } from './news/news'
 import { NewsInbox } from './news/NewsInbox'
@@ -456,6 +457,7 @@ export default function App() {
 
   const openMap = (detailed: boolean) => {
     if (!mapVisible) {
+      if (detailed) warmCityPreparation()
       setMapStatus('loading')
       setShow3d(detailed)
       setMapVisible(true)
@@ -855,6 +857,7 @@ export default function App() {
           onTogglePopups={setNewsPopups}
           onPrepareMap={() => {
             setWarmHud(true)
+            if (!mapVisible) warmCityPreparation()
             void loadCityMap().catch(() => undefined)
           }}
           onResume={() => setMenu(null)}

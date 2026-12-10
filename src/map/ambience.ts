@@ -1,6 +1,6 @@
 import type { Feature, FeatureCollection, Position } from 'geojson'
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl'
-import { isCalm } from '../motion'
+import { isCalm, subscribeMotion } from '../motion'
 
 // The city breathes: little cars drive along the real roads in view. Warm headlights one way,
 // red tail lights the other. Roads come from the base map's own vector tiles; the cars are a
@@ -140,6 +140,18 @@ export function startAmbience(map: MapLibreMap, before?: string): Ambience {
   let roads: Road[] = []
   let cars: Car[] = []
   const source = map.getSource<GeoJSONSource>('cars')
+  let frame = 0
+  let last = 0
+  const canAnimate = () => cars.length > 0 && !isCalm() && !document.hidden
+  const syncAnimation = () => {
+    if (!canAnimate()) {
+      cancelAnimationFrame(frame)
+      frame = 0
+    } else if (!frame) {
+      last = performance.now()
+      frame = requestAnimationFrame(run)
+    }
+  }
 
   const spawn = (): Car | null => {
     if (!roads.length) return null
@@ -170,6 +182,7 @@ export function startAmbience(map: MapLibreMap, before?: string): Ambience {
       roads = []
       cars = []
       source?.setData({ type: 'FeatureCollection', features: [] })
+      syncAnimation()
       return
     }
     const found: Road[] = []
@@ -198,6 +211,7 @@ export function startAmbience(map: MapLibreMap, before?: string): Ambience {
       if (car) cars.push(car)
     }
     if (!cars.length) source?.setData({ type: 'FeatureCollection', features: [] })
+    syncAnimation()
   }
 
   let collectTimer = 0
@@ -212,15 +226,14 @@ export function startAmbience(map: MapLibreMap, before?: string): Ambience {
   map.on('idle', collectWhenTilesArrive)
   scheduleCollect()
 
-  let frame = 0
-  let last = performance.now()
-  const run = (now: number) => {
-    frame = requestAnimationFrame(run)
-    const dt = (now - last) / 1000
-    if (dt < 1 / FPS || isCalm() || document.hidden || !cars.length) {
-      if (dt > 1) last = now
+  function run(now: number) {
+    if (!canAnimate()) {
+      frame = 0
       return
     }
+    frame = requestAnimationFrame(run)
+    const dt = (now - last) / 1000
+    if (dt < 1 / FPS) return
     last = now
     const step = Math.min(dt, 0.2)
     const features: Feature[] = []
@@ -241,7 +254,8 @@ export function startAmbience(map: MapLibreMap, before?: string): Ambience {
     }
     source?.setData({ type: 'FeatureCollection', features } satisfies FeatureCollection)
   }
-  frame = requestAnimationFrame(run)
+  const unsubscribeMotion = subscribeMotion(syncAnimation)
+  document.addEventListener('visibilitychange', syncAnimation)
 
   let lit = -1
   const setLook = (lamps: number) => {
@@ -265,6 +279,8 @@ export function startAmbience(map: MapLibreMap, before?: string): Ambience {
     stop: () => {
       cancelAnimationFrame(frame)
       clearTimeout(collectTimer)
+      unsubscribeMotion()
+      document.removeEventListener('visibilitychange', syncAnimation)
       map.off('moveend', scheduleCollect)
       map.off('idle', collectWhenTilesArrive)
     },

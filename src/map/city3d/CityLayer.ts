@@ -1,5 +1,6 @@
 import { MercatorCoordinate, type CustomLayerInterface, type CustomRenderMethodInput, type Map as MapLibreMap } from 'maplibre-gl'
 import type { BuildingChunk, MeshData } from './city.worker'
+import { takeCityPreparation, type CityPreparation } from './prepareCity'
 import { FACADE_COUNT, KINDS, ROOF_COUNT, type Kind } from './styles'
 import { drawTextures, type TextureImages } from './textures'
 import { VisibleTreeBatches } from './treeBatches'
@@ -394,6 +395,7 @@ interface Program {
   program: WebGLProgram
   uniforms: Record<string, WebGLUniformLocation | null>
   projectionRevision: number
+  styleRevision: number
 }
 
 interface GpuMesh {
@@ -429,13 +431,14 @@ export class CityLayer implements CustomLayerInterface {
   private facadeTex: WebGLTexture | null = null
   private roofTex: WebGLTexture | null = null
   private programs: { wall: Program; roof: Program; tree: Program } | null = null
-  private worker: Worker | null = null
+  private preparation: CityPreparation | null = null
   private inverseMatrix: Float64Array | null = null
   private readonly frustum = new Float64Array(24)
   private readonly visibleBuildings: BuildingChunk[] = []
   private readonly lastProjection = new Float64Array(16).fill(NaN)
   private readonly localMatrix = new Float32Array(16)
   private projectionRevision = 0
+  private styleRevision = 0
   private wallRanges: DrawRanges | null = null
   private roofRanges: DrawRanges | null = null
   private multiDraw: WEBGL_multi_draw | null = null
@@ -452,12 +455,10 @@ export class CityLayer implements CustomLayerInterface {
   private selected = -1
   private showTrees = true
   private idIndex = new Map<number, number>()
-  private readonly url: string
   private readonly onReady: () => void
   private readonly onError: () => void
 
-  constructor(url: string, onReady: () => void, onError: () => void) {
-    this.url = url
+  constructor(onReady: () => void, onError: () => void) {
     this.onReady = onReady
     this.onError = onError
     this.prepare()
@@ -475,25 +476,24 @@ export class CityLayer implements CustomLayerInterface {
   }
 
   private prepare() {
-    this.worker = new Worker(new URL('./city.worker.ts', import.meta.url), { type: 'module' })
+    const preparation = takeCityPreparation()
+    this.preparation = preparation
     const fail = (error: unknown) => {
-      this.worker?.terminate()
-      this.worker = null
+      if (this.preparation !== preparation) return
+      this.preparation = null
       if (import.meta.env.DEV) console.error(error)
       this.onError()
     }
-    this.worker.onerror = fail
-    this.worker.onmessage = (e: MessageEvent<{ mesh?: MeshData; images?: TextureImages; error?: string }>) => {
-      if (!e.data.mesh) return fail(e.data.error)
+    void preparation.ready.then((data) => {
+      if (this.preparation !== preparation || !data) return
       try {
-        this.images = e.data.images ?? drawTextures()
+        this.images = data.images ?? drawTextures()
       } catch (error) {
         fail(error)
         return
       }
-      this.worker?.terminate()
-      this.worker = null
-      const { wallFloats, wallBytes, wallIndex, roofFloats, roofBytes, roofIndex, trees, treeChunks, conifersFrom, ...info } = e.data.mesh
+      this.preparation = null
+      const { wallFloats, wallBytes, wallIndex, roofFloats, roofBytes, roofIndex, trees, treeChunks, conifersFrom, ...info } = data.mesh
       this.uploadData = { wallFloats, wallBytes, wallIndex, roofFloats, roofBytes, roofIndex }
       this.treeBatches = new VisibleTreeBatches(trees, treeChunks, conifersFrom)
       this.mesh = info
@@ -501,8 +501,7 @@ export class CityLayer implements CustomLayerInterface {
       this.scale = this.origin.meterInMercatorCoordinateUnits()
       info.ids.forEach((id, i) => this.idIndex.set(id, i))
       if (this.map) this.showPreparedCity()
-    }
-    this.worker.postMessage({ url: new URL(this.url, location.href).href })
+    }, fail)
   }
 
   private showPreparedCity() {
@@ -511,8 +510,8 @@ export class CityLayer implements CustomLayerInterface {
   }
 
   cancelPreparation() {
-    this.worker?.terminate()
-    this.worker = null
+    this.preparation?.cancel()
+    this.preparation = null
   }
 
   onRemove(_map: MapLibreMap, gl: WebGL2RenderingContext) {
@@ -536,6 +535,7 @@ export class CityLayer implements CustomLayerInterface {
     if (this.mode === next) return
     this.mode = next
     this.showTrees = mode === 'real'
+    this.styleRevision++
     this.map?.triggerRepaint()
   }
 
@@ -550,12 +550,14 @@ export class CityLayer implements CustomLayerInterface {
     if (sun.every((v, i) => Math.abs(v - this.sun[i]) < 1e-3) && Math.abs(golden - this.golden) < 1e-3) return
     this.sun = sun
     this.golden = golden
+    this.styleRevision++
     this.map?.triggerRepaint()
   }
 
   setNight(night: number) {
     if (night === this.night) return
     this.night = night
+    this.styleRevision++
     this.map?.triggerRepaint()
   }
 
@@ -563,6 +565,7 @@ export class CityLayer implements CustomLayerInterface {
     const renderId = this.mesh?.renderIds[index] ?? -1
     if (renderId === this.hover) return
     this.hover = renderId
+    this.styleRevision++
     this.map?.triggerRepaint()
   }
 
@@ -571,6 +574,7 @@ export class CityLayer implements CustomLayerInterface {
     const renderId = this.mesh?.renderIds[index] ?? -1
     if (renderId === this.selected) return
     this.selected = renderId
+    this.styleRevision++
     this.map?.triggerRepaint()
   }
 
@@ -604,7 +608,7 @@ export class CityLayer implements CustomLayerInterface {
       const info = gl.getActiveUniform(program, i)
       if (info) uniforms[info.name] = gl.getUniformLocation(program, info.name)
     }
-    return { program, uniforms, projectionRevision: -1 }
+    return { program, uniforms, projectionRevision: -1, styleRevision: -1 }
   }
 
   private upload(gl: WebGL2RenderingContext) {
@@ -740,9 +744,6 @@ export class CityLayer implements CustomLayerInterface {
     if (!this.mesh || !this.programs) return
     if (!this.uploaded) this.upload(gl)
     this.updateProjection(args.defaultProjectionData.mainMatrix, this.mesh.buildingChunks)
-    const night = this.night
-    const dim = this.mode === 0 ? night : night * 0.4
-
     const setCommon = (p: Program) => {
       gl.useProgram(p.program)
       const u = p.uniforms
@@ -751,6 +752,10 @@ export class CityLayer implements CustomLayerInterface {
         gl.uniform3f(u.uCamera, this.camera[0], this.camera[1], this.camera[2])
         p.projectionRevision = this.projectionRevision
       }
+      if (p.styleRevision === this.styleRevision) return
+      p.styleRevision = this.styleRevision
+      const night = this.night
+      const dim = this.mode === 0 ? night : night * 0.4
       // The real sun over Dobrich (setSun): long warm light in the morning and evening.
       gl.uniform3f(u.uSun, this.sun[0], this.sun[1], this.sun[2])
       const gold = this.golden * (1 - dim)
@@ -809,14 +814,16 @@ export class CityLayer implements CustomLayerInterface {
     const [nearCount, farCount, coniferCount] = batches.counts
     const total = nearCount + farCount + coniferCount
     if (!total) return
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.treeBuffer)
-    if (changed) gl.bufferSubData(gl.ARRAY_BUFFER, 0, batches.data, 0, total * 4)
+    if (changed) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.treeBuffer)
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, batches.data, 0, total * 4)
+    }
     setCommon(p)
     const draw = (shape: GpuMesh, count: number, start: number, isConifer: boolean) => {
       if (count === 0) return
       gl.bindVertexArray(shape.vao)
       gl.uniform1f(p.uniforms.uConifer, isConifer ? 1 : 0)
-      gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 16, start * 16)
+      if (changed) gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 16, start * 16)
       gl.drawElementsInstanced(gl.TRIANGLES, shape.count, gl.UNSIGNED_SHORT, 0, count)
     }
     draw(near, nearCount, 0, false)
