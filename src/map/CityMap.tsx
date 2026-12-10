@@ -16,6 +16,7 @@ import { IssueBeacons } from './IssueBeacons'
 import { startAmbience, type Ambience } from './ambience'
 import { addGround, setGroundVisible } from './ground'
 import { addShadowLayer, SHADOW_LAYER, updateShadows } from './shadows'
+import { graphicsSettings, subscribeGraphics } from './graphics'
 import { createBaseStyle, createLocalStyle, labelField, landmarkField, roadOpacity, satellitePaint } from './mapStyle'
 
 // Vite needs the map's background worker file to be given explicitly.
@@ -49,6 +50,8 @@ export interface CityMapProps {
   time: MapTime
   orbit: boolean
   mapHandle: RefObject<MapLibreMap | null>
+  /** Something covers the map (a menu): stop the animations that redraw it */
+  paused?: boolean
 }
 
 const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] }
@@ -207,6 +210,7 @@ export function CityMap(props: CityMapProps) {
         maxPitch: 75,
         // The aerial photos over Dobrich stop at zoom 18; past ~19.5 they turn to mush.
         maxZoom: 19.5,
+        pixelRatio: graphicsSettings().pixelRatio,
         attributionControl: { compact: true },
         locale: {
           'Map.Title': tRef.current('mapCanvasLabel'),
@@ -222,6 +226,22 @@ export function CityMap(props: CityMapProps) {
     }
     mapRef.current = map
     mapHandle.current = map
+    // A new graphics preset applies at once: canvas resolution, street names and satellite photos.
+    const applyGraphics = () => {
+      const graphics = graphicsSettings()
+      if (map.getPixelRatio() !== graphics.pixelRatio) map.setPixelRatio(graphics.pixelRatio)
+      if (!readyRef.current) return
+      if (map.getLayer('road-labels')) map.setLayoutProperty('road-labels', 'symbol-spacing', graphics.streetNameSpacing)
+      const style = map.getStyle()
+      const photos = style.sources.satellite
+      const index = style.layers.findIndex((layer) => layer.id === 'satellite')
+      if (photos?.type !== 'raster' || index < 0 || photos.tileSize === graphics.satelliteTileSize) return
+      map.removeLayer('satellite')
+      map.removeSource('satellite')
+      map.addSource('satellite', { ...photos, tileSize: graphics.satelliteTileSize })
+      map.addLayer(style.layers[index], style.layers[index + 1]?.id)
+    }
+    const unsubscribeGraphics = subscribeGraphics(applyGraphics)
     map.on('moveend', () => setCamera({ pitch: map.getPitch(), bearing: map.getBearing() }))
     // On a phone the open credits line runs under the report list: fold it to its (i) button.
     map.once('idle', () => {
@@ -390,6 +410,7 @@ export function CityMap(props: CityMapProps) {
       addGround(map, 'night-tint')
       addShadowLayer(map, 'night-tint')
       ambienceRef.current = startAmbience(map, 'issues-heat')
+      ambienceRef.current.setPaused(Boolean(latest.current.paused))
       readyRef.current = true
       syncAll()
       if (latest.current.cameraToken) moveCamera(map, latest.current.focus)
@@ -547,6 +568,7 @@ export function CityMap(props: CityMapProps) {
 
     return () => {
       disposed = true
+      unsubscribeGraphics()
       ambienceRef.current?.stop()
       ambienceRef.current = null
       clearTimeout(loadTimeout)
@@ -723,6 +745,10 @@ export function CityMap(props: CityMapProps) {
     const canvas = mapRef.current?.getCanvas()
     if (canvas) canvas.style.cursor = props.reportMode ? 'crosshair' : ''
   }, [props.reportMode])
+
+  useEffect(() => {
+    ambienceRef.current?.setPaused(Boolean(props.paused))
+  }, [props.paused])
 
   useEffect(() => {
     const map = mapRef.current

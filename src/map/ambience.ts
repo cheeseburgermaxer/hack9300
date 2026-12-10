@@ -4,10 +4,12 @@ import { isCalm, subscribeMotion } from '../motion'
 
 // The city breathes: little cars drive along the real roads in view. Warm headlights one way,
 // red tail lights the other. Roads come from the base map's own vector tiles; the cars are a
-// small GeoJSON source moved ~24 times a second, so the map is not redrawn at full 60 fps.
+// small GeoJSON source moved 15 times a second. Every move redraws the whole map (about 1.6
+// redraws per move, as the data comes back from MapLibre's worker), so the rate stays low, the cars
+// wait while the camera moves (the map is redrawn then anyway) and stop while a menu covers the map.
 
 const ROADS = ['primary', 'secondary', 'tertiary', 'trunk', 'minor']
-const FPS = 24
+const FPS = 15
 const MIN_ZOOM = 14
 const MAX_CARS = 170
 const KX = 111_320 * Math.cos((43.57 * Math.PI) / 180)
@@ -72,6 +74,8 @@ function pointAt(r: Road, d: number, lane: number): Position {
 
 export interface Ambience {
   stop: () => void
+  /** Freeze the traffic while something covers the map */
+  setPaused: (paused: boolean) => void
   /** 0 by day … 1 at night: street lamps and car lights glow, cars show their paint by day */
   setLook: (lamps: number) => void
 }
@@ -142,7 +146,8 @@ export function startAmbience(map: MapLibreMap, before?: string): Ambience {
   const source = map.getSource<GeoJSONSource>('cars')
   let frame = 0
   let last = 0
-  const canAnimate = () => cars.length > 0 && !isCalm() && !document.hidden
+  let paused = false
+  const canAnimate = () => cars.length > 0 && !paused && !isCalm() && !document.hidden
   const syncAnimation = () => {
     if (!canAnimate()) {
       cancelAnimationFrame(frame)
@@ -233,8 +238,11 @@ export function startAmbience(map: MapLibreMap, before?: string): Ambience {
     }
     frame = requestAnimationFrame(run)
     const dt = (now - last) / 1000
-    if (dt < 1 / FPS) return
+    if (dt < 1 / FPS - 0.004) return
     last = now
+    // While the camera moves the map redraws every frame already; new car data would only add
+    // work for MapLibre's worker. The cars pick up where they were once it settles.
+    if (map.isMoving()) return
     const step = Math.min(dt, 0.2)
     const features: Feature[] = []
     for (let i = 0; i < cars.length; i++) {
@@ -276,6 +284,11 @@ export function startAmbience(map: MapLibreMap, before?: string): Ambience {
   }
 
   return {
+    setPaused: (value: boolean) => {
+      if (paused === value) return
+      paused = value
+      syncAnimation()
+    },
     stop: () => {
       cancelAnimationFrame(frame)
       clearTimeout(collectTimer)

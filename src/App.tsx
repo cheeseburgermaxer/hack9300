@@ -610,6 +610,7 @@ export default function App() {
           time={photo ? photoTime : mapTime}
           orbit={photo && orbit}
           mapHandle={mapHandle}
+          paused={menu !== null}
         />}
         {weatherEffect && (
           <Suspense fallback={null}><WeatherFx kind={weatherEffect} /></Suspense>

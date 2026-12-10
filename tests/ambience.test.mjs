@@ -23,6 +23,7 @@ test('street traffic schedules frames only while it can move and resumes with th
   let nextFrame = 0
   let collect
   let roads = []
+  let moving = false
   Object.assign(globalThis, {
     document: canvasDocument,
     window: { setTimeout: (callback) => { collect = callback; return 0 } },
@@ -37,6 +38,7 @@ test('street traffic schedules frames only while it can move and resumes with th
     addSource: (id, { data }) => sources.set(id, { data, setData(next) { this.data = next } }),
     addLayer() {},
     getZoom: () => 16,
+    isMoving: () => moving,
     querySourceFeatures: () => roads,
     on: (event, listener) => events.set(event, listener),
     off: (event) => events.delete(event),
@@ -65,6 +67,18 @@ test('street traffic schedules frames only while it can move and resumes with th
     assert.equal(callbacks.size, 0)
     canvasDocument.hidden = false
     canvasDocument.dispatchEvent(new Event('visibilitychange'))
+    assert.equal(callbacks.size, 1)
+    // While the camera moves the cars wait instead of sending new data.
+    moving = true
+    const [movingFrame, drawMoving] = callbacks.entries().next().value
+    callbacks.delete(movingFrame)
+    drawMoving(performance.now() + 1000)
+    assert.equal(sources.get('cars').data, visibleCars, 'No new car data while the camera moves')
+    moving = false
+    // A menu over the map stops the loop; closing it starts it again.
+    traffic.setPaused(true)
+    assert.equal(callbacks.size, 0, 'Paused traffic schedules no frames')
+    traffic.setPaused(false)
     assert.equal(callbacks.size, 1)
   } finally {
     traffic.stop()
