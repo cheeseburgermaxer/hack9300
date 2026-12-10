@@ -423,6 +423,8 @@ export class CityLayer implements CustomLayerInterface {
   private uploadData: UploadData | null = null
   private images: TextureImages | null = null
   private uploaded = false
+  /** The GPU upload is split over a few frames (textures, walls, the rest) so none of them stalls. */
+  private uploadStep = 0
   private walls: GpuMesh | null = null
   private roofs: GpuMesh | null = null
   private treeShapes: { near: GpuMesh; far: GpuMesh; conifer: GpuMesh } | null = null
@@ -505,8 +507,9 @@ export class CityLayer implements CustomLayerInterface {
   }
 
   private showPreparedCity() {
+    // onReady (which starts the camera's tilt into 3D) waits until the upload has finished.
+    if (this.uploaded) this.onReady()
     this.map?.triggerRepaint()
-    this.onReady()
   }
 
   cancelPreparation() {
@@ -611,9 +614,30 @@ export class CityLayer implements CustomLayerInterface {
     return { program, uniforms, projectionRevision: -1, styleRevision: -1 }
   }
 
+  /** One step of the GPU upload per frame; true once everything is on the GPU. */
   private upload(gl: WebGL2RenderingContext) {
-    this.multiDraw = gl.getExtension('WEBGL_multi_draw')
+    const step = this.uploadStep++
     const mesh = this.uploadData!
+    const buffer = (target: number, data: ArrayBufferView) => {
+      const b = gl.createBuffer()!
+      gl.bindBuffer(target, b)
+      gl.bufferData(target, data, gl.STATIC_DRAW)
+      return b
+    }
+    if (step === 0) {
+      this.uploadTextures(gl)
+      return false
+    }
+    if (step === 1) {
+      this.uploadWalls(gl, mesh, buffer)
+      return false
+    }
+    this.uploadRest(gl, mesh, buffer)
+    return true
+  }
+
+  private uploadTextures(gl: WebGL2RenderingContext) {
+    this.multiDraw = gl.getExtension('WEBGL_multi_draw')
     const images = this.images!
     // MapLibre may have left these on for its own images.
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
@@ -635,15 +659,11 @@ export class CityLayer implements CustomLayerInterface {
     }
     this.facadeTex = texArray(images.facades, images.facadeSize[0], images.facadeSize[1], FACADE_COUNT)
     this.roofTex = texArray(images.roofs, images.roofSize, images.roofSize, ROOF_COUNT)
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, null)
     this.images = null
+  }
 
-    const buffer = (target: number, data: ArrayBufferView) => {
-      const b = gl.createBuffer()!
-      gl.bindBuffer(target, b)
-      gl.bufferData(target, data, gl.STATIC_DRAW)
-      return b
-    }
-    // Walls
+  private uploadWalls(gl: WebGL2RenderingContext, mesh: UploadData, buffer: (target: number, data: ArrayBufferView) => WebGLBuffer) {
     {
       const vao = gl.createVertexArray()!
       gl.bindVertexArray(vao)
@@ -663,6 +683,10 @@ export class CityLayer implements CustomLayerInterface {
       gl.bindVertexArray(null)
       this.walls = { vao, count: mesh.wallIndex.length, buffers: [f, b, i] }
     }
+    gl.bindBuffer(gl.ARRAY_BUFFER, null)
+  }
+
+  private uploadRest(gl: WebGL2RenderingContext, mesh: UploadData, buffer: (target: number, data: ArrayBufferView) => WebGLBuffer) {
     // Roofs
     {
       const vao = gl.createVertexArray()!
@@ -742,7 +766,12 @@ export class CityLayer implements CustomLayerInterface {
 
   render(gl: WebGL2RenderingContext, args: CustomRenderMethodInput) {
     if (!this.mesh || !this.programs) return
-    if (!this.uploaded) this.upload(gl)
+    if (!this.uploaded) {
+      if (this.upload(gl)) this.onReady()
+      // Ask for the next frame: the next step, or the first frame with the city drawn.
+      this.map?.triggerRepaint()
+      return
+    }
     this.updateProjection(args.defaultProjectionData.mainMatrix, this.mesh.buildingChunks)
     const setCommon = (p: Program) => {
       gl.useProgram(p.program)

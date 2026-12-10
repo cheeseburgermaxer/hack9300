@@ -1,4 +1,4 @@
-import { Bell, BellOff, CloudRain, Languages, Music2, Pause, Presentation, Sparkles, Trash2, Volume2, VolumeX, type LucideIcon } from 'lucide-react'
+import { Bell, BellOff, CloudRain, Gauge, Languages, Music2, Pause, Presentation, Sparkles, Trash2, Volume2, VolumeX, type LucideIcon } from 'lucide-react'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { levelName } from '../game/progress'
 import { MUSIC_CREDIT } from '../game/musicCatalog'
@@ -13,6 +13,7 @@ import { Constellation, type GlyphName } from './Constellation'
 import { Starfield } from './Starfield'
 import { MenuSkyline } from './MenuSkyline'
 import { useWeatherFx } from '../fx/weatherEffects'
+import { useGraphicsPreset, type GraphicsPreset } from '../map/graphics'
 import './menu.css'
 
 const CollectionSky = lazy(() => import('./CollectionSky').then(({ CollectionSky }) => ({ default: CollectionSky })))
@@ -62,6 +63,7 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
   const earned = Object.keys(useAchievements()).length
   const motion = useMotion()
   const [weatherFx, setWeatherFx] = useWeatherFx()
+  const [graphics, setGraphics] = useGraphicsPreset()
   const still = motion === 'calm'
 
   useEffect(() => {
@@ -291,6 +293,14 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
                   value={motion}
                   onChange={(id) => setMotion(id === 'calm' ? 'calm' : 'full')}
                   label={t('settingsMotion')}
+                />
+              </SettingRow>
+              <SettingRow icon={Gauge} label={t('settingsGraphics')} hint={t('settingsGraphicsHint')}>
+                <TextToggle
+                  options={[{ id: 'high', label: t('settingsGraphicsHigh') }, { id: 'low', label: t('settingsGraphicsLow') }]}
+                  value={graphics}
+                  onChange={(id) => setGraphics(id as GraphicsPreset)}
+                  label={t('settingsGraphics')}
                 />
               </SettingRow>
               <SettingRow icon={CloudRain} label={t('settingsWeatherFx')} hint={t('settingsWeatherFxHint')}>

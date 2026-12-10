@@ -2,18 +2,32 @@
    Issue beacons: reports standing on the city like quest markers.
    --c  category colour · --s status colour · --beam beam height
    --depth  set per frame: smaller far away, bigger close to the camera
+   Every moving or glowing part animates only transform and opacity and
+   carries no CSS filter or live blur, so the GPU compositor moves the
+   beacons with the map instead of repainting them on every frame.
    ===================================================================== */
 
 .beacon-anchor {
   --depth: 1;
   width: 0;
   height: 0;
-  transition: opacity 0.35s ease;
+  will-change: transform;
+  transition: opacity 0.35s ease, visibility 0s;
 }
 
 .beacon-anchor-hidden {
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
+  transition: opacity 0.35s ease, visibility 0s 0.35s;
+}
+
+/* Hidden beacons stop their loops entirely. */
+.beacon-anchor-hidden .beacon,
+.beacon-anchor-hidden .beacon *,
+.beacon-anchor-hidden .beacon *::before,
+.beacon-anchor-hidden .beacon *::after {
+  animation-play-state: paused;
 }
 
 .beacon-anchor-selected {
@@ -34,7 +48,7 @@
   cursor: pointer;
   transform: scale(var(--depth));
   transform-origin: 0 0;
-  transition: transform 0.18s linear;
+  will-change: transform;
   animation: beacon-arrive 0.7s var(--ease-out, ease-out) both;
 }
 
@@ -70,8 +84,7 @@
   width: 32px;
   height: 12px;
   border-radius: 50%;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 70%, transparent), transparent);
-  filter: blur(1px);
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 70%, transparent), color-mix(in srgb, var(--c) 18%, transparent) 70%, transparent);
 }
 
 .beacon-ground i {
@@ -117,8 +130,9 @@
   height: var(--beam);
   border-radius: 3px;
   background: linear-gradient(0deg, color-mix(in srgb, var(--c) 95%, white 5%) 0%, color-mix(in srgb, var(--c) 55%, transparent) 45%, transparent 100%);
-  filter: blur(0.6px);
+  box-shadow: 0 0 1px color-mix(in srgb, var(--c) 60%, transparent);
   opacity: 0.55;
+  will-change: transform, opacity;
   transform-origin: bottom;
   animation: beacon-beam 3.2s ease-in-out infinite;
   pointer-events: none;
@@ -128,12 +142,11 @@
   /* A wide soft halo around the thin core. */
   content: '';
   position: absolute;
-  left: -9px;
-  right: -9px;
+  left: -15px;
+  right: -15px;
   bottom: 0;
   height: 100%;
-  background: linear-gradient(0deg, color-mix(in srgb, var(--c) 40%, transparent), transparent 85%);
-  filter: blur(6px);
+  background: radial-gradient(50% 100% at 50% 100%, color-mix(in srgb, var(--c) 34%, transparent), color-mix(in srgb, var(--c) 12%, transparent) 55%, transparent);
 }
 
 @keyframes beacon-beam {
@@ -190,7 +203,7 @@
 }
 
 .beacon-face svg {
-  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--c) 80%, transparent));
+  position: relative;
 }
 
 @keyframes beacon-bob {
@@ -272,19 +285,20 @@
   background: linear-gradient(var(--s), transparent);
 }
 
-/* Hot: many votes, the medallion breathes */
-.beacon.is-hot .beacon-face {
+/* Hot: many votes, the medallion breathes (a glow layer fades in and out) */
+.beacon.is-hot .beacon-face::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  box-shadow: 0 0 28px var(--c);
+  opacity: 0;
+  pointer-events: none;
   animation: beacon-hot 1.8s ease-in-out infinite;
 }
 
 @keyframes beacon-hot {
-  50% {
-    box-shadow:
-      0 0 0 2px rgba(5, 6, 11, 0.75),
-      0 0 28px var(--c),
-      0 6px 14px rgba(0, 0, 0, 0.6),
-      inset 0 -4px 8px rgba(0, 0, 0, 0.45);
-  }
+  50% { opacity: 1; }
 }
 
 /* ---------- Label: the report's title, on hover and when selected ---------- */
@@ -308,7 +322,6 @@
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s, translate 0.25s var(--ease-out, ease-out);
-  backdrop-filter: blur(8px);
 }
 
 .beacon:hover .beacon-label,
@@ -356,7 +369,8 @@
 /* Calm motion: still beacons, no ripples */
 :root[data-motion='calm'] .beacon,
 :root[data-motion='calm'] .beacon * ,
-:root[data-motion='calm'] .beacon *::before {
+:root[data-motion='calm'] .beacon *::before,
+:root[data-motion='calm'] .beacon *::after {
   animation: none !important;
 }
 
@@ -368,7 +382,8 @@
 @media (prefers-reduced-motion: reduce) {
   .beacon,
   .beacon *,
-  .beacon *::before {
+  .beacon *::before,
+  .beacon *::after {
     animation: none !important;
   }
 }

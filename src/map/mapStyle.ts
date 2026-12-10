@@ -1,5 +1,6 @@
 import type { ExpressionSpecification, StyleSpecification } from 'maplibre-gl'
 import type { InfoView, Lang } from '../types'
+import { graphicsSettings, type GraphicsSettings } from './graphics'
 
 // A dark, city-builder style base map made from free OpenFreeMap vector tiles
 // (OpenStreetMap data, no API key needed).
@@ -40,7 +41,7 @@ function nameField(lang: Lang): ExpressionSpecification {
     : ['coalesce', ['get', 'name:bg'], ['get', 'name']]
 }
 
-export function createBaseStyle(view: InfoView, lang: Lang, satelliteOn: boolean): StyleSpecification {
+export function createBaseStyle(view: InfoView, lang: Lang, satelliteOn: boolean, graphics: GraphicsSettings = graphicsSettings()): StyleSpecification {
   return {
     version: 8,
     glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
@@ -49,7 +50,7 @@ export function createBaseStyle(view: InfoView, lang: Lang, satelliteOn: boolean
       satellite: {
         type: 'raster',
         tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-        tileSize: 256,
+        tileSize: graphics.satelliteTileSize,
         // Over Dobrich the real photos stop at zoom 18; deeper tiles say "Map data not yet available".
         // Capped here, the map enlarges the zoom-18 photo instead.
         maxzoom: 18,
@@ -181,6 +182,7 @@ export function createBaseStyle(view: InfoView, lang: Lang, satelliteOn: boolean
         minzoom: 14,
         layout: {
           'symbol-placement': 'line',
+          'symbol-spacing': graphics.streetNameSpacing,
           'text-field': nameField(lang),
           'text-font': FONT,
           'text-size': ['interpolate', ['linear'], ['zoom'], 14, 11, 17, 13],

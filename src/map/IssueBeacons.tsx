@@ -87,8 +87,11 @@ export function IssueBeacons({ map, ready, issues, selectedId, suggestedId = nul
         const el = marker.getElement()
         const p = m.project(marker.getLngLat())
         const depth = Math.min(1, Math.max(0, p.y / h))
-        el.style.zIndex = String(Math.round(p.y))
-        el.style.setProperty('--depth', (zoomScale * (0.62 + depth * 0.48)).toFixed(3))
+        // Coarse steps, written only when they change: each write restyles the beacon.
+        const z = String(Math.round(p.y / 8))
+        const scale = (Math.round(zoomScale * (0.62 + depth * 0.48) * 50) / 50).toFixed(2)
+        if (el.style.zIndex !== z) el.style.zIndex = z
+        if (el.style.getPropertyValue('--depth') !== scale) el.style.setProperty('--depth', scale)
       }
     }
     const schedule = () => {
