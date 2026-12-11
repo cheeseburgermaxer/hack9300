@@ -16,6 +16,7 @@ import { MenuSkyline } from './MenuSkyline'
 import { useWeatherFx } from '../fx/weatherEffects'
 import { useGraphicsPreset, type GraphicsPreset } from '../map/graphics'
 import { setDevMode, useDevMode } from '../dev/devMode'
+import { setCinemaLevel, useCinemaLevel, type CinemaLevel } from '../cinema/cues'
 import './menu.css'
 
 const CollectionSky = lazy(() => import('./CollectionSky').then(({ CollectionSky }) => ({ default: CollectionSky })))
@@ -67,6 +68,7 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
   const [weatherFx, setWeatherFx] = useWeatherFx()
   const [graphics, setGraphics] = useGraphicsPreset()
   const devMode = useDevMode()
+  const cinemaLevel = useCinemaLevel()
   const musicStyle = useSyncExternalStore(subscribeMusic, () => getMusicState().style)
   const still = motion === 'calm'
   // The cold open plays when the app opens; the menu waits behind it ("playing") and starts its own entrance as the title punches through.
@@ -384,6 +386,14 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
                   value={graphics}
                   onChange={(id) => setGraphics(id as GraphicsPreset)}
                   label={t('settingsGraphics')}
+                />
+              </SettingRow>
+              <SettingRow icon={Sparkles} label={t('settingsCinema')} hint={t('settingsCinemaHint')}>
+                <TextToggle
+                  options={[{ id: 'all', label: t('settingsCinemaAll') }, { id: 'major', label: t('settingsCinemaMajor') }, { id: 'off', label: t('settingsOff') }]}
+                  value={cinemaLevel}
+                  onChange={(id) => setCinemaLevel(id as CinemaLevel)}
+                  label={t('settingsCinema')}
                 />
               </SettingRow>
               <SettingRow icon={Gauge} label={t('settingsDev')} hint={t('settingsDevHint')}>

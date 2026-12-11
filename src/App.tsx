@@ -1,6 +1,7 @@
 import { Building2, Crosshair, LoaderCircle, MapPin, Menu, Search, SlidersHorizontal, TriangleAlert } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useDevMode } from './dev/devMode'
+import { emitCinema } from './cinema/cues'
 import { BottomBar } from './components/BottomBar'
 import { MainMenu } from './components/MainMenu'
 import { AchievementToast } from './components/AchievementToast'
@@ -58,6 +59,7 @@ const ELECTION_KEY = 'dobrich.election.seen'
 const DISTRICT_ZOOM = 15.5
 
 const DevPanel = lazy(() => import('./dev/DevPanel').then((m) => ({ default: m.DevPanel })))
+const GameCinema = lazy(() => import('./cinema/GameCinema').then((m) => ({ default: m.GameCinema })))
 
 let mapModule: Promise<typeof import('./map/CityMap')> | undefined
 function loadCityMap() {
@@ -964,6 +966,7 @@ export default function App() {
         /></Suspense>
       )}
       <AchievementToast hold={modalOpen} />
+      {mapVisible && mapStatus === 'ready' && <Suspense fallback={null}><GameCinema map={mapHandle} enabled={!photo && menu === null} /></Suspense>}
       {devMode && <Suspense fallback={null}><DevPanel title={isMayor ? 'Mayor' : 'Resident'} info={mayor.state ? `term ${mayor.state.term} · week ${mayor.state.week} · approval ${mayor.approval}% · scandal ${mayor.state.scandal}` : undefined} actions={[
         { label: '+5000 €', run: () => mayor.devCheat((s) => ({ ...s, budget: s.budget + 5000 })) },
         { label: 'mood +20', run: () => mayor.devCheat((s) => ({ ...s, mood: s.mood + 20 })) },
@@ -978,6 +981,14 @@ export default function App() {
         { label: 'event: envelope', run: () => mayor.devEvent('envelope') },
         { label: 'event: storm', run: () => mayor.devEvent('stormDamage') },
         { label: 'be mayor', run: () => switchRole('mayor') },
+        { label: 'film: protest', run: () => emitCinema({ kind: 'event', event: 'protest', district: 'druzhba' }) },
+        { label: 'film: storm', run: () => emitCinema({ kind: 'event', event: 'stormDamage' }) },
+        { label: 'film: festival', run: () => emitCinema({ kind: 'event', event: 'festival' }) },
+        { label: 'film: press', run: () => emitCinema({ kind: 'action', action: 'press' }) },
+        { label: 'film: fire deputy', run: () => emitCinema({ kind: 'action', action: 'fireDeputy' }) },
+        { label: 'film: repair', run: () => emitCinema({ kind: 'repair', category: 'road', lat: 43.5683, lon: 27.8341, district: 'center' }) },
+        { label: 'film: scandal', run: () => emitCinema({ kind: 'scandal', fallout: 'envelope' }) },
+        { label: 'film: level up', run: () => emitCinema({ kind: 'levelUp', level: 3 }) },
       ]} /></Suspense>}
       {policiesOpen && <PoliciesDialog mayor={mayor} onClose={() => setPoliciesOpen(false)} />}
       {actionsOpen && isMayor && <Suspense fallback={null}><ActionsDialog mayor={mayor} onClose={() => setActionsOpen(false)} /></Suspense>}

@@ -5,6 +5,7 @@ import { leaveToMenu, useChat, useCity } from './client'
 import { joinUrl, Qr } from './Qr'
 import { Newspaper } from './Newspaper'
 import { useCinemaPlans } from './cinema'
+import { useGameFilms } from '../cinema/films'
 import type { CinematicPlan } from './Cinematic'
 import { useMpText } from './text'
 import { setMusicScene, startGameMusic } from '../game/musicPlayer'
@@ -33,7 +34,44 @@ export default function LiveApp() {
   }, [])
   // The room screen plays the films by itself: a new mayor, every week, and the whole term.
   const plans = useCinemaPlans()
+  const films = useGameFilms()
   const [queue, setQueue] = useState<CinematicPlan[]>([])
+  // Meetings, events and protests of the shared city, as films on the room screen.
+  const seenLog = useRef<string | null>(null)
+  useEffect(() => {
+    if (!view) return
+    const newest = view.log[0]?.ref ?? null
+    if (seenLog.current !== null && newest !== seenLog.current) {
+      const at = view.log.findIndex((d) => d.ref === seenLog.current)
+      const fresh = view.log.slice(0, at === -1 ? 3 : at).reverse()
+      const next: CinematicPlan[] = []
+      for (const d of fresh) {
+        const s = d.summary as { action?: string; event?: string; policy?: string; category?: string; district?: string }
+        const plan = d.kind === 'mayor.action' && s.action ? films({ kind: 'action', action: s.action as never })
+          : d.kind === 'mayor.policy_on' && s.policy ? films({ kind: 'policy', policy: s.policy as never, on: true })
+          : d.kind === 'mayor.repair' && s.category ? (() => {
+              const issue = view.issues.find((i) => i.id === (d.summary as { issueId?: string }).issueId)
+              return issue ? films({ kind: 'repair', category: issue.category, lat: issue.lat, lon: issue.lon, district: issue.district }) : null
+            })()
+          : null
+        if (plan) next.push(plan)
+      }
+      if (next.length) setQueue((q) => [...q, ...next].slice(0, 4))
+    }
+    seenLog.current = newest
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view?.log])
+  const seenEvent = useRef<string | null | undefined>(undefined)
+  useEffect(() => {
+    const pending = view?.game.pending ?? null
+    const key = pending ? `${view?.game.term}-${view?.game.week}-${pending.kind}` : null
+    if (seenEvent.current !== undefined && key && key !== seenEvent.current && pending) {
+      const plan = films({ kind: 'event', event: pending.kind, district: pending.district })
+      if (plan) setQueue((q) => [...q, plan].slice(0, 4))
+    }
+    seenEvent.current = key
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view?.game.pending])
   const devMode = useDevMode()
   const seen = useRef<{ paper?: string; election?: string; term?: number } | null>(null)
   useEffect(() => {

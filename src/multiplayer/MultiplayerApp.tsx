@@ -15,6 +15,7 @@ import { Qr, joinUrl } from './Qr'
 import { Newspaper } from './Newspaper'
 import { VoiceCommand } from './Voice'
 import { useCinemaPlans } from './cinema'
+import { useGameFilms } from '../cinema/films'
 import type { CinematicPlan } from './Cinematic'
 import { BADGE_ICONS, BUDGET_AREAS, DEBATE_WEEKS, debatePrice, type BudgetArea } from './rules'
 import './mp.css'
@@ -116,6 +117,16 @@ function City({ identity, onSignOut }: { identity: Identity; onSignOut: () => vo
   const [cinema, setCinema] = useState<CinematicPlan | null>(null)
   const devMode = useDevMode()
   const plans = useCinemaPlans()
+  const films = useGameFilms()
+  // A protest in the shared city is shown to every player.
+  const seenProtest = useRef<string | null | undefined>(undefined)
+  useEffect(() => {
+    const p = view?.game.pending
+    const key = p?.kind === 'protest' ? `${view?.game.term}-${view?.game.week}` : null
+    if (seenProtest.current !== undefined && key && key !== seenProtest.current && p) play(films({ kind: 'event', event: 'protest', district: p.district }))
+    seenProtest.current = key
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view?.game.pending])
   const play = (plan: CinematicPlan | null) => {
     if (!plan) return
     setTab('map')

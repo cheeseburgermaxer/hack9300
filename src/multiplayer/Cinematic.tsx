@@ -3,6 +3,8 @@ import type { Map as MapLibreMap } from 'maplibre-gl'
 import { playCinematic } from '../game/sound'
 import type { MapTime } from '../map/mapTime'
 import { isCalm } from '../motion'
+import { CineEffect, type EffectKind } from './CineEffect'
+import { MeetingScene, type SceneKind } from '../cinema/MeetingScene'
 
 // Film-style sequences over the real 3D city: the camera flies from shot to shot while title
 // cards rise in between letterbox bars, with grain, a vignette and a sound hit on every cut.
@@ -24,6 +26,12 @@ export interface Shot {
   /** Big centered title (an opening or a finale) instead of a lower third */
   card?: boolean
   sound?: 'braam' | 'hit' | 'whoosh' | 'drum'
+  /** An effect over the shot: a protesting crowd, flashes, confetti, coins, weather, a stamp… */
+  effect?: EffectKind
+  chants?: string[]
+  stamp?: string
+  /** A room filmed in 3D (press conference, town hall meeting, dinner, office) instead of the map */
+  scene?: SceneKind
 }
 
 export interface CinematicPlan {
@@ -37,6 +45,7 @@ const FLY_MS = 2200
 export function Cinematic({ plan, map, onDone, skipLabel }: { plan: CinematicPlan; map: RefObject<MapLibreMap | null>; onDone: () => void; skipLabel: string }) {
   const [index, setIndex] = useState(-1)
   const [showText, setShowText] = useState(false)
+  const [scenePhase, setScenePhase] = useState<'in' | 'hold' | 'out'>('in')
   const done = useRef(onDone)
   done.current = onDone
 
@@ -59,6 +68,23 @@ export function Cinematic({ plan, map, onDone, skipLabel }: { plan: CinematicPla
       for (let i = 0; i < plan.shots.length && !cancelled; i++) {
         const shot = plan.shots[i]
         setShowText(false)
+        if (shot.scene) {
+          // A room scene: a bloom of light into the room, the camera move, an iris out to black.
+          setScenePhase('in')
+          setIndex(i)
+          if (shot.sound) playCinematic(shot.sound)
+          await wait(calm ? 100 : 950)
+          if (cancelled) break
+          setScenePhase('hold')
+          setShowText(true)
+          if (shot.effect === 'protest') for (let beat = 700; beat < shot.hold; beat += 700) timers.push(window.setTimeout(() => playCinematic('drum'), beat))
+          await wait(shot.hold)
+          if (cancelled) break
+          setShowText(false)
+          setScenePhase('out')
+          await wait(calm ? 100 : 850)
+          continue
+        }
         setIndex(i)
         if (shot.sound) playCinematic(shot.sound)
         if (calm) m.jumpTo({ center: shot.center, zoom: shot.zoom, pitch: shot.pitch, bearing: shot.bearing })
@@ -68,6 +94,8 @@ export function Cinematic({ plan, map, onDone, skipLabel }: { plan: CinematicPla
         setShowText(true)
         await wait(calm ? 0 : (i === 0 ? 2600 : FLY_MS) * 0.45)
         if (!calm && shot.orbit) m.easeTo({ bearing: shot.bearing + shot.orbit, duration: shot.hold, easing: (t) => t, essential: true })
+        // A protest keeps its drums going while the crowd marches.
+        if (shot.effect === 'protest') for (let beat = 700; beat < shot.hold; beat += 700) timers.push(window.setTimeout(() => playCinematic('drum'), beat))
         await wait(shot.hold)
       }
       interactions.forEach((h) => h.enable())
@@ -100,7 +128,9 @@ export function Cinematic({ plan, map, onDone, skipLabel }: { plan: CinematicPla
       <div className="cine-bar cine-bar-top" />
       <div className="cine-bar cine-bar-bottom" />
       <div className="cine-vignette" aria-hidden />
+      {shot?.scene && <MeetingScene key={`scene-${plan.id}-${index}`} kind={shot.scene} phase={scenePhase} />}
       <div className="cine-grain" aria-hidden />
+      {shot?.effect && showText && <div key={`fx-${plan.id}-${index}`} className="cine-fx" aria-hidden><CineEffect kind={shot.effect} chants={shot.chants} stamp={shot.stamp} /></div>}
       {shot && (
         <div key={`${plan.id}-${index}`} className={`cine-text ${shot.card ? 'cine-card' : 'cine-third'} cine-${shot.tone ?? 'gold'} ${showText ? 'is-shown' : ''}`}>
           {shot.kicker && <span className="cine-kicker">{shot.kicker}</span>}
