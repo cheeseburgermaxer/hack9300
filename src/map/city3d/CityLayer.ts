@@ -935,6 +935,108 @@ export class CityLayer implements CustomLayerInterface {
     return best
   }
 
+  /**
+   * The nearest open ground to a place (a street, a square, a yard) with at least `clear` metres to
+   * every building, for film props; the place itself when the city is not loaded yet.
+   */
+  openSpot(lngLat: [number, number], clear = 10): [number, number] {
+    const mesh = this.mesh
+    if (!mesh) return lngLat
+    const m = MercatorCoordinate.fromLngLat(lngLat)
+    const px = (m.x - this.origin.x) / this.scale, py = (this.origin.y - m.y) / this.scale
+    const pts = mesh.rings
+    // Only the buildings within reach matter
+    const near: number[] = []
+    for (let i = 0; i < mesh.ids.length; i++) {
+      const s = mesh.ringStart[i] * 2
+      if (Math.abs(pts[s] - px) < 220 && Math.abs(pts[s + 1] - py) < 220) near.push(i)
+    }
+    const clearance = (x: number, y: number) => {
+      let best = Infinity
+      for (const i of near) {
+        const start = mesh.ringStart[i] * 2, count = mesh.ringCount[i]
+        let inside = false
+        for (let a = 0, b = count - 1; a < count; b = a++) {
+          const xa = pts[start + a * 2], ya = pts[start + a * 2 + 1], xb = pts[start + b * 2], yb = pts[start + b * 2 + 1]
+          if (ya > y !== yb > y && x < ((xb - xa) * (y - ya)) / (yb - ya) + xa) inside = !inside
+          const ex = xb - xa, ey = yb - ya
+          const k = Math.max(0, Math.min(1, ((x - xa) * ex + (y - ya) * ey) / (ex * ex + ey * ey || 1)))
+          best = Math.min(best, Math.hypot(x - xa - ex * k, y - ya - ey * k))
+        }
+        if (inside) return -1
+      }
+      return best
+    }
+    let found: [number, number] = [px, py]
+    let bestClear = clearance(px, py)
+    // Outwards in rings until a spot is clear enough
+    for (let r = 4; r <= 140 && bestClear < clear; r += 4) {
+      const steps = Math.max(8, Math.round(r / 3))
+      for (let k = 0; k < steps; k++) {
+        const a = (k / steps) * Math.PI * 2
+        const x = px + Math.cos(a) * r, y = py + Math.sin(a) * r
+        const c = clearance(x, y)
+        if (c > bestClear) {
+          bestClear = c
+          found = [x, y]
+        }
+      }
+    }
+    return this.toLngLat(found[0], found[1])
+  }
+
+  /**
+   * A camera heading (degrees) that sees a place over the roofs: no building stands in the line of
+   * sight at this pitch, across the whole slow orbit. The nearest such heading to `bearing`.
+   */
+  viewBearing(lngLat: [number, number], pitch: number, bearing: number, orbit = 0): number {
+    const mesh = this.mesh
+    if (!mesh) return bearing
+    const m = MercatorCoordinate.fromLngLat(lngLat)
+    const px = (m.x - this.origin.x) / this.scale, py = (this.origin.y - m.y) / this.scale
+    const pts = mesh.rings
+    const near: number[] = []
+    for (let i = 0; i < mesh.ids.length; i++) {
+      const s = mesh.ringStart[i] * 2
+      if (Math.abs(pts[s] - px) < 200 && Math.abs(pts[s + 1] - py) < 200) near.push(i)
+    }
+    const heightAt = (x: number, y: number) => {
+      for (const i of near) {
+        const start = mesh.ringStart[i] * 2, count = mesh.ringCount[i]
+        let inside = false
+        for (let a = 0, b = count - 1; a < count; b = a++) {
+          const xa = pts[start + a * 2], ya = pts[start + a * 2 + 1], xb = pts[start + b * 2], yb = pts[start + b * 2 + 1]
+          if (ya > y !== yb > y && x < ((xb - xa) * (y - ya)) / (yb - ya) + xa) inside = !inside
+        }
+        if (inside) return mesh.meta[i * 8 + 5]
+      }
+      return 0
+    }
+    const slope = 1 / Math.tan((Math.min(pitch, 85) * Math.PI) / 180)
+    // How much of the line of sight is under roofs, looking from the camera along heading b
+    const blocked = (b: number) => {
+      const r = (b * Math.PI) / 180, dx = -Math.sin(r), dy = -Math.cos(r)
+      let worst = 0
+      for (let d = 6; d <= 150; d += 4) {
+        const over = heightAt(px + dx * d, py + dy * d) + 3 - d * slope
+        if (over > worst) worst = over
+      }
+      return worst
+    }
+    let best = bearing, bestScore = Infinity
+    for (let k = 0; k < 24; k++) {
+      const step = Math.ceil(k / 2) * 15 * (k % 2 ? 1 : -1)
+      const b = bearing + step
+      const score = Math.max(blocked(b), blocked(b + orbit / 2), blocked(b + orbit)) + Math.abs(step) * 0.01
+      if (score < bestScore) {
+        bestScore = score
+        best = b
+      }
+      if (score < 0.5) break
+    }
+    return best
+  }
+
   /** Everything the details panel needs about building i. */
   info(i: number): CityBuildingInfo | null {
     const mesh = this.mesh

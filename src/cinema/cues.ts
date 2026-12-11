@@ -16,11 +16,16 @@ export type CinemaCue =
   | { kind: 'repairsDone'; count: number; spots: { lat: number; lon: number; category: IssueCategory }[] }
   | { kind: 'policy'; policy: PolicyId; on: boolean }
   | { kind: 'levelUp'; level: number }
+  /** The mayor's answer to a city event ("a" or "b") */
+  | { kind: 'choice'; event: EventKind; option: string; district?: DistrictId }
+  | { kind: 'week'; week: number; approval: number; budget: number }
+  | { kind: 'term'; term: number }
+  | { kind: 'goal' }
 
 export type CinemaLevel = 'all' | 'major' | 'off'
 
 /** Cues that always count as big moments. */
-const MAJOR = new Set<CinemaCue['kind']>(['event', 'scandal', 'levelUp'])
+const MAJOR = new Set<CinemaCue['kind']>(['event', 'scandal', 'levelUp', 'term'])
 
 const KEY = 'dobrich.cinematics'
 const listeners = new Set<(cue: CinemaCue) => void>()

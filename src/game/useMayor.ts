@@ -241,6 +241,7 @@ export function useMayor(
     const goalReached = next.goal?.done && !current.goal?.done
     playSound(next.tutorial !== current.tutorial || goalReached ? 'success' : 'coin')
     emitCinema({ kind: 'repair', category: liveIssue.category, lat: liveIssue.lat, lon: liveIssue.lon, district: districtOf(liveIssue), urgent })
+    if (goalReached) emitCinema({ kind: 'goal' })
     return goalReached ? 'goalReachedToast' : 'repairStarted'
   }, [update])
 
@@ -253,6 +254,7 @@ export function useMayor(
         const next = newTerm(store.getAll(), current)
         stage(next)
         update(next)
+        emitCinema({ kind: 'term', term: next.term })
         return true
       }
       const random = randomFor(current, 'week')
@@ -280,6 +282,9 @@ export function useMayor(
       for (const kind of plan.fallout) emitCinema({ kind: 'scandal', fallout: kind })
       if (next.pending && next.pending.kind !== current.pending?.kind) emitCinema({ kind: 'event', event: next.pending.kind, district: next.pending.district })
       if (next.level > current.level) emitCinema({ kind: 'levelUp', level: next.level })
+      // A quiet week the mayor ended by hand still gets its moment: the city from above, the numbers.
+      const filmed = done.length || plan.fallout.length || (next.pending && next.pending.kind !== current.pending?.kind) || next.level > current.level
+      if (!filmed && !auto) emitCinema({ kind: 'week', week: current.week, approval: approval(all, moodOf(next)), budget: next.budget })
       return true
     } catch (error) {
       onError(storageMessage(error))
@@ -323,6 +328,7 @@ export function useMayor(
     const goalReached = next.goal?.done && !current.goal?.done
     playSound(money > 0 && !goalReached ? 'coin' : 'success')
     emitCinema({ kind: 'action', action: id })
+    if (goalReached) emitCinema({ kind: 'goal' })
     return goalReached ? 'goalReachedToast' : 'actionDone'
   }, [active, save])
 
@@ -359,6 +365,7 @@ export function useMayor(
         const next = newTerm(store.getAll(), current)
         stage(next)
         update(next)
+        emitCinema({ kind: 'term', term: next.term })
         return null
       }
       const [kind, option] = choice.split(':')
@@ -371,6 +378,7 @@ export function useMayor(
         stage(result.state)
       }
       update(result.state)
+      emitCinema({ kind: 'choice', event: kind, option, district: current.pending?.district })
       return null
     } catch (error) {
       return storageMessage(error)
@@ -385,6 +393,7 @@ export function useMayor(
       const next = newTerm(store.getAll(), current)
       stage(next)
       update(next)
+      emitCinema({ kind: 'term', term: next.term })
       return null
     } catch (error) {
       return storageMessage(error)

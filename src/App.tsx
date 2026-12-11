@@ -989,6 +989,19 @@ export default function App() {
         { label: 'film: repair', run: () => emitCinema({ kind: 'repair', category: 'road', lat: 43.5683, lon: 27.8341, district: 'center' }) },
         { label: 'film: scandal', run: () => emitCinema({ kind: 'scandal', fallout: 'envelope' }) },
         { label: 'film: level up', run: () => emitCinema({ kind: 'levelUp', level: 3 }) },
+        { label: 'film: ribbon', run: () => emitCinema({ kind: 'action', action: 'ribbon' }) },
+        { label: 'film: volunteers', run: () => emitCinema({ kind: 'action', action: 'volunteers' }) },
+        { label: 'film: talk to protest', run: () => emitCinema({ kind: 'choice', event: 'protest', option: 'a', district: 'druzhba' }) },
+        { label: 'film: park sold', run: () => emitCinema({ kind: 'choice', event: 'parkSale', option: 'a' }) },
+        { label: 'film: statue', run: () => emitCinema({ kind: 'choice', event: 'statue', option: 'a' }) },
+        { label: 'film: storm crews', run: () => emitCinema({ kind: 'choice', event: 'stormDamage', option: 'a' }) },
+        { label: 'film: LED lights', run: () => emitCinema({ kind: 'policy', policy: 'lights', on: true }) },
+        { label: 'film: smart city', run: () => emitCinema({ kind: 'policy', policy: 'smart', on: true }) },
+        { label: 'film: budget vote', run: () => emitCinema({ kind: 'policy', policy: 'people', on: true }) },
+        { label: 'film: open hall', run: () => emitCinema({ kind: 'policy', policy: 'voice', on: true }) },
+        { label: 'film: week', run: () => emitCinema({ kind: 'week', week: 4, approval: 62, budget: 48000 }) },
+        { label: 'film: new term', run: () => emitCinema({ kind: 'term', term: 2 }) },
+        { label: 'film: goal', run: () => emitCinema({ kind: 'goal' }) },
       ]} /></Suspense>}
       {policiesOpen && <PoliciesDialog mayor={mayor} onClose={() => setPoliciesOpen(false)} />}
       {actionsOpen && isMayor && <Suspense fallback={null}><ActionsDialog mayor={mayor} onClose={() => setActionsOpen(false)} /></Suspense>}
