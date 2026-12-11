@@ -225,3 +225,26 @@
   .mp-hide-narrow { display: none; }
   .mp-table td:nth-child(3) { display: none; }
 }
+
+/* The 3D map tab: the solo game's map in a box; its controls and cards sit inside it. */
+.mp-map {
+  position: relative;
+  height: calc(100dvh - 300px);
+  min-height: 420px;
+  border: 1px solid var(--hair);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #070910;
+}
+.mp-map > .city-map { position: absolute; inset: 0; }
+.mp-map .map-controls { right: 12px; bottom: 12px; }
+.mp-map .map-detail-notice { left: 12px; right: auto; bottom: 12px; top: auto; }
+.mp-map-status { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--text-dim); }
+.mp-map-layers { position: absolute; top: 12px; left: 12px; display: flex; gap: 6px; flex-wrap: wrap; z-index: 2; }
+.mp-map-layers .mp-chip { background: var(--glass-strong); }
+.mp-map-card { position: absolute; top: 52px; left: 12px; width: min(360px, calc(100% - 24px)); z-index: 3; display: grid; gap: 8px; background: var(--glass-strong); box-shadow: var(--shadow); }
+@media (max-width: 860px) {
+  .mp-map { height: calc(100dvh - 260px); min-height: 360px; }
+  .mp-map-card { top: auto; bottom: 12px; }
+  .mp-map .map-controls { bottom: auto; top: 52px; }
+}

@@ -128,6 +128,8 @@ async function action(request: Request, env: Env, db: D1Database) {
   if (!input.action || typeof input.action !== 'object' || typeof input.action.type !== 'string') return error('badRequest')
   if (input.opId !== undefined && (typeof input.opId !== 'string' || !OP_ID.test(input.opId))) return error('badRequest')
   const t = now()
+  // 90 actions a minute is far above real play and stops a script from flooding the record.
+  if (await rateLimited(db, `act:${player.id}`, 90, 60_000, t)) return error('rateLimited')
   const online = await onlinePlayers(db, t)
   const result = await mutate(db, now, (s) => {
     const ctx = ctxFor(s, env, player, new Set(online), now())

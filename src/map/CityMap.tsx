@@ -71,7 +71,9 @@ const BEACON_VIEWS: InfoView[] = ['overview', 'issues', 'buildings']
 /** Layers shown in each info view. */
 const VISIBLE: Record<string, InfoView[]> = {
   'issues-heat': ['issues'],
-  'issues-columns': ['issues'],
+  // The old vote columns: MapLibre draws them apart from the 3D city, so they cut through
+  // buildings. The beacons' beams show the votes instead.
+  'issues-columns': [],
   // Reports stand on the map as beacons (IssueBeacons); the flat dots stay as a hidden fallback.
   'issues-glow': [],
   'issues-dot': [],
@@ -254,8 +256,48 @@ export function CityMap(props: CityMapProps) {
     mapHandle.current = map
     // A new graphics preset applies at once: canvas resolution, street names, ground patterns and
     // satellite photos. The building textures are repainted by the 3D city effect below.
+    // Resolution governor: while the map animates, the canvas resolution drops in steps when
+    // frames take too long (under ~45 fps) and climbs back after a few smooth seconds, so slow
+    // graphics chips keep a fluid camera. A pause between frames is idle time, not a slow frame.
+    let scale = 1
+    let last = 0
+    let frames = 0
+    let spent = 0
+    let smooth = 0
+    let changedAt = 0
+    const ratio = () => Math.max(0.5, graphicsSettings().pixelRatio * scale)
+    map.on('render', () => {
+      const now = performance.now()
+      const dt = now - last
+      last = now
+      if (dt > 250) {
+        frames = 0
+        spent = 0
+        return
+      }
+      frames += 1
+      spent += dt
+      if (frames < 40 || now - changedAt < 1500) return
+      const average = spent / frames
+      frames = 0
+      spent = 0
+      let next = scale
+      if (average > 22) {
+        next = Math.max(0.6, scale * 0.85)
+        smooth = 0
+      } else if (average < 18 && scale < 1 && ++smooth >= 3) {
+        next = Math.min(1, scale * 1.1)
+        smooth = 0
+      }
+      if (Math.abs(next - scale) < 0.01) return
+      scale = next
+      changedAt = now
+      map.setPixelRatio(ratio())
+    })
     const applyGraphics = () => {
       const graphics = graphicsSettings()
+      // A new preset starts again from its own full resolution.
+      scale = 1
       if (map.getPixelRatio() !== graphics.pixelRatio) map.setPixelRatio(graphics.pixelRatio)
       if (!readyRef.current) return
       if (map.getLayer('road-labels')) map.setLayoutProperty('road-labels', 'symbol-spacing', graphics.streetNameSpacing)

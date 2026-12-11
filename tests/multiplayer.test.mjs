@@ -466,3 +466,37 @@ describe('terms and inactivity', () => {
     assert.ok(accepted.data.view.log.some((d) => d.kind === 'handover.accepted'))
   })
 })
+
+describe('Dobri on Gemini', () => {
+  test('answers through the server with the Site key, rate-limited, and says when Gemini is not set up', async () => {
+    const withKey = await startLocal({ port: 0, db: localD1(), env: { GEMINI_API_KEY: 'test-gemini-key' } })
+    const without = await startLocal({ port: 0, db: localD1(), env: { GEMINI_API_KEY: undefined } })
+    const post = (port, body, ip = '10.7.0.1') => realFetch(`http://127.0.0.1:${port}/api/assistant/chat`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-test-ip': ip }, body: JSON.stringify(body),
+    })
+    try {
+      assert.deepEqual(await (await realFetch(`http://127.0.0.1:${withKey.port}/api/assistant/status`)).json(), { gemini: true })
+      assert.deepEqual(await (await realFetch(`http://127.0.0.1:${without.port}/api/assistant/status`)).json(), { gemini: false })
+      assert.equal((await post(without.port, { history: [{ role: 'user', text: 'Hi' }] })).status, 503)
+
+      gemini = { mode: 'ok', calls: 0, prompts: [] }
+      const ok = await post(withKey.port, { lang: 'en', role: 'resident', city: 'Reports: 3 waiting. Call me at +359 888 123 456', history: [{ role: 'user', text: 'Ideas for parks?' }] })
+      assert.equal(ok.status, 200)
+      assert.ok((await ok.json()).text)
+      const sent = gemini.prompts.at(-1)
+      assert.ok(!sent.includes('test-gemini-key') && !sent.includes('888 123'), 'no key and no phone number in the prompt')
+      assert.equal((await post(withKey.port, { history: [{ role: 'assistant', text: 'only me' }] })).status, 400)
+
+      // 20 questions per address per 10 minutes
+      let limited = 0
+      for (let i = 0; i < 22; i++) if ((await post(withKey.port, { history: [{ role: 'user', text: `q${i}` }] }, '10.7.0.2')).status === 429) limited++
+      assert.ok(limited >= 2)
+      gemini.mode = 'fail'
+      assert.equal((await post(withKey.port, { history: [{ role: 'user', text: 'again' }] }, '10.7.0.3')).status, 429)
+      gemini.mode = 'ok'
+    } finally {
+      withKey.server.close()
+      without.server.close()
+    }
+  })
+})

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { ACTION_IDS, ACTIONS, actionProblem } from '../game/actions'
 import { DISTRICT_IDS, districtName } from '../game/districts'
 import { euro, eventNews, eventOptions, repairPrice } from '../game/mayor'
@@ -10,8 +10,10 @@ import type { Briefing, CityView, MpAction, PublicIssue, SurveyAnswers, SurveyVi
 import { useMpText } from './text'
 import './mp.css'
 
+const MpMap = lazy(() => import('./MpMap'))
+
 const CATEGORIES: IssueCategory[] = ['streetlight', 'road', 'trash', 'greenery', 'playground', 'water', 'traffic', 'other']
-type Tab = 'city' | 'vote' | 'election' | 'survey' | 'office' | 'log'
+type Tab = 'map' | 'city' | 'vote' | 'election' | 'survey' | 'office' | 'log'
 
 /** The shared, permanent Dobrich: one city for every player. */
 export default function MultiplayerApp() {
@@ -98,7 +100,7 @@ function City({ identity, onSignOut }: { identity: Identity; onSignOut: () => vo
   const text = useMpText()
   const { m, t, lang, errorText } = text
   const { view, offline, act } = useCity(identity, onSignOut)
-  const [tab, setTab] = useState<Tab>('city')
+  const [tab, setTab] = useState<Tab>(() => (window.innerWidth > 860 ? 'map' : 'city'))
   const [toast, setToast] = useState<{ text: string; bad?: boolean } | null>(null)
   const [pending, setPending] = useState(false)
   const left = useCountdown(view)
@@ -133,6 +135,7 @@ function City({ identity, onSignOut }: { identity: Identity; onSignOut: () => vo
   const me = view.me
   const game = view.game
   const tabs: { id: Tab; label: string; badge?: boolean }[] = [
+    { id: 'map', label: m('tabMap') },
     { id: 'city', label: m('tabCity') },
     { id: 'vote', label: m('tabVote'), badge: !view.ballot?.myPriority },
     { id: 'election', label: m('tabElection'), badge: view.phase === 'election' && !view.election?.myBallot },
@@ -177,6 +180,7 @@ function City({ identity, onSignOut }: { identity: Identity; onSignOut: () => vo
       </nav>
 
       <main className="mp-main">
+        {tab === 'map' && <Suspense fallback={<p className="mp-dim">…</p>}><MpMap view={view} pending={pending} run={run} /></Suspense>}
         {tab === 'city' && <CityTab view={view} pending={pending} run={run} />}
         {tab === 'vote' && <VoteTab view={view} pending={pending} run={run} left={left} />}
         {tab === 'election' && <ElectionTab view={view} pending={pending} run={run} left={left} />}

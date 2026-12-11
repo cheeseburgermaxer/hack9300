@@ -10,7 +10,7 @@ Your Dobrich pairs a civic reporting tool with a city management game and a deta
 - **Jukebox**: Play all 15 soundtrack tracks from the main or pause menu, including the rock versions and three training montages. Select **Follow game music** to return to the music for the current scene. Soundtrack created by Viktor Dimitrov.
 - **Building details**: click any building for a card with its type, address, height, floors, footprint, what is inside, open reports and places within 100 m, a *Report a problem here* button and a link to OpenStreetMap. Details for ~6 800 buildings come from OpenStreetMap (`src/data/buildings.json`, loaded only on the first click; refresh with `npm run fetch-buildings`).
 - **3D city**: all ~13 400 buildings of Dobrich from OpenStreetMap with their exact outlines, drawn with WebGL: textured facades whose windows match each building's real floors (panel blocks, houses, shops, halls, garages, churches…), hipped tile roofs, flat roofs with parapets, ~43 000 trees, and windows that light up in the evening. Missing floor counts are taken from nearby buildings of the same kind. Over the aerial photo, zoom stops at 19.5 because the photos of Dobrich end at zoom 18. Refresh the data with `npm run fetch-city3d`.
-- **Info views** (top): Overview · Issues (heat map + 3D columns, taller = more votes) · Places · Buildings (colored by height) · Accessibility
+- **Info views** (top): Overview · Issues (heat map + report beacons, a taller beam = more votes) · Places · Buildings (colored by height) · Accessibility
 - **Stats panel** (left), **issue list / details** (right), **toolbar** (bottom) with live clock and Dobrich weather
 - **Bulgarian / English** switch (bottom right)
 - **City news pop-ups** in the style of strategy-game event windows: a drawn illustration, a dated headline, the story, its *effects on the city* and choice buttons. They come from real data: a welcome, a daily briefing, live weather alerts (ice, snow, heavy rain, storms), and changes to reports (fixed, work started, trending, milestones). All news is kept in the **news inbox** (newspaper button), where pop-ups can also be switched off.
@@ -19,7 +19,7 @@ Your Dobrich pairs a civic reporting tool with a city management game and a deta
 - **Report details**: copy a link to a read-only report snapshot for another device. Photos and later changes stay with the original report.
 - **Places and accessibility**: find OpenStreetMap tags and published access details in a searchable list. Save proposed corrections locally and download them for review.
 - **Camera**: `W` `A` `S` `D` move, `Q` zooms in and `E` out (hold for a smooth move; the mouse wheel zooms too). Click a building, place or report for details.
-- **Dobri, the AI idea assistant** (sparkles button in the toolbar, or `I`): a chat that suggests ideas to improve Dobrich (greenery, cycling, buses, lighting, recycling, playgrounds, accessibility, culture, energy, youth, participatory budget…) and explains each one step by step: why it suits Dobrich, who does what, cost and time, and what one resident can do. It also reads the live reports (biggest problems, unhappiest district), gives district advice, explains how to report, take an idea to the municipality, organise a volunteer action or find funding, writes a ready letter to the municipality, and has buttons that open the right report, district or view. It works offline from `src/assistant/knowledge.ts`; with your own Anthropic API key (Dobri's settings, kept only in that browser) it answers any question with Claude, and falls back to the offline answer if Claude is unreachable.
+- **Dobri, the AI idea assistant** (answers with Gemini through the Site's server when `GEMINI_API_KEY` is set, 20 questions per visitor per 10 minutes; otherwise offline) (sparkles button in the toolbar, or `I`): a chat that suggests ideas to improve Dobrich (greenery, cycling, buses, lighting, recycling, playgrounds, accessibility, culture, energy, youth, participatory budget…) and explains each one step by step: why it suits Dobrich, who does what, cost and time, and what one resident can do. It also reads the live reports (biggest problems, unhappiest district), gives district advice, explains how to report, take an idea to the municipality, organise a volunteer action or find funding, writes a ready letter to the municipality, and has buttons that open the right report, district or view. It works offline from `src/assistant/knowledge.ts`; with your own Anthropic API key (Dobri's settings, kept only in that browser) it answers any question with Claude, and falls back to the offline answer if Claude is unreachable.
 - **Keyboard shortcuts** (press `H` or `?`): `1`–`5` views, `N` report, `M` resident/mayor, `T` end the week, `R` mayor's actions, `F` search, `B` news, `C` camera, `Esc` close
 
 ### Mayor mode (the game)
@@ -56,6 +56,8 @@ The rules are plain functions in `src/game/mayor.ts` and `src/game/progress.ts` 
 - **Surveys**: one quick rating after every week, a fuller survey at the end of the term. The recap is saved and a fresh term can start in the same city.
 - **Decision record**: every accepted choice, edit and reversal (votes, ballots, mayor actions, surveys, elections) and the measured outcomes (budget, approval, district mood, repairs) go to D1, each with a ref (`D-…`, `O-…`). Writes are atomic and guarded by a revision number; a retried request carries the same operation id and is applied once.
 - **Briefings** (only when someone clicks): the mayor gets one from public totals, staff from the complete anonymous recap. With `GEMINI_API_KEY` set the Worker asks Gemini (cached per data revision, scope and language); otherwise, or if Gemini fails, a built-in briefing is shown and the request can be retried. Prompts carry no nicknames, ids or credentials.
+
+- **3D map tab**: the shared reports stand on the same 3D city as the solo game; click a beacon to support it, vote it top priority, flag it or (as mayor) repair it. It loads only when the tab opens; phones start on the list.
 
 **Municipal dashboard** (Admin in the main menu): unlock with the owner's `ADMIN_KEY` (checked on the server, 5 failed tries per address per 15 minutes, 8-hour session). It shows player preferences and game outcomes side by side, survey findings with response counts, the anonymous decision history (no nicknames, no per-player history), moderation (hide reports, review comments and flags, mute, remove or ban players, all logged), an anonymous JSON export, staff keys for approved municipal staff, and the city's timers. Records are kept for 30 days.
 
@@ -113,6 +115,10 @@ Open the address it prints (usually http://localhost:5173).
 | `src/map/city3d/` | The 3D city: `CityLayer.ts` (WebGL drawing, hover/click), `city.worker.ts` (walls, roofs, trees), `textures.ts` (facades and roofs drawn in code), `styles.ts` |
 | `public/data/city3d.json` | Building outlines, floors, roofs and trees. Refresh with `npm run fetch-city3d` |
 | `src/styles.css` | All styling |
+
+### Smooth on weaker PCs
+
+On the first visit the graphics preset is picked from the hardware: integrated graphics (Intel UHD/Iris, phone chips) and 4-core machines start on **Low**, others on **High**; Settings can change it. While the camera moves, the map lowers its resolution in steps when frames drop under ~45 fps and raises it again after a few smooth seconds (`src/map/CityMap.tsx`, `src/map/graphics.ts`).
 
 ### Map lighting and photo mode
 
