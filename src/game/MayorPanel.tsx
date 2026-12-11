@@ -78,7 +78,7 @@ export function MayorPanel({ mayor, clock, issues, onPickIssue, onPolicies, onAc
             <MoneyValue amount={state.budget} />
           </div>
           {/* The meetings left this week; a click opens the mayor's actions. */}
-          <button type="button" className="mayor-stat mayor-agenda" onClick={onActions} title={`${t('mayorActions')} (A)`}>
+          <button type="button" className="mayor-stat mayor-agenda" onClick={onActions} title={`${t('mayorActions')} (R)`}>
             <span className="mayor-stat-label"><CalendarClock size={14} aria-hidden /> {t('agenda')}</span>
             <AgendaDots left={state.over ? 0 : state.agenda} />
             <span className="sr-only">{tf('agendaLeft', { left: state.agenda, total: AGENDA })} · {t('mayorActions')}</span>
@@ -110,7 +110,7 @@ export function MayorPanel({ mayor, clock, issues, onPickIssue, onPolicies, onAc
           </button>
         )}
         <div className="mayor-buttons">
-          <button type="button" className="btn btn-small actions-btn" onClick={onActions} aria-keyshortcuts="A" title={`${t('mayorActions')} (A)`}>
+          <button type="button" className="btn btn-small actions-btn" onClick={onActions} aria-keyshortcuts="R" title={`${t('mayorActions')} (R)`}>
             <Briefcase size={14} aria-hidden />
             <span>{t('mayorActions')}</span>
           </button>
@@ -183,13 +183,13 @@ function AdvanceWeek({ mayor, clock, compact = false }: { mayor: Mayor; clock: W
         type="button"
         className="end-week-btn"
         onClick={() => endWeekNow(mayor, clock)}
-        aria-keyshortcuts={shortcut ? 'E' : undefined}
+        aria-keyshortcuts={shortcut ? 'T' : undefined}
         aria-disabled={Boolean(reason)}
         aria-describedby={reason ? reasonId : undefined}
       >
         {over ? <RotateCcw size={16} aria-hidden /> : <ChevronsRight size={18} aria-hidden />}
         {compact && !over ? <><span aria-hidden>{t('endWeekShort')}</span><span className="sr-only">{label}</span></> : <span>{label}</span>}
-        {!compact && shortcut && <kbd aria-hidden>E</kbd>}
+        {!compact && shortcut && <kbd aria-hidden>T</kbd>}
       </button>
       {reason && <p className="advance-reason muted small" id={reasonId}>{t(reason)}</p>}
     </>

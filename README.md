@@ -2,9 +2,9 @@
 
 Our project for **Hack 9300**, the Dobrich hackathon (11–12 December, Регионална библиотека „Дора Габе“).
 
-## Пулс на Добрич / Dobrich Pulse
+## Твоят Добрич / Your Dobrich
 
-Dobrich Pulse pairs a civic reporting tool with a city management game and a detailed 3D map. Residents can report and support local issues and look up real places. In **Mayor mode**, you manage the budget, choose repairs and respond to events over a 12-week term.
+Your Dobrich pairs a civic reporting tool with a city management game and a detailed 3D map. Residents can report and support local issues and look up real places. In **Mayor mode**, you manage the budget, choose repairs and respond to events over a 12-week term.
 
 - **Main menu**: start a 12-week Mayor term or explore as a resident. Aim for 80% approval to earn the top grade. The map opens when you enter the city and can be closed from the toolbar. `Esc` or the 9300 logo opens the pause menu.
 - **Jukebox**: Play all 15 soundtrack tracks from the main or pause menu, including the rock versions and three training montages. Select **Follow game music** to return to the music for the current scene. Soundtrack created by Viktor Dimitrov.
@@ -14,11 +14,13 @@ Dobrich Pulse pairs a civic reporting tool with a city management game and a det
 - **Stats panel** (left), **issue list / details** (right), **toolbar** (bottom) with live clock and Dobrich weather
 - **Bulgarian / English** switch (bottom right)
 - **City news pop-ups** in the style of strategy-game event windows: a drawn illustration, a dated headline, the story, its *effects on the city* and choice buttons. They come from real data: a welcome, a daily briefing, live weather alerts (ice, snow, heavy rain, storms), and changes to reports (fixed, work started, trending, milestones). All news is kept in the **news inbox** (newspaper button), where pop-ups can also be switched off.
-- **Search** (top right): find places and reports by name or description, in Cyrillic or Latin letters (`Dobrich`, `stariya orekh`, `jordan jovkov` all work)
+- **Search** (top right): find districts, places and reports by name or description, in Cyrillic or Latin letters (`Dobrich`, `stariya orekh`, `jordan jovkov` all work). Neighbourhood names such as `Дружба 3`, `izgrev` or `Христо Ботев` find their district, show how many problems wait there and fly the map to it (names in `src/game/districts.ts`).
 - **Quick reporting**: select a nearby landmark, use your location, or place a precise pin. Then choose a category, optionally describe the problem in your own words (up to 280 characters, kept in share links) and attach a photo. The form warns about similar reports nearby and lets you support one instead.
 - **Report details**: copy a link to a read-only report snapshot for another device. Photos and later changes stay with the original report.
 - **Places and accessibility**: find OpenStreetMap tags and published access details in a searchable list. Save proposed corrections locally and download them for review.
-- **Keyboard shortcuts** (press `H` or `?`): `1`–`5` views, `N` report, `M` resident/mayor, `E` end the week, `F` search, `B` news, `C` camera, `Esc` close
+- **Camera**: `W` `A` `S` `D` move, `Q` zooms in and `E` out (hold for a smooth move; the mouse wheel zooms too). Click a building, place or report for details.
+- **Dobri, the AI idea assistant** (sparkles button in the toolbar, or `I`): a chat that suggests ideas to improve Dobrich (greenery, cycling, buses, lighting, recycling, playgrounds, accessibility, culture, energy, youth, participatory budget…) and explains each one step by step: why it suits Dobrich, who does what, cost and time, and what one resident can do. It also reads the live reports (biggest problems, unhappiest district), gives district advice, explains how to report, take an idea to the municipality, organise a volunteer action or find funding, writes a ready letter to the municipality, and has buttons that open the right report, district or view. It works offline from `src/assistant/knowledge.ts`; with your own Anthropic API key (Dobri's settings, kept only in that browser) it answers any question with Claude, and falls back to the offline answer if Claude is unreachable.
+- **Keyboard shortcuts** (press `H` or `?`): `1`–`5` views, `N` report, `M` resident/mayor, `T` end the week, `R` mayor's actions, `F` search, `B` news, `C` camera, `Esc` close
 
 ### Mayor mode (the game)
 
@@ -26,12 +28,12 @@ Press **M** (or the role button, or "Play as the mayor" in the welcome pop-up). 
 
 - **Budget** starts at 6 000 €. Every report has a repair **cost** and **time** (a street light 450 € / 1 week, a road 2 200 € / 2 weeks…). **Urgent** repairs (from level 2) cost double but finish this week.
 - **Approval** drops for every open problem, more for problems with many votes; repairs underway count half.
-- **End the week** (`E`): repairs finish, taxes come in (more when approval is high), residents file 3–5 new reports and keep voting on old ones.
+- **End the week** (`T`): repairs finish, taxes come in (more when approval is high), residents file 3–5 new reports and keep voting on old ones.
 - **Time controls**: pause / play / fast (`Space` or `P` pauses). With time running, the day bar fills and the week ends by itself; the routine weekly report then goes to the news inbox, while events and level-ups still pop up. Pop-ups and dialogs pause time.
 - **Tutorial**: Vera, the mayor's advisor, guides a new mayor through 4 steps (open a report → start a repair → end a week → reach level 2), with small budget rewards. The part of the screen she talks about pulses. It can be skipped.
 - **Advisor tips**: after the tutorial Vera comes back with one tip when something needs attention (rising scandal, tired crews, a free policy slot, an empty treasury, a report with 30+ votes, unused meetings) and a button that opens the right place. Rules in `src/game/advice.ts`.
 - **Milestones**: finished repairs raise your **level** (1 Newcomer → 5 Legend of Dobrich), kept across terms. Each level brings a grant from the region and unlocks something: urgent repairs, then **policies**, then more policy slots.
-- **Policies** (from level 3): LED lighting, Road crew, Clean city, Open city hall, Lower taxes. Each has a weekly upkeep and an effect (cheaper or faster repairs, fewer reports, more approval). Level 4 unlocks the bold **Participatory budget**: every week residents pick the most supported report and the city repairs it for free, for 15 % of the taxes.
+- **Policies** (from level 3): LED lighting, Road crew, Clean city, Open city hall, Lower taxes. Each has a weekly upkeep and an effect (cheaper or faster repairs, fewer reports, more approval). Level 4 unlocks the bold **Participatory budget**: every week residents pick the most supported report and the city repairs it for free, for 15 % of the taxes. Level 5 unlocks **Smart city**: sensors prevent half of the street light, water and traffic reports and make those repairs a week shorter, for 900 € a week.
 - **Council goal of the week**: the city council sets one concrete task each week (start 2 repairs in a district or of one kind, repair the loudest report, reach an approval target, hold 2 meetings). Reaching it pays money and political power at once; missing it costs 3 power. Reports that count carry a 🎯 mark. Rules in `src/game/goals.ts`.
 - **Districts**: every report belongs to one of eight real Dobrich neighbourhoods (Център, Север, Иглика, Запад, Строител и Изгрев, Балик, Дружба, Добротица; positions from OpenStreetMap). The mayor panel lists each district's mood, unhappiest first; a click opens its loudest report. When a district drops below 30 % with 3+ waiting problems, its residents may **protest**: talk to them (−300 €, more approval and trust) or issue a press release (less approval and power). Vera warns before it happens. Rules in `src/game/districts.ts`.
 - **Money ledger**: the mayor panel shows this week's spending (repairs, actions, events, rewards), and the weekly report breaks the budget down into taxes, the council's money, policy upkeep, repairs, actions, events and rewards.
@@ -39,7 +41,7 @@ Press **M** (or the role button, or "Play as the mayor" in the welcome pop-up). 
 - **Voice of the city**: invented residents comment on your repairs, waiting problems and approval. Click a message to open its report.
 - **Sounds** for coins, the end of the week, level-ups and events (Web Audio, no sound files); mute with the speaker button.
 - **City events** pop up as news with choices: a state subsidy, a storm, a festival, a cold snap, a petition, a donation.
-- After 12 weeks the city gives you a **grade**, from *Градът иска промяна* to *Легендарен кмет*. Then start a new term.
+- After 12 weeks the city gives you a **grade**, from *Градът иска промяна* to *Легендарен кмет*. On election night, **Copy recap** puts a short summary on the clipboard to share: the result, approval week by week, repairs finished and council goals met. Then start a new term.
 
 The rules are plain functions in `src/game/mayor.ts` and `src/game/progress.ts` (levels, policies, tutorial), easy to tweak. With steady play (most votes per euro first) a term ends around 50–85 % approval (median about 65 %); the top grade also needs the mayor's actions, policies and good event choices. Doing nothing ends at 0 %. `node tests/sim.mjs` plays 40 terms per strategy and prints the numbers, and `npm test` keeps them in range.
 
@@ -49,7 +51,7 @@ The rules are plain functions in `src/game/mayor.ts` and `src/game/progress.ts` 
 
 1. Open the app fresh: the welcome pop-up appears, then a weather alert if it is cold or raining.
 2. Press **N**, click near an existing report: the app warns about it and offers to support it instead.
-3. Press **M** to become the mayor and follow Vera's tutorial: open the report with the most votes, start a repair (watch the budget drop, approval rise and a resident comment in "Voice of the city"), then press **E** to end the week: the weekly report shows taxes, finished repairs and new reports. End week 2 too: the sample repairs finish and you reach **level 2** (fireworks). Then press fast-forward and let the weeks run until a city event asks for a decision.
+3. Press **M** to become the mayor and follow Vera's tutorial: open the report with the most votes, start a repair (watch the budget drop, approval rise and a resident comment in "Voice of the city"), then press **T** to end the week: the weekly report shows taxes, finished repairs and new reports. End week 2 too: the sample repairs finish and you reach **level 2** (fireworks). Then press fast-forward and let the weeks run until a city event asks for a decision.
 4. Reset everything: `localStorage.clear()` in the browser console, then reload.
 
 ### Run it on your laptop

@@ -378,6 +378,16 @@
   font-family: var(--font-mono);
 }
 
+/* "Copy recap": a quieter button beside Continue, centred because it has no arrow. */
+.election-night__footer button.election-night__copy {
+  justify-content: center;
+  font-weight: 500;
+}
+
+@media (max-width: 480px) {
+  .election-night__footer { flex-wrap: wrap; }
+}
+
 .election-night[data-election-motion='full'] .election-night__winner {
   animation: election-night-reveal 260ms ease-out both;
 }

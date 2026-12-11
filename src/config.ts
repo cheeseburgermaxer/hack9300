@@ -29,6 +29,13 @@ export const CITY = {
   bearing: -24,
 }
 
+/**
+ * The area the detailed 3D city covers (west, south, east, north): the camera's bounds and about
+ * 2 km beyond them for the horizon. Must match BBOX in scripts/fetch-city3d.mjs. Buildings outside
+ * it, seen far off in a tilted view, are drawn as simple blocks from the base map instead.
+ */
+export const CITY3D_AREA: [number, number, number, number] = [27.7, 43.48, 27.97, 43.66]
+
 /** Colors and icon names (lucide-react) for each issue category. */
 export const CATEGORIES: Record<IssueCategory, { color: string; icon: LucideIcon }> = {
   streetlight: { color: '#ffd23f', icon: Lightbulb },

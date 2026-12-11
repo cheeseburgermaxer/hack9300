@@ -1,7 +1,7 @@
 import type { FeatureCollection } from 'geojson'
 import { Compass, Minus, Plus, Rotate3d, RotateCcw, RotateCw, Satellite, SquareDashed } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { Map as MapLibreMap, Popup, setWorkerUrl, type GeoJSONSource, type MapLayerMouseEvent } from 'maplibre-gl'
+import { Map as MapLibreMap, Popup, setWorkerUrl, type GeoJSONSource, type JumpToOptions, type MapLayerMouseEvent } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { CATEGORIES, CITY, PLACE_KINDS, STATUS_COLORS, WHEELCHAIR_COLORS } from '../config'
@@ -15,6 +15,7 @@ import { nightForMapTime, sunForMapTime, type MapTime } from './mapTime'
 import { IssueBeacons } from './IssueBeacons'
 import { startAmbience, type Ambience } from './ambience'
 import { addGround, redrawGround, setGroundVisible } from './ground'
+import { addFarBuildings, removeFarBuildings } from './farBuildings'
 import { addShadowLayer, SHADOW_LAYER, updateShadows } from './shadows'
 import { graphicsSettings, subscribeGraphics, useGraphicsPreset } from './graphics'
 import { createBaseStyle, createLocalStyle, labelField, landmarkField, roadOpacity, satellitePaint } from './mapStyle'
@@ -23,6 +24,9 @@ import { createBaseStyle, createLocalStyle, labelField, landmarkField, roadOpaci
 setWorkerUrl(workerUrl)
 
 export type MapStatus = 'loading' | 'ready' | 'error'
+
+/** Where the camera flies: a point, and optionally how close (street level, 17, by default). */
+export type CameraFocus = { lat: number; lon: number; zoom?: number }
 
 export interface CityMapProps {
   issues: Issue[]
@@ -37,7 +41,7 @@ export interface CityMapProps {
   suggestedIssueId?: string | null
   /** Change this number to fly the camera to `focus` (or back to the city view when focus is null). */
   cameraToken: number
-  focus: { lat: number; lon: number } | null
+  focus: CameraFocus | null
   canvasRef?: RefObject<HTMLCanvasElement | null>
   onStatusChange: (status: MapStatus) => void
   onSelectIssue: (id: string | null) => void
@@ -147,13 +151,32 @@ function pointGeoJSON(loc: { lat: number; lon: number } | null): FeatureCollecti
   return { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [loc.lon, loc.lat] }, properties: {} }] }
 }
 
+/**
+ * Keys that move the camera while held, by physical key (so they work with the Bulgarian layout too):
+ * screen direction to slide in (x right, y down) and zoom direction.
+ */
+const CAMERA_KEYS: Record<string, { x: number; y: number; zoom: number }> = {
+  KeyW: { x: 0, y: -1, zoom: 0 },
+  KeyA: { x: -1, y: 0, zoom: 0 },
+  KeyS: { x: 0, y: 1, zoom: 0 },
+  KeyD: { x: 1, y: 0, zoom: 0 },
+  KeyQ: { x: 0, y: 0, zoom: 1 },
+  KeyE: { x: 0, y: 0, zoom: -1 },
+}
+/** Pixels per second while a move key is held */
+const KEY_PAN_SPEED = 800
+/** Zoom levels per second while a zoom key is held */
+const KEY_ZOOM_SPEED = 1.8
+/** The least time one press moves the camera for, however short the tap */
+const KEY_TAP_SECONDS = 0.2
+
 function moveCamera(map: MapLibreMap, focus: CityMapProps['focus']) {
   // MapLibre uses an instant move when the user prefers reduced motion.
   if (focus) {
     // On a phone, aim above the issue panel at the bottom of the map.
     const { clientWidth, clientHeight } = map.getContainer()
     const offsetY = clientWidth <= 760 ? Math.min(0, Math.max(118, clientHeight / 3) - clientHeight / 2) : 0
-    map.flyTo({ center: [focus.lon, focus.lat], zoom: 17, duration: 800, offset: [0, offsetY] })
+    map.flyTo({ center: [focus.lon, focus.lat], zoom: focus.zoom ?? 17, duration: 800, offset: [0, offsetY] })
   } else {
     map.flyTo({ center: CITY.center, zoom: CITY.zoom, bearing: 0, duration: 800 })
   }
@@ -247,7 +270,12 @@ export function CityMap(props: CityMapProps) {
       map.addLayer(style.layers[index], style.layers[index + 1]?.id)
     }
     const unsubscribeGraphics = subscribeGraphics(applyGraphics)
-    map.on('moveend', () => setCamera({ pitch: map.getPitch(), bearing: map.getBearing() }))
+    map.on('moveend', () => {
+      // The camera moves every frame while it slides or zooms: re-render the buttons only when they change.
+      const pitch = map.getPitch()
+      const bearing = map.getBearing()
+      setCamera((c) => (c.pitch === pitch && c.bearing === bearing ? c : { pitch, bearing }))
+    })
     // On a phone the open credits line runs under the report list: fold it to its (i) button.
     map.once('idle', () => {
       if (!window.matchMedia('(max-width: 760px)').matches) return
@@ -519,37 +547,114 @@ export function CityMap(props: CityMapProps) {
       setHover(null)
       tooltip.hidden = true
     }
-    let frame = 0
-    map.on('mousemove', (e) => {
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => {
-        if (!readyRef.current || latest.current.reportMode || map.isMoving()) return hideHover()
-        const layers = CLICKABLE_LAYERS.filter((l) => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none')
-        const hit = map.queryRenderedFeatures(e.point, { layers })[0]
-        const cityHit = hit ? null : (cityRef.current?.info(cityRef.current.pick(e.point.x, e.point.y)) ?? null)
-        if (!hit && !cityHit) return hideHover()
-        let text = ''
-        if (cityHit) {
-          const building = toSelected(cityHit)
-          setHover(building)
-          if (building) text = buildingLabel(building)
+    const updateHover = (point: { x: number; y: number }) => {
+      if (!readyRef.current || latest.current.reportMode || map.isMoving()) return hideHover()
+      const layers = CLICKABLE_LAYERS.filter((l) => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none')
+      const hit = map.queryRenderedFeatures([point.x, point.y], { layers })[0]
+      const cityHit = hit ? null : (cityRef.current?.info(cityRef.current.pick(point.x, point.y)) ?? null)
+      if (!hit && !cityHit) return hideHover()
+      let text = ''
+      if (cityHit) {
+        const building = toSelected(cityHit)
+        setHover(building)
+        if (building) text = buildingLabel(building)
+      } else {
+        setHover(null)
+        if (!hit) {
+          text = ''
+        } else if (hit.layer.id.startsWith('issues')) {
+          const issue = latest.current.issues.find((i) => i.id === String(hit.properties.id))
+          text = issue ? issueTitleRef.current(issue) : ''
         } else {
-          setHover(null)
-          if (!hit) {
-            text = ''
-          } else if (hit.layer.id.startsWith('issues')) {
-            const issue = latest.current.issues.find((i) => i.id === String(hit.properties.id))
-            text = issue ? issueTitleRef.current(issue) : ''
-          } else {
-            text = String(hit.properties.name || tRef.current(`place_${hit.properties.kind as PlaceKind}`))
-          }
+          text = String(hit.properties.name || tRef.current(`place_${hit.properties.kind as PlaceKind}`))
         }
-        tooltip.textContent = text
-        tooltip.hidden = !text
-        tooltip.style.transform = `translate(${Math.round(e.point.x + 14)}px, ${Math.round(e.point.y + 16)}px)`
-      })
+      }
+      tooltip.textContent = text
+      tooltip.hidden = !text
+      tooltip.style.transform = `translate(${Math.round(point.x + 14)}px, ${Math.round(point.y + 16)}px)`
+    }
+    let frame = 0
+    // Where the mouse is over the map, to keep its label right while the keys move the city under it
+    let cursorAt: { x: number; y: number } | null = null
+    map.on('mousemove', (e) => {
+      cursorAt = { x: e.point.x, y: e.point.y }
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => updateHover(e.point))
     })
-    map.getCanvas().addEventListener('mouseleave', hideHover)
+    const onMouseLeave = () => {
+      cursorAt = null
+      hideHover()
+    }
+    canvas.addEventListener('mouseleave', onMouseLeave)
+
+    // Camera keys: W A S D slide the city, Q zooms in and E zooms out, smoothly while held (the wheel zooms
+    // too). Each press, however short, moves at least a small step. A click opens what is under the mouse.
+    const pressed = new Map<string, { done: number; released: boolean }>()
+    let lastHover = 0
+    let loop = 0
+    let lastFrame = 0
+    const step = (now: number) => {
+      loop = 0
+      const dt = lastFrame ? Math.min(0.05, (now - lastFrame) / 1000) : 0
+      lastFrame = now
+      if (!readyRef.current || latest.current.paused || pressed.size === 0) {
+        lastFrame = 0
+        return
+      }
+      let x = 0
+      let y = 0
+      let zoom = 0
+      for (const [code, press] of pressed) {
+        // A released key finishes its tap first.
+        const time = press.released ? Math.max(0, Math.min(dt, KEY_TAP_SECONDS - press.done)) : dt
+        press.done += time
+        const key = CAMERA_KEYS[code]
+        x += key.x * time
+        y += key.y * time
+        zoom += key.zoom * time
+        if (press.released && press.done >= KEY_TAP_SECONDS - 1e-6) pressed.delete(code)
+      }
+      // Two keys at once (W + D) slide diagonally at the same speed as one.
+      const length = Math.hypot(x, y) / (dt || 1)
+      const scale = length > 1 ? 1 / length : 1
+      // A camera flight (a clicked building, a search result), a wheel zoom or a drag wins over the keys.
+      // The keys' own steps are instant jumps, so they never count as moving.
+      if (dt && (x || y || zoom) && !map.isMoving()) {
+        const to: JumpToOptions = {}
+        if (zoom) to.zoom = map.getZoom() + zoom * KEY_ZOOM_SPEED
+        if (x || y) {
+          const c = map.project(map.getCenter())
+          to.center = map.unproject([c.x + x * scale * KEY_PAN_SPEED, c.y + y * scale * KEY_PAN_SPEED])
+        }
+        map.jumpTo(to)
+        // The city moves under a still mouse: keep its label on what is under it now.
+        if (cursorAt && now - lastHover > 120) {
+          lastHover = now
+          updateHover(cursorAt)
+        }
+      }
+      loop = requestAnimationFrame(step)
+    }
+    const onCameraKey = (e: KeyboardEvent) => {
+      if (!CAMERA_KEYS[e.code] || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing) return
+      if (!readyRef.current || latest.current.paused || document.querySelector('[aria-modal="true"]')) return
+      const target = e.target
+      if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, [role="textbox"]'))) return
+      e.preventDefault()
+      e.stopPropagation()
+      const press = pressed.get(e.code)
+      if (!press || press.released) pressed.set(e.code, { done: 0, released: false })
+      if (!loop) loop = requestAnimationFrame(step)
+    }
+    const onCameraKeyUp = (e: KeyboardEvent) => {
+      const press = pressed.get(e.code)
+      if (press) press.released = true
+    }
+    // A key let go in another window never sends its key-up here.
+    const releaseKeys = () => pressed.clear()
+    window.addEventListener('keydown', onCameraKey, true)
+    window.addEventListener('keyup', onCameraKeyUp, true)
+    window.addEventListener('blur', releaseKeys)
     const buildingLabel = (b: SelectedBuilding) => {
       const list = loadedBuildingDetails()
       if (!list) void loadBuildingDetails()
@@ -578,6 +683,11 @@ export function CityMap(props: CityMapProps) {
       ambienceRef.current = null
       clearTimeout(loadTimeout)
       cancelAnimationFrame(frame)
+      cancelAnimationFrame(loop)
+      canvas.removeEventListener('mouseleave', onMouseLeave)
+      window.removeEventListener('keydown', onCameraKey, true)
+      window.removeEventListener('keyup', onCameraKeyUp, true)
+      window.removeEventListener('blur', releaseKeys)
       readyRef.current = false
       popup.remove()
       popupRef.current = null
@@ -697,6 +807,7 @@ export function CityMap(props: CityMapProps) {
       cityRef.current = preparedLayer
       try {
         map.addLayer(preparedLayer, 'road-labels')
+        addFarBuildings(map, 'night-tint')
       } catch {
         fail()
         preparedLayer.cancelPreparation()
@@ -725,6 +836,7 @@ export function CityMap(props: CityMapProps) {
       if (mapRef.current === map) {
         map.off('load', attachCity)
         if (map.getLayer('city-3d')) map.removeLayer('city-3d')
+        removeFarBuildings(map)
       }
       cityRef.current = null
     }

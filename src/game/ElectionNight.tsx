@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { useLang } from '../i18n'
 import { useMotion } from '../motion'
-import { electionText } from './electionText'
+import { electionText, termRecap } from './electionText'
 import type { TrackId } from './musicCatalog'
 import './election.css'
 
@@ -11,6 +11,9 @@ type ElectionNightProps = {
   term: number
   impeached: boolean
   legacy: string
+  /** Repairs finished and council goals met this term, for the recap */
+  fixed: number
+  goals: number
   onMusicCue: (id: TrackId) => void
   onClose: () => void
 }
@@ -56,6 +59,28 @@ function ApprovalChart({ history, lang }: { history: number[]; lang: 'bg' | 'en'
   )
 }
 
+/**
+ * Copies text the old way, through a hidden text field. The field goes inside the open modal
+ * dialog, because everything outside it is inert and cannot be selected.
+ */
+function copyWithSelection(text: string, host: HTMLElement | null) {
+  if (!host) return false
+  const field = document.createElement('textarea')
+  field.value = text
+  field.setAttribute('readonly', '')
+  field.style.position = 'fixed'
+  field.style.opacity = '0'
+  host.append(field)
+  field.select()
+  try {
+    return document.execCommand('copy')
+  } catch {
+    return false
+  } finally {
+    field.remove()
+  }
+}
+
 function VoteBar({ share }: { share: number }) {
   return (
     <div className="election-night__vote-bar" aria-hidden="true">
@@ -80,7 +105,7 @@ function FallingPaper({ won }: { won: boolean }) {
   )
 }
 
-function ElectionBroadcast({ approval, history, term, impeached, legacy, onMusicCue, onClose }: ElectionNightProps) {
+function ElectionBroadcast({ approval, history, term, impeached, legacy, fixed, goals, onMusicCue, onClose }: ElectionNightProps) {
   const { lang } = useLang()
   const motion = useMotion()
   const text = electionText[lang]
@@ -89,6 +114,8 @@ function ElectionBroadcast({ approval, history, term, impeached, legacy, onMusic
   const dialogRef = useRef<HTMLDialogElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
+  const copyRef = useRef<HTMLButtonElement>(null)
+  const [copied, setCopied] = useState<'done' | 'failed' | null>(null)
   const [draw] = useState(drawElection)
   const [progress, setProgress] = useState(() => motion === 'calm' ? 1 : 0)
   const finished = progress === 1
@@ -135,6 +162,19 @@ function ElectionBroadcast({ approval, history, term, impeached, legacy, onMusic
   const reporting = Math.floor(counted * 100)
   const format = (value: number) => percentFormat[lang].format(value / 100)
 
+  const copyRecap = async () => {
+    const recap = termRecap({ lang, term, history, fixed, goals, result: winner, impeached, legacy })
+    try {
+      await navigator.clipboard.writeText(recap)
+      setCopied('done')
+    } catch {
+      // No clipboard permission (plain http, embedded page): fall back to a selected text field.
+      setCopied(copyWithSelection(recap, dialogRef.current) ? 'done' : 'failed')
+      // Selecting the field took the focus; give it back to the button.
+      copyRef.current?.focus({ preventScroll: true })
+    }
+  }
+
   return (
     <dialog
       ref={dialogRef}
@@ -152,9 +192,12 @@ function ElectionBroadcast({ approval, history, term, impeached, legacy, onMusic
       onKeyDown={(event) => {
         event.stopPropagation()
         if (event.key === 'Tab') {
+          // Keep focus inside: the results, the copy button (once shown) and the main button.
           event.preventDefault()
-          const next = event.target === buttonRef.current ? contentRef.current : buttonRef.current
-          next?.focus({ preventScroll: true })
+          const stops = [contentRef.current, copyRef.current, buttonRef.current].filter((el) => el !== null)
+          const at = stops.findIndex((el) => el === event.target)
+          const step = event.shiftKey ? -1 : 1
+          stops[(Math.max(at, 0) + step + stops.length) % stops.length]?.focus({ preventScroll: true })
         }
       }}
     >
@@ -209,6 +252,12 @@ function ElectionBroadcast({ approval, history, term, impeached, legacy, onMusic
         </div>
 
         <footer className="election-night__footer">
+          {revealed && (
+            <button ref={copyRef} type="button" className="election-night__copy" onClick={() => void copyRecap()}>
+              {copied === 'done' ? text.recapCopied : copied === 'failed' ? text.recapFailed : text.copyRecap}
+            </button>
+          )}
+          <span className="sr-only" role="status">{copied === 'done' ? text.recapCopied : copied === 'failed' ? text.recapFailed : ''}</span>
           <button ref={buttonRef} type="button" className={revealed ? 'is-continue' : undefined}
             onClick={() => revealed ? onClose() : setProgress(1)}>
             {revealed ? text.continue : text.skip}

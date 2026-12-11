@@ -1,8 +1,8 @@
-import { BadgePercent, Gavel, Lightbulb, Lock, Megaphone, Recycle, Truck, Vote, X, type LucideIcon } from 'lucide-react'
+import { BadgePercent, Gavel, Lightbulb, Lock, Megaphone, RadioTower, Recycle, Truck, Vote, X, type LucideIcon } from 'lucide-react'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { useLang, type TKey } from '../i18n'
 import { euro } from './mayor'
-import { POLICIES, POLICY_IDS, policyLevel, policySlots, type PolicyId } from './progress'
+import { POLICIES, POLICY_IDS, policyLevel, policySlots, repairsForLevel, type PolicyId } from './progress'
 import type { Mayor } from './useMayor'
 
 const ICONS: Record<PolicyId, LucideIcon> = {
@@ -12,6 +12,7 @@ const ICONS: Record<PolicyId, LucideIcon> = {
   voice: Megaphone,
   taxes: BadgePercent,
   people: Vote,
+  smart: RadioTower,
 }
 
 /** City policies, like a city builder's policy window: switch them on and off, within the free slots. */
@@ -21,7 +22,11 @@ export function PoliciesDialog({ mayor, onClose }: { mayor: Mayor; onClose: () =
   const closeBtn = useRef<HTMLButtonElement>(null)
   const dialog = useRef<HTMLDivElement>(null)
   const state = mayor.state
-  const [notice, setNotice] = useState<TKey | null>(null)
+  // The notice under the cards; a level lock names the level the policy needs.
+  const [notice, setNotice] = useState<{ key: TKey; level?: number } | null>(null)
+  const noticeText = notice && (notice.key === 'policyLevelLocked' && notice.level
+    ? tf('policyLevelLocked', { level: notice.level, need: repairsForLevel(notice.level) })
+    : t(notice.key))
 
   useLayoutEffect(() => {
     closeBtn.current?.focus({ preventScroll: true })
@@ -96,10 +101,11 @@ export function PoliciesDialog({ mayor, onClose }: { mayor: Mayor; onClose: () =
                     aria-disabled={blocked}
                     onClick={() => {
                       if (blocked) {
-                        setNotice(state.over ? 'termOver' : !slots ? 'policiesLocked' : tooLow ? 'policyLevelLocked' : 'noPolicySlot')
+                        setNotice({ key: state.over ? 'termOver' : !slots ? 'policiesLocked' : tooLow ? 'policyLevelLocked' : 'noPolicySlot', level: needs })
                         return
                       }
-                      setNotice(mayor.policy(id))
+                      const result = mayor.policy(id)
+                      setNotice(result ? { key: result, level: needs } : null)
                     }}
                   >
                     {on ? t('policyOn') : tooLow ? <><Lock size={12} aria-hidden /> {tf('policyNeedsLevel', { level: needs })}</> : t('policyOff')}
@@ -108,7 +114,7 @@ export function PoliciesDialog({ mayor, onClose }: { mayor: Mayor; onClose: () =
               )
             })}
           </ul>
-          <p className="policies-notice small" role="status">{notice && t(notice)}</p>
+          <p className="policies-notice small" role="status">{noticeText}</p>
         </div>
       </div>
     </div>

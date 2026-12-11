@@ -1,8 +1,9 @@
-import { ArrowLeftRight, Camera, CircleQuestionMark, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, Landmark, LocateFixed, Map as MapIcon, Megaphone, Moon, Newspaper, Sun, User, X } from 'lucide-react'
+import { ArrowLeftRight, Camera, CircleQuestionMark, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, Landmark, LocateFixed, Map as MapIcon, Megaphone, Moon, Newspaper, Sparkles, Sun, User, X } from 'lucide-react'
 import { useEffect, useState, type Ref } from 'react'
 import { weatherKind, type Weather } from '../hooks/useWeather'
 import { useLang } from '../i18n'
 import type { Issue, Role } from '../types'
+import '../assistant/assistant.css'
 
 interface Props {
   issues: Issue[]
@@ -12,6 +13,8 @@ interface Props {
   newsButtonRef?: Ref<HTMLButtonElement>
   onToggleNews: () => void
   onHelp: () => void
+  /** Opens Dobri, the AI idea assistant */
+  onAssistant: () => void
   onLocate: () => void
   locating: boolean
   role: Role
@@ -26,7 +29,7 @@ interface Props {
 }
 
 /** Bottom toolbar: city name, clock, weather, key numbers and the main tools. */
-export function BottomBar({ issues, weather, unreadNews, newsOpen, newsButtonRef, onToggleNews, onHelp, onLocate, locating, role, reportMode, reportButtonRef, mapVisible, onToggleReport, onToggleRole, onToggleMap, onPhoto, photoDisabled }: Props) {
+export function BottomBar({ issues, weather, unreadNews, newsOpen, newsButtonRef, onToggleNews, onHelp, onAssistant, onLocate, locating, role, reportMode, reportButtonRef, mapVisible, onToggleReport, onToggleRole, onToggleMap, onPhoto, photoDisabled }: Props) {
   const { t, tf, lang, setLang } = useLang()
   const now = useClock()
   const open = issues.filter((i) => i.status !== 'fixed').length
@@ -92,6 +95,18 @@ export function BottomBar({ issues, weather, unreadNews, newsOpen, newsButtonRef
           </span>
           <span className="role-name" aria-hidden>{t(role)}</span>
           <span className="role-caption" aria-hidden>{t('roleShort')}</span>
+        </button>
+        <button
+          type="button"
+          className="tool-btn icon-only assistant-btn"
+          onClick={onAssistant}
+          title={`${t('assistantOpen')} (I)`}
+          aria-label={t('assistantOpen')}
+          aria-haspopup="dialog"
+          aria-keyshortcuts="I"
+        >
+          <Sparkles size={18} aria-hidden />
+          <span className="tool-label" aria-hidden>{t('assistantShort')}</span>
         </button>
         <button
           ref={newsButtonRef}

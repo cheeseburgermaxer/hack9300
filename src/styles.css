@@ -4466,3 +4466,10 @@ body:is([data-tutorial='goal'], [data-tutorial='select'], [data-tutorial='repair
 .news-mayorIntro .news-stat-label {
   min-height: 0;
 }
+
+/* A district in search results: a house in the accent colour */
+.search-district-icon {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+}

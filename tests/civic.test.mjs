@@ -208,3 +208,26 @@ test('in English, places without an English name are shown in official Latin tra
   assert.equal(placeName({ ...place, nameEn: 'City Park' }, 'en'), 'City Park')
   assert.equal(placeName(place, 'bg'), 'Градски парк')
 })
+
+test('search finds districts by their neighbourhoods, in Cyrillic or Latin letters', async () => {
+  const D = await import('../src/game/districts.ts')
+  const { searchKey } = await import('../src/searchText.ts')
+  const find = (query) => D.DISTRICT_IDS.filter((id) => D.DISTRICT_ALIASES[id].some((name) => searchKey(name).includes(searchKey(query))))
+  assert.deepEqual(find('Дружба 3'), ['druzhba'])
+  assert.deepEqual(find('druzhba'), ['druzhba'])
+  assert.deepEqual(find('izgrev'), ['stroitel'])
+  assert.deepEqual(find('hristo botev'), ['balik'])
+  // A district's camera point lies inside that district.
+  for (const id of D.DISTRICT_IDS) assert.equal(D.districtOf(D.districtCentre(id)), id)
+})
+
+test('a finished term gives a plain-text recap with the weekly approval', async () => {
+  const { termRecap } = await import('../src/game/electionText.ts')
+  const recap = termRecap({ lang: 'en', term: 2, history: [41.2, 55, 67.8], fixed: 14, goals: 5, result: 'Dobrich re-elected you', impeached: false, legacy: 'a builder' })
+  assert.match(recap, /Term 2/)
+  assert.match(recap, /41 → 55 → 68 %/)
+  assert.match(recap, /Repairs finished: 14 · Council goals met: 5/)
+  const removed = termRecap({ lang: 'bg', term: 1, history: [], fixed: 0, goals: 0, result: 'x', impeached: true, legacy: 'y' })
+  assert.match(removed, /отстранен/)
+  assert.doesNotMatch(removed, /Одобрение/)
+})

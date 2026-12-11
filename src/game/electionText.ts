@@ -1,3 +1,29 @@
+export interface TermRecap {
+  lang: 'bg' | 'en'
+  term: number
+  /** Approval at the start and at the end of every week */
+  history: number[]
+  fixed: number
+  goals: number
+  /** The headline result: "Dobrich re-elected you", "Kosta Corner wins"… */
+  result: string
+  impeached: boolean
+  legacy: string
+}
+
+/** A plain-text summary of a finished term, for pasting into a chat or a post. */
+export function termRecap({ lang, term, history, fixed, goals, result, impeached, legacy }: TermRecap) {
+  const text = electionText[lang]
+  const weeks = history.map((value) => Math.round(value)).join(' → ')
+  return [
+    text.recapTitle(term),
+    `${text.recapResult}: ${impeached ? text.recapRemoved : result}`,
+    ...(history.length ? [`${text.recapApproval}: ${weeks} %`] : []),
+    text.recapRepairs(fixed, goals),
+    `${text.remember}: ${legacy}`,
+  ].join('\n')
+}
+
 export const electionText = {
   bg: {
     channel: 'Добрич 24',
@@ -22,6 +48,14 @@ export const electionText = {
     approvalChart: (first: string, last: string) => `Одобрение по седмици: от ${first} до ${last}.`,
     skip: 'Пропусни броенето',
     continue: 'Продължи',
+    copyRecap: 'Копирай обобщението',
+    recapCopied: 'Обобщението е копирано',
+    recapFailed: 'Копирането не успя',
+    recapTitle: (term: number) => `Твоят Добрич · Мандат ${term}`,
+    recapResult: 'Резултат',
+    recapRemoved: 'отстранен от общинския съвет',
+    recapApproval: 'Одобрение по седмици',
+    recapRepairs: (fixed: number, goals: number) => `Завършени ремонти: ${fixed} · Изпълнени цели на съвета: ${goals}`,
     rivals: [
       { name: 'Коста Корнера', role: 'Пенсиониран футболен треньор', slogan: 'Нов стадион и трибуна на сянка за гостите.' },
       { name: 'Мая Козуначева', role: 'Пекарка със собствен канал в TikTok', slogan: 'Топла баница на пазара и след осем сутринта.' },
@@ -56,6 +90,14 @@ export const electionText = {
     approvalChart: (first: string, last: string) => `Weekly approval: from ${first} to ${last}.`,
     skip: 'Skip count',
     continue: 'Continue',
+    copyRecap: 'Copy recap',
+    recapCopied: 'Recap copied',
+    recapFailed: 'Could not copy',
+    recapTitle: (term: number) => `Your Dobrich · Term ${term}`,
+    recapResult: 'Result',
+    recapRemoved: 'removed by the city council',
+    recapApproval: 'Weekly approval',
+    recapRepairs: (fixed: number, goals: number) => `Repairs finished: ${fixed} · Council goals met: ${goals}`,
     rivals: [
       { name: 'Kosta Corner', role: 'Retired football coach', slogan: 'A new stadium, with shade for the away fans too.' },
       { name: 'Maya Kozunacheva', role: 'TikTok baker', slogan: 'Hot banitsa at the market, even after eight.' },

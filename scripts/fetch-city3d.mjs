@@ -2,6 +2,9 @@
 // every building's exact outline, floors, height, roof shape and colours, plus trees.
 // Missing floor counts are taken from the nearest buildings of the same kind that have them,
 // so a street of houses or a block estate keeps its real look even where the map is incomplete.
+// Houses OpenStreetMap has not mapped yet (whole villa zones such as Лозята) come from
+// Microsoft's building footprints, traced from aerial photos (ODbL, like OpenStreetMap; the map
+// credits them). One is used only where no OpenStreetMap building overlaps it.
 //
 //   npm run fetch-city3d                       downloads fresh data (1-3 minutes)
 //   npm run fetch-city3d -- --cache <folder>   reuses raw downloads saved there (and saves new ones)
@@ -9,9 +12,13 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
+import { gunzipSync } from 'node:zlib'
 
-// Dobrich and its edges: south, west, north, east
-const BBOX = '43.515,27.755,43.615,27.915'
+// Everything the camera can show: CITY.bounds in src/config.ts (43.50–43.64 N, 27.73–27.94 E), plus
+// about 2 km beyond it for the horizon of a tilted view. This takes in the whole town of Dobrich
+// and the villages and villa zones around it (Бранище, Лозята, …): south, west, north, east.
+// Must match CITY3D_AREA in src/config.ts.
+const BBOX = '43.480,27.700,43.660,27.970'
 // Must match CITY.center in src/config.ts: positions are stored in meters from here.
 const ORIGIN = [27.8295, 43.5705]
 
@@ -21,21 +28,35 @@ const SERVERS = [
   'https://overpass.kumi.systems/api/interpreter',
 ]
 
+// Ways and nodes are asked for with "out tags geom" (no node lists, which we do not need), but
+// relations need plain "out geom": "tags" would leave out their members, and so their shape.
 const QUERIES = {
-  buildings: `[out:json][timeout:240];(way[building](${BBOX});relation[building][type=multipolygon](${BBOX});way["building:part"](${BBOX}););out tags geom;`,
+  buildings: `[out:json][timeout:240];
+    (way[building](${BBOX});way["building:part"](${BBOX}););out tags geom;
+    relation[building][type=multipolygon](${BBOX});out geom;`,
   context: `[out:json][timeout:240];(
     way[landuse~"^(industrial|commercial|retail|residential|garages|railway|farmyard|construction|grass|forest|cemetery|allotments|orchard)$"](${BBOX});
-    relation[landuse~"^(industrial|commercial|retail|residential|garages|forest|grass|cemetery)$"](${BBOX});
     way[leisure~"^(park|garden|pitch|playground|stadium|sports_centre|track|swimming_pool)$"](${BBOX});
-    relation[leisure~"^(park|garden)$"](${BBOX});
     way[natural~"^(wood|scrub|tree_row|water)$"](${BBOX});
-    relation[natural~"^(wood|water)$"](${BBOX});
     node[natural=tree](${BBOX});
     node[shop](${BBOX});
     node[amenity~"^(restaurant|cafe|bar|pub|fast_food|bank|pharmacy|clinic|dentist|post_office|ice_cream|bureau_de_change)$"](${BBOX});
     node[office](${BBOX});
-  );out tags geom;`,
+  );out tags geom;
+  (
+    relation[landuse~"^(industrial|commercial|retail|residential|garages|forest|grass|cemetery)$"](${BBOX});
+    relation[leisure~"^(park|garden)$"](${BBOX});
+    relation[natural~"^(wood|water)$"](${BBOX});
+  );out geom;`,
   roads: `[out:json][timeout:240];way[highway](${BBOX});out tags geom;`,
+}
+
+/** How old a server's copy of OpenStreetMap is, if older than a few days (null when it is fresh). */
+function staleness(json) {
+  const base = Date.parse(json.osm3s?.timestamp_osm_base ?? '')
+  if (!Number.isFinite(base)) return null
+  const days = (Date.now() - base) / 86_400_000
+  return days > 3 ? `from ${new Date(base).toISOString().slice(0, 10)}` : null
 }
 
 const args = process.argv.slice(2)
@@ -58,6 +79,12 @@ async function download(name) {
         })
         const text = await res.text()
         if (res.ok && text.startsWith('{')) {
+          // Some public mirrors lag months behind OpenStreetMap: their answers miss whole new streets.
+          const age = staleness(JSON.parse(text))
+          if (age) {
+            console.warn(`${new URL(url).host} has old data (${age}), trying the next server...`)
+            continue
+          }
           if (cached) {
             await mkdir(cacheDir, { recursive: true })
             await writeFile(cached, text)
@@ -75,6 +102,66 @@ async function download(name) {
     wait = Math.min(wait * 2, 30000)
   }
   throw new Error('Could not reach any Overpass server. Try again later; the existing city3d.json still works.')
+}
+
+// ---------- Microsoft building footprints ----------
+
+const MS_INDEX = 'https://minedbuildings.z5.web.core.windows.net/global-buildings/dataset-links.csv'
+
+/** Bing Maps quadkey of the tile at zoom `z` that holds (lat, lon): the Microsoft files are split by these. */
+function quadkey(lat, lon, z) {
+  const n = 2 ** z
+  const x = Math.floor(((lon + 180) / 360) * n)
+  const s = Math.sin((lat * Math.PI) / 180)
+  const y = Math.floor((0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n)
+  let key = ''
+  for (let i = z; i > 0; i--) {
+    const bit = 1 << (i - 1)
+    key += ((x & bit) ? 1 : 0) + ((y & bit) ? 2 : 0)
+  }
+  return key
+}
+
+async function fetchCached(url, file, binary) {
+  const cached = cacheDir && path.join(cacheDir, file)
+  if (cached && existsSync(cached)) return binary ? readFile(cached) : readFile(cached, 'utf8')
+  const res = await fetch(url, { headers: { 'User-Agent': 'hack9300-city-map/0.2' } })
+  if (!res.ok) throw new Error(`${url} answered ${res.status}`)
+  const data = binary ? Buffer.from(await res.arrayBuffer()) : await res.text()
+  if (cached) {
+    await mkdir(cacheDir, { recursive: true })
+    await writeFile(cached, data)
+  }
+  return data
+}
+
+/** Outer rings ([lon, lat] lists) of every Microsoft footprint whose first corner is inside BBOX. */
+async function downloadMicrosoft() {
+  const [south, west, north, east] = BBOX.split(',').map(Number)
+  const keys = new Set()
+  for (let lat = south; lat <= north + 0.05; lat += 0.05) {
+    for (let lon = west; lon <= east + 0.05; lon += 0.05) keys.add(quadkey(Math.min(lat, north), Math.min(lon, east), 9))
+  }
+  const index = await fetchCached(MS_INDEX, 'ms-index.csv', false)
+  const rings = []
+  for (const key of keys) {
+    const row = index.split('\n').find((line) => line.split(',')[1] === key)
+    if (!row) continue
+    const url = row.split(',')[2]
+    const lines = gunzipSync(await fetchCached(url, `ms-${key}.csv.gz`, true)).toString('utf8').split('\n')
+    let n = 0
+    for (const line of lines) {
+      if (!line.trim()) continue
+      const ring = JSON.parse(line).geometry?.coordinates?.[0]
+      if (!ring?.length) continue
+      const [lon, lat] = ring[0]
+      if (lat < south || lat > north || lon < west || lon > east) continue
+      rings.push(ring)
+      n++
+    }
+    console.log(`Microsoft footprints: ${n} in the area from tile ${key}`)
+  }
+  return rings
 }
 
 // ---------- Projection: Web Mercator meters around ORIGIN, exactly as the map draws them ----------
@@ -141,16 +228,22 @@ function cleanRing(points) {
     return Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.15
   })
   // Drop corners that are almost straight (keeps triangles low without changing the shape).
-  for (let pass = 0; pass < 2 && ring.length > 3; pass++) {
-    ring = ring.filter((p, i) => {
-      const a = ring[(i + ring.length - 1) % ring.length]
+  // Each corner is measured from the last corner kept, so a smooth curve (a silo, a tank, a
+  // chimney) keeps a corner every few steps instead of losing all of them at once.
+  for (let pass = 0; pass < 2 && ring.length > 4; pass++) {
+    const kept = []
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i]
+      const a = kept.length ? kept[kept.length - 1] : ring[ring.length - 1]
       const b = ring[(i + 1) % ring.length]
       const cross = (p[0] - a[0]) * (b[1] - p[1]) - (p[1] - a[1]) * (b[0] - p[0])
       const la = Math.hypot(p[0] - a[0], p[1] - a[1])
       const lb = Math.hypot(b[0] - p[0], b[1] - p[1])
       const deviation = Math.abs(cross) / Math.max(la + lb, 1e-6)
-      return deviation > 0.08 || ring.length <= 4
-    })
+      // Never fewer than 4 corners: keep the rest once dropping more would go below that.
+      if (deviation > 0.08 || kept.length + (ring.length - i) <= 4) kept.push(p)
+    }
+    ring = kept
   }
   return ring.length >= 3 ? ring : null
 }
@@ -259,6 +352,7 @@ const raw = {
   buildings: await download('buildings'),
   context: await download('context'),
   roads: await download('roads'),
+  microsoft: await downloadMicrosoft(),
 }
 
 // ---------- Context: land use, points of interest, roads ----------
@@ -362,6 +456,35 @@ for (const el of raw.buildings.elements) {
     ;(isPart ? parts : buildings).push(b)
   }
 }
+
+// Microsoft footprints fill the gaps: one is added only where no OpenStreetMap building or part
+// overlaps it (neither holds the other's centre, and none of its corners is inside one).
+const osmGrid = new Grid(60)
+for (const b of [...buildings, ...parts]) osmGrid.add(b, ...b.bbox)
+const MS_ID = 1e13 // far above any OpenStreetMap id, so the ids never meet
+let fromMicrosoft = 0
+for (const lonLat of raw.microsoft) {
+  let ring = cleanRing(lonLat)
+  if (!ring) continue
+  if (signedArea(ring) < 0) ring = ring.reverse()
+  const area = signedArea(ring)
+  // Below 12 m² it is mostly noise (cars, sheds' shadows); a real shed is usually in OpenStreetMap.
+  if (area < 12) continue
+  const bbox = bboxOf(ring)
+  const c = centroid(ring)
+  let overlaps = false
+  for (const o of osmGrid.near(c[0], c[1], 40)) {
+    if (o.bbox[0] > bbox[2] || o.bbox[2] < bbox[0] || o.bbox[1] > bbox[3] || o.bbox[3] < bbox[1]) continue
+    if (insideRing(c, o.rings[0]) || insideRing(o.c, ring) || ring.some((p) => insideRing(p, o.rings[0]))) {
+      overlaps = true
+      break
+    }
+  }
+  if (overlaps) continue
+  buildings.push({ id: MS_ID + fromMicrosoft, t: {}, rings: [ring], area, bbox, c, part: false })
+  fromMicrosoft++
+}
+console.log(`Added ${fromMicrosoft} buildings from Microsoft's footprints where OpenStreetMap has none.`)
 
 // An outline with 3D parts inside is drawn by its parts.
 const partGrid = new Grid(100)

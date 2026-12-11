@@ -26,11 +26,12 @@ import { setMusicScene, startGameMusic } from './game/musicPlayer'
 import { useWeekClock } from './game/useWeekClock'
 import { useMayor } from './game/useMayor'
 import { TUTORIAL } from './game/progress'
+import { districtCentre, type DistrictId } from './game/districts'
 import placesData from './data/places.json'
 import { isInsideCity, type LatLon } from './geo'
 import { useWeather } from './hooks/useWeather'
 import { useLang, type TKey } from './i18n'
-import type { CityMap, MapStatus } from './map/CityMap'
+import type { CameraFocus, CityMap, MapStatus } from './map/CityMap'
 import { warmCityPreparation } from './map/city3d/prepareCity'
 import { nightForMapTime, type MapTime, type TimeOfDay } from './map/mapTime'
 import type { NewsAction } from './news/news'
@@ -46,11 +47,14 @@ const MayorStrip = lazy(() => import('./game/MayorPanel').then(({ MayorStrip }) 
 const ElectionNight = lazy(() => import('./game/ElectionNight').then(({ ElectionNight }) => ({ default: ElectionNight })))
 const ActionsDialog = lazy(() => import('./game/ActionsDialog').then(({ ActionsDialog }) => ({ default: ActionsDialog })))
 const WeatherFx = lazy(() => import('./fx/WeatherFx').then(({ WeatherFx }) => ({ default: WeatherFx })))
+const AssistantDialog = lazy(() => import('./assistant/AssistantDialog').then(({ AssistantDialog }) => ({ default: AssistantDialog })))
 
 const places = placesData as Place[]
 const VIEW_ORDER: InfoView[] = ['overview', 'issues', 'places', 'buildings', 'accessibility']
 const ISSUE_HASH = '#issue='
 const ELECTION_KEY = 'dobrich.election.seen'
+/** Camera zoom for a district picked in search: wide enough to see the whole neighbourhood. */
+const DISTRICT_ZOOM = 15.5
 
 let mapModule: Promise<typeof import('./map/CityMap')> | undefined
 function loadCityMap() {
@@ -92,7 +96,7 @@ export default function App() {
   const sharedIssue = !isMayor && snapshot && snapshot.id === selectedId && !issues.some((issue) => issue.id === selectedId) ? snapshot : null
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null)
   const [highlight, setHighlight] = useState<LatLon | null>(null)
-  const [camera, setCamera] = useState<{ token: number; focus: LatLon | null }>(() => ({
+  const [camera, setCamera] = useState<{ token: number; focus: CameraFocus | null }>(() => ({
     token: selectedId === null ? 0 : 1,
     focus: initialReport,
   }))
@@ -112,6 +116,8 @@ export default function App() {
   const [helpOpen, setHelpOpen] = useState(false)
   const [policiesOpen, setPoliciesOpen] = useState(false)
   const [actionsOpen, setActionsOpen] = useState(false)
+  /** Dobri, the AI idea assistant */
+  const [assistantOpen, setAssistantOpen] = useState(false)
   const [locating, setLocating] = useState(false)
   const [menu, setMenu] = useState<'start' | 'pause' | null>(initialReport ? null : 'start')
   const [warmHud, setWarmHud] = useState(false)
@@ -152,7 +158,7 @@ export default function App() {
   })
   const termOver = isMayor && mayor.state?.over ? mayor.state : null
   const election = termOver && termOver.term !== electionSeen && menu === null && !photo ? termOver : null
-  const newsOnScreen = news.current && !menu && !reportMode && !helpOpen && !newsOpen && !policiesOpen && !actionsOpen &&
+  const newsOnScreen = news.current && !menu && !reportMode && !helpOpen && !newsOpen && !policiesOpen && !actionsOpen && !assistantOpen &&
     !photo && !election && !(initialReport && selectedId === initialReport.id && !isMayor) ? news.current : null
   const musicTrack = menu === 'start' ? 'main-menu'
     : newsOnScreen?.kind === 'festival' ? 'city-festival'
@@ -161,7 +167,7 @@ export default function App() {
   useEffect(() => {
     if (!election) setMusicScene(musicTrack)
   }, [election, musicTrack])
-  const modalOpen = Boolean(menu || newsOnScreen || helpOpen || policiesOpen || actionsOpen || election)
+  const modalOpen = Boolean(menu || newsOnScreen || helpOpen || policiesOpen || actionsOpen || assistantOpen || election)
   const weatherEffect = mapVisible && mapStatus === 'ready' && !photo && !modalOpen && weatherFxEnabled
     ? weatherEffectFor(weather)
     : null
@@ -201,7 +207,7 @@ export default function App() {
     } : option),
   }
 
-  const flyTo = useCallback((focus: LatLon | null) => setCamera((c) => ({ token: c.token + 1, focus })), [])
+  const flyTo = useCallback((focus: CameraFocus | null) => setCamera((c) => ({ token: c.token + 1, focus })), [])
 
   useEffect(() => {
     if (!mapVisible || MapView) return
@@ -427,6 +433,16 @@ export default function App() {
     flyTo(place)
   }
 
+  /** A district from search: show its reports from a little higher up, so the whole neighbourhood fits. */
+  const pickDistrict = (district: DistrictId) => {
+    setView((current) => current === 'places' || current === 'accessibility' ? 'issues' : current)
+    selectIssue(null)
+    setBuilding(null)
+    setSelectedPlace(null)
+    setHighlight(null)
+    flyTo({ ...districtCentre(district), zoom: DISTRICT_ZOOM })
+  }
+
   const pickIssue = (issue: Issue) => {
     setOfficeOpen(false)
     selectIssue(issue.id)
@@ -550,17 +566,18 @@ export default function App() {
       if (digit) setView(VIEW_ORDER[Number(digit[1]) - 1])
       else if (e.code === 'KeyN' && !isMayor) toggleReport()
       else if (e.code === 'KeyM') toggleRole()
-      else if ((e.code === 'KeyE' || ((!e.code || e.code === 'Unidentified') && e.key === 'e')) &&
+      else if ((e.code === 'KeyT' || ((!e.code || e.code === 'Unidentified') && e.key === 't')) &&
         isMayor && !weekBlocked && mayor.state && !mayor.state.over) {
         if (mayor.endWeek()) clock.reset()
       } else if ((e.code === 'Space' || e.code === 'KeyP') && isMayor && mayor.state && !mayor.state.over &&
         !(target instanceof HTMLElement && target.closest('button, a, [role="button"]'))) clock.setSpeed(clock.speed ? 0 : 1)
       else if (!reportMode && (e.code === 'KeyF' || (e.code === 'Slash' && !e.shiftKey))) openSearch()
-      else if (e.code === 'KeyA' && isMayor && mayor.state && !mayor.state.over) setActionsOpen(true)
+      else if (e.code === 'KeyR' && isMayor && mayor.state && !mayor.state.over) setActionsOpen(true)
       else if (e.code === 'KeyB') toggleNews()
       else if (e.code === 'KeyK' && mapVisible && mapStatus === 'ready') togglePhoto()
       else if (e.code === 'KeyC') resetCamera()
       else if (e.code === 'KeyH' || (e.code === 'Slash' && e.shiftKey)) setHelpOpen(true)
+      else if (e.code === 'KeyI') setAssistantOpen(true)
       else return
       e.preventDefault()
     }
@@ -653,6 +670,7 @@ export default function App() {
               inputRef={searchRef}
               onPickIssue={(issue) => { setSearchOpen(false); pickIssue(issue) }}
               onPickPlace={(place) => { setSearchOpen(false); pickPlace(place) }}
+              onPickDistrict={(district) => { setSearchOpen(false); pickDistrict(district) }}
             />
           </>}
         </div>
@@ -836,6 +854,7 @@ export default function App() {
           newsButtonRef={newsButtonRef}
           onToggleNews={toggleNews}
           onHelp={() => setHelpOpen(true)}
+          onAssistant={() => setAssistantOpen(true)}
           onLocate={locateMe}
           locating={locating}
           role={role}
@@ -896,6 +915,30 @@ export default function App() {
         />
       )}
       {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+      {assistantOpen && (
+        <Suspense fallback={null}><AssistantDialog
+          issues={issues}
+          places={places}
+          weather={weather}
+          role={role}
+          onClose={() => setAssistantOpen(false)}
+          onPickIssue={pickIssue}
+          onPickDistrict={(district) => {
+            openMap(true)
+            pickDistrict(district)
+          }}
+          onReport={(category) => {
+            cancelReport(false)
+            startReport(category)
+          }}
+          onView={(next) => {
+            setSelectedPlace(null)
+            setBuilding(null)
+            selectIssue(null)
+            setView(next)
+          }}
+        /></Suspense>
+      )}
       {election && (
         <Suspense fallback={null}><ElectionNight
           approval={election.history.at(-1) ?? mayor.approval}
@@ -903,6 +946,8 @@ export default function App() {
           term={election.term}
           impeached={Boolean(election.impeached)}
           legacy={t(legacyOf(election.deeds, election.scandal))}
+          fixed={election.fixedThisTerm}
+          goals={election.goalsMet ?? 0}
           onMusicCue={setMusicScene}
           onClose={closeElection}
         /></Suspense>

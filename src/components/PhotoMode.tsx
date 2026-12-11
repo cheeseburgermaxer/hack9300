@@ -173,7 +173,7 @@ function signature(g: CanvasRenderingContext2D, w: number, h: number, lang: stri
   g.shadowBlur = 12 * s
   g.fillStyle = '#efe9dc'
   g.font = `italic 600 ${Math.round(40 * s)}px "Cormorant Garamond", Georgia, serif`
-  g.fillText(lang === 'bg' ? 'Пулс на Добрич' : 'Dobrich Pulse', x, y)
+  g.fillText(lang === 'bg' ? 'Твоят Добрич' : 'Your Dobrich', x, y)
   g.fillStyle = '#ffb35c'
   g.font = `500 ${Math.round(14 * s)}px "JetBrains Mono", monospace`
   const date = new Date().toLocaleDateString(lang === 'bg' ? 'bg-BG' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' })

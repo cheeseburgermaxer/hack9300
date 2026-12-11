@@ -30,6 +30,30 @@ const ANCHORS: Record<DistrictId, [number, number][]> = {
 
 export const DISTRICT_IDS = Object.keys(ANCHORS) as DistrictId[]
 
+/**
+ * Names people use for each district and the neighbourhoods inside it, for search.
+ * Bulgarian names also match when typed in Latin letters (see searchText.ts).
+ */
+export const DISTRICT_ALIASES: Record<DistrictId, string[]> = {
+  center: ['Център', 'Центъра', 'ЦГЧ', 'Centre', 'Center', 'Downtown'],
+  sever: ['Север', 'Север 1', 'Север 2', 'Север 3', 'North'],
+  iglika: ['Иглика', 'Промишлена зона Север', 'Петър Сарийски', 'Авиоград'],
+  zapad: ['Запад', 'Промишлена зона Запад', 'Лозята', 'Рилци', 'West'],
+  stroitel: ['Строител', 'Изгрев'],
+  balik: ['Балик', 'Христо Ботев', 'Обслужваща зона Изток'],
+  druzhba: ['Дружба', 'Дружба 1', 'Дружба 2', 'Дружба 3', 'Дружба 4', 'Югоизток'],
+  dobrotitsa: ['Добротица'],
+}
+
+/**
+ * Where the camera looks when a district is picked: its first anchor, the main neighbourhood
+ * (an average would drift towards outlying parts such as Рилци in Запад).
+ */
+export function districtCentre(id: DistrictId): { lat: number; lon: number } {
+  const [lat, lon] = ANCHORS[id][0]
+  return { lat, lon }
+}
+
 export const districtName = (id: DistrictId) => `district_${id}` as TKey
 
 export function isDistrictId(id: unknown): id is DistrictId {

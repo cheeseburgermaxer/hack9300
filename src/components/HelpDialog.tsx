@@ -3,14 +3,18 @@ import { useId, useLayoutEffect, useRef } from 'react'
 import { useLang, type TKey } from '../i18n'
 
 const SHORTCUTS: { keys: string[]; label: TKey }[] = [
+  { keys: ['W', 'A', 'S', 'D'], label: 'sc_move' },
+  { keys: ['Q'], label: 'sc_zoomIn' },
+  { keys: ['E'], label: 'sc_zoomOut' },
   { keys: ['1', '–', '5'], label: 'sc_views' },
   { keys: ['N'], label: 'sc_report' },
   { keys: ['M'], label: 'sc_role' },
-  { keys: ['E'], label: 'sc_endWeek' },
-  { keys: ['A'], label: 'sc_actions' },
+  { keys: ['T'], label: 'sc_endWeek' },
+  { keys: ['R'], label: 'sc_actions' },
   { keys: ['Space', 'P'], label: 'sc_pause' },
   { keys: ['F', '/'], label: 'sc_search' },
   { keys: ['B'], label: 'sc_news' },
+  { keys: ['I'], label: 'sc_assistant' },
   { keys: ['K'], label: 'sc_photo' },
   { keys: ['C'], label: 'sc_camera' },
   { keys: ['H', '?'], label: 'sc_help' },

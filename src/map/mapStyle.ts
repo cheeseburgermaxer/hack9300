@@ -46,7 +46,8 @@ export function createBaseStyle(view: InfoView, lang: Lang, satelliteOn: boolean
     version: 8,
     glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     sources: {
-      omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: '© OpenStreetMap · OpenFreeMap' },
+      // The 3D city adds Microsoft's building footprints where OpenStreetMap has none (scripts/fetch-city3d.mjs).
+      omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: '© OpenStreetMap · OpenFreeMap · Building footprints © Microsoft' },
       satellite: {
         type: 'raster',
         tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],

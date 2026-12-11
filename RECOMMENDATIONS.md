@@ -1,4 +1,4 @@
-# Dobrich Pulse · Two-day hackathon priorities
+# Your Dobrich · Two-day hackathon priorities
 
 ## High · Day 1
 
@@ -20,21 +20,23 @@
 ## News and map tools · Follow-up ideas
 
 - Let residents mute individual news types while keeping the city digest and severe weather notices available in the inbox.
-- Add neighbourhood aliases to search (for example "Дружба 3" for the blocks around it). Latin and loose transliterations already match.
 - Let residents turn off or remap single-key shortcuts from Help for use with screen readers and speech input.
 - Once reports are shared across devices, make report links resolve against that store and show nearby matching reports before residents submit.
 
 ## Mayor mode
 
-- Give each term a recap that can be shared, with approval by week, repairs completed, and decisions made.
+- Add the decisions made (event choices, actions) to the shareable term recap.
 - Colour the districts on the map itself (an info view like the heat map), not only in the mayor panel.
-- Add a bold level-5 policy to go with the participatory budget.
 
 ## Mayor progress features · Follow-up ideas
 
 - Run the Codex polish pass on the levels, policies, time controls and city voices once Codex is available again (it hit its usage limit during this pass).
 
 ## Done since the last review
+
+- Search finds the eight districts by their neighbourhood names ("Дружба 3", "izgrev", "Христо Ботев"), shows how many problems wait there and flies the map to it.
+- Level 5 unlocks the bold **Smart city** policy: half of the street light, water and traffic reports never happen and those repairs are a week shorter, for 900 € a week. The level lock message now names the level each policy needs.
+- Election night has a **Copy recap** button: result, approval by week, repairs finished and council goals met, as plain text to paste. It falls back to an older copy method where the browser blocks the clipboard.
 
 - Weekly council goals with rewards, the eight real districts of Dobrich with their own mood and protests, a weekly money ledger, the participatory budget policy (level 4), and the full mayor panel on phones.
 - Repeatable jury demo: Settings → *Start the jury demo* begins a term with the same reports, weekly events and repair outcomes every time, and an empty news inbox.

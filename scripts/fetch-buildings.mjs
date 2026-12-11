@@ -6,8 +6,9 @@
 
 import { writeFile, mkdir } from 'node:fs/promises'
 
-// Dobrich city area: south, west, north, east
-const BBOX = '43.535,27.780,43.600,27.890'
+// The same area as the 3D city (scripts/fetch-city3d.mjs), so every 3D building can have its details:
+// south, west, north, east
+const BBOX = '43.480,27.700,43.660,27.970'
 const QUERY = `[out:json][timeout:90];way[building](${BBOX});out center tags;`
 
 const SERVERS = [
@@ -25,7 +26,14 @@ async function download(query) {
           headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'hack9300-city-map/0.1' },
           body: 'data=' + encodeURIComponent(query),
         })
-        if (res.ok) return await res.json()
+        if (res.ok) {
+          const json = await res.json()
+          // Some public mirrors lag months behind OpenStreetMap: skip them.
+          const base = Date.parse(json.osm3s?.timestamp_osm_base ?? '')
+          if (!Number.isFinite(base) || Date.now() - base < 3 * 86_400_000) return json
+          console.warn(`${url} has data from ${new Date(base).toISOString().slice(0, 10)}, trying the next server...`)
+          continue
+        }
         console.warn(`${url} answered ${res.status}, trying the next server...`)
       } catch (err) {
         console.warn(`${url} failed (${err.message}), trying the next server...`)

@@ -51,7 +51,14 @@ async function download(query) {
           headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'hack9300-city-map/0.1' },
           body: 'data=' + encodeURIComponent(query),
         })
-        if (res.ok) return await res.json()
+        if (res.ok) {
+          const json = await res.json()
+          // Some public mirrors lag months behind OpenStreetMap: skip them.
+          const base = Date.parse(json.osm3s?.timestamp_osm_base ?? '')
+          if (!Number.isFinite(base) || Date.now() - base < 3 * 86_400_000) return json
+          console.warn(`${url} has data from ${new Date(base).toISOString().slice(0, 10)}, trying the next server...`)
+          continue
+        }
         console.warn(`${url} answered ${res.status}, trying the next server...`)
       } catch (err) {
         console.warn(`${url} failed (${err.message}), trying the next server...`)

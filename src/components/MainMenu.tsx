@@ -3,10 +3,11 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncEx
 import { levelName } from '../game/progress'
 import { MUSIC_CREDIT } from '../game/musicCatalog'
 import { getMusicState, startGameMusic, subscribeMusic, toggleMusicPlayback, tryTitleMusic } from '../game/musicPlayer'
-import { playSound, setMuted, useMuted } from '../game/sound'
+import { playCinematic, playSound, setMuted, useMuted } from '../game/sound'
 import type { Mayor } from '../game/useMayor'
 import { useLang } from '../i18n'
-import { setMotion, useMotion } from '../motion'
+import { isCalm, setMotion, useMotion } from '../motion'
+import { CinemaIntro } from './CinemaIntro'
 import type { Role } from '../types'
 import { ACHIEVEMENTS, useAchievements } from '../game/achievements'
 import { Constellation, type GlyphName } from './Constellation'
@@ -65,10 +66,26 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
   const [weatherFx, setWeatherFx] = useWeatherFx()
   const [graphics, setGraphics] = useGraphicsPreset()
   const still = motion === 'calm'
+  // The cold open plays when the app opens; the menu waits behind it ("playing") and starts its own entrance as the title punches through.
+  const [intro, setIntro] = useState<'playing' | 'revealing' | 'off'>(() => (mode === 'start' && !isCalm() ? 'playing' : 'off'))
+  // The option under the mouse or keyboard, written huge behind the town like a film poster
+  const [active, setActive] = useState<string | null>(null)
 
   useEffect(() => {
     if (mode === 'start') tryTitleMusic()
   }, [mode])
+
+  // A slow camera drift: the moon, the searchlights and the town follow the mouse at different depths.
+  useEffect(() => {
+    const el = root.current
+    if (!el || mode !== 'start' || still) return
+    const onMove = (e: PointerEvent) => {
+      el.style.setProperty('--mx', (e.clientX / window.innerWidth - 0.5).toFixed(3))
+      el.style.setProperty('--my', (e.clientY / window.innerHeight - 0.5).toFixed(3))
+    }
+    window.addEventListener('pointermove', onMove)
+    return () => window.removeEventListener('pointermove', onMove)
+  }, [mode, still])
 
   // Move focus to the first option of every screen.
   useLayoutEffect(() => {
@@ -93,7 +110,13 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
     }
     const glyph = el.querySelector('.nx-glyph')?.getBoundingClientRect() ?? el.getBoundingClientRect()
     pending.current = item.run
-    if (item.id === 'mayor' || item.id === 'explore') onPrepareMap()
+    if (item.id === 'mayor' || item.id === 'explore') {
+      onPrepareMap()
+      // The big way in gets the full trailer treatment
+      playCinematic('braam')
+      playCinematic('hit')
+    }
+    playCinematic('whoosh')
     playSound('launch')
     setLaunch({ id: item.id, x: glyph.left + glyph.width / 2, y: glyph.top + glyph.height / 2 })
   }
@@ -161,11 +184,13 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
   }
 
   const style = launch ? ({ '--ix': `${launch.x}px`, '--iy': `${launch.y}px` } as CSSProperties) : undefined
+  const activeIndex = Math.max(0, items.findIndex((item) => item.id === active))
+  const activeItem = items[activeIndex]
 
   return (
     <div
       ref={root}
-      className={`nx-menu nx-${mode} ${launch ? 'nx-launching' : ''} ${screen === 'main' ? '' : 'nx-sub-open'}`}
+      className={`nx-menu nx-${mode} ${launch ? 'nx-launching' : ''} ${screen === 'main' ? '' : 'nx-sub-open'} ${intro === 'playing' ? 'nx-intro-on' : ''}`}
       style={style}
       onKeyDown={onKeyDown}
       role="dialog"
@@ -175,14 +200,37 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
       <div className="nx-shade" aria-hidden />
       <Starfield density={mode === 'start' ? 1 : 0.6} animated={mode === 'start' && !launch} />
       <div className="nx-horizon" aria-hidden />
+      {mode === 'start' && screen === 'main' && activeItem && (
+        <div className="nx-marquee" aria-hidden>
+          <span key={activeItem.id} className="nx-marquee-text">
+            <small>SC. {String(activeIndex + 1).padStart(2, '0')} <i /> TAKE 1</small>
+            {activeItem.label}
+          </span>
+        </div>
+      )}
       {mode === 'start' && <MenuSkyline />}
+      <div className="nx-vignette" aria-hidden />
+      {mode === 'start' && <div className="nx-curtain" aria-hidden />}
+
+      {/* Letterbox: the screen as a cinema frame, with a running timecode */}
+      <div className="nx-bar nx-bar-top" aria-hidden>
+        <span className="nx-bar-coords">43°34′ N <i /> 27°50′ E <i /> <b>{t('cityCode')}</b></span>
+        <span className="nx-bar-tc">
+          <span className={`nx-rec ${mode === 'pause' ? 'nx-rec-paused' : ''}`} />
+          <Timecode running={mode === 'start' && !still && !launch} />
+        </span>
+      </div>
+      <div className="nx-bar nx-bar-bottom" aria-hidden>
+        <span>2.39 : 1</span>
+        <span>24 fps</span>
+      </div>
 
       <div className="nx-column">
         {/* Phones scroll this part; the footer stays its own row below it. */}
         <div className="nx-scroll">
         <header className="nx-brand">
-          <p className="nx-coords" aria-hidden>
-            <span>43°34′ N</span><i /><span>27°50′ E</span><i /><span>{t('cityCode')}</span>
+          <p className="nx-presents">
+            <i aria-hidden /><span>{t('menuPresents')}</span><i aria-hidden />
           </p>
           <h1 id="menu-title" className="nx-title">
             <TitleWords text={t('appName')} />
@@ -205,6 +253,7 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
                 className={`nx-item ${item.accent ? `nx-${item.accent}` : ''} ${launch?.id === item.id ? 'nx-chosen' : ''}`}
                 style={{ '--n': index } as CSSProperties}
                 onClick={(e) => go(item, e.currentTarget)}
+                onFocus={() => setActive(item.id)}
                 onMouseEnter={(e) => {
                   if (!launch) {
                     e.currentTarget.focus({ preventScroll: true })
@@ -412,8 +461,42 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
         </footer>
       </div>
       <div className="nx-flash" aria-hidden />
+      <div className="nx-streak" aria-hidden />
+      {intro !== 'off' && <CinemaIntro onReveal={() => setIntro('revealing')} onDone={() => setIntro('off')} />}
+      {/* Projector wear: dust specks, a scratch now and then, a faint flicker */}
+      <div className="nx-dust" aria-hidden><i /><i /><i /><b /></div>
+      <div className="nx-grain" aria-hidden />
     </div>
   )
+}
+
+/** SMPTE timecode at 24 frames a second, starting at the broadcast "programme start" of 01:00:00:00. */
+function Timecode({ running }: { running: boolean }) {
+  const el = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    const node = el.current
+    if (!running || !node) return
+    const start = performance.now()
+    let frame = 0
+    let shown = -1
+    const tick = (now: number) => {
+      const f = Math.floor(((now - start) / 1000) * 24)
+      if (f !== shown) {
+        shown = f
+        node.textContent = formatTimecode(f)
+      }
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [running])
+  return <span ref={el} className="nx-tc">{formatTimecode(0)}</span>
+}
+
+function formatTimecode(frames: number) {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const s = Math.floor(frames / 24)
+  return `${pad(1 + Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}:${pad(frames % 24)}`
 }
 
 function titleMusicControl() {

@@ -4,6 +4,23 @@ import { useMotion } from '../motion'
 // The night sky behind the main menu: twinkling stars that drift a little with the mouse,
 // and now and then a shooting star. Drawn on one canvas; a single still frame with calm motion.
 
+const COOL = '#e9eefc'
+const WARM = '#ffd9a0'
+
+/** A round star, drawn once and then copied (scaled) for every star in every frame */
+function dot(color: string) {
+  const sprite = document.createElement('canvas')
+  sprite.width = sprite.height = 16
+  const g = sprite.getContext('2d')
+  if (g) {
+    g.fillStyle = color
+    g.beginPath()
+    g.arc(8, 8, 7.5, 0, Math.PI * 2)
+    g.fill()
+  }
+  return sprite
+}
+
 interface Star {
   x: number
   y: number
@@ -31,6 +48,8 @@ export function Starfield({ density = 1, animated = true }: { density?: number; 
     const g = el?.getContext('2d')
     if (!el || !g) return
     const still = !animated || motion === 'calm'
+    const coolDot = dot(COOL)
+    const warmDot = dot(WARM)
     let stars: Star[] = []
     let meteor: Meteor | null = null
     let nextMeteor = performance.now() + 2500
@@ -70,13 +89,13 @@ export function Starfield({ density = 1, animated = true }: { density?: number; 
         const x = s.x - mouse.x * (4 + s.depth * 18)
         const y = s.y - mouse.y * (3 + s.depth * 12)
         g.globalAlpha = (0.25 + s.depth * 0.75) * twinkle
-        g.fillStyle = s.warm ? '#ffd9a0' : '#e9eefc'
-        g.beginPath()
-        g.arc(x, y, s.r, 0, Math.PI * 2)
-        g.fill()
+        // A copy of a ready-made dot: the GPU draws hundreds of these in one go, while hundreds of
+        // tiny round paths each cost it a path render (most of the menu's GPU time on a laptop chip).
+        g.drawImage(s.warm ? warmDot : coolDot, x - s.r, y - s.r, s.r * 2, s.r * 2)
         // The brightest stars get a small cross of light.
         if (s.r > 1.5 && twinkle > 0.8) {
           g.globalAlpha *= 0.35
+          g.fillStyle = s.warm ? WARM : COOL
           g.fillRect(x - s.r * 3, y - 0.3, s.r * 6, 0.6)
           g.fillRect(x - 0.3, y - s.r * 3, 0.6, s.r * 6)
         }

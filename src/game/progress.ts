@@ -41,7 +41,7 @@ export const policySlots = (level: number) => Math.max(0, level - 2)
 
 // ---------- Policies ----------
 
-export type PolicyId = 'lights' | 'roads' | 'clean' | 'voice' | 'taxes' | 'people'
+export type PolicyId = 'lights' | 'roads' | 'clean' | 'voice' | 'taxes' | 'people' | 'smart'
 
 export interface Policy {
   /** Paid at the end of every week */
@@ -71,10 +71,21 @@ export const POLICIES: Record<PolicyId, Policy> = {
   // Bold: residents pick the most supported waiting problem and it is repaired for free
   // every week, but a share of the taxes goes into the residents' fund.
   people: { upkeep: 0, mood: 3, taxes: 0.85, minLevel: 4, peoplesChoice: true },
+  // Bold, for a legend: sensors on the pipes, lamps and crossings catch faults before residents
+  // do, so half of those reports never happen and their repairs are quicker. Very costly to run.
+  smart: {
+    upkeep: 900,
+    mood: 2,
+    fewer: ['streetlight', 'water', 'traffic'],
+    faster: ['streetlight', 'water', 'traffic'],
+    minLevel: 5,
+  },
 }
 
 /** The level a policy needs: 3 for most, more for the bold ones. */
 export const policyLevel = (id: PolicyId) => POLICIES[id].minLevel ?? 3
+/** Finished repairs needed to reach a level. */
+export const repairsForLevel = (level: number) => LEVELS[Math.min(Math.max(level, 1), MAX_LEVEL) - 1].need
 export const peoplesChoice = (policies: PolicyId[]) => policies.some((id) => POLICIES[id].peoplesChoice)
 
 export const POLICY_IDS = Object.keys(POLICIES) as PolicyId[]

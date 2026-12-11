@@ -134,3 +134,19 @@ test('participatory budget: needs level 4 and repairs the most supported report 
   assert.deepEqual(plan.changes.start, [loudest.id])
   assert.ok(plan.state.works.some((w) => w.issueId === loudest.id && w.cost === 0))
 })
+
+test('smart city: needs level 5 and makes its repairs one week shorter', async () => {
+  const M = await import('../src/game/mayor.ts')
+  const P = await import('../src/game/progress.ts')
+  const { SEED_ISSUES } = await import('../src/data/seedIssues.ts')
+  const base = { ...M.newTerm(SEED_ISSUES, null), tutorial: null, level: 4 }
+  assert.equal(M.togglePolicy(base, 'smart'), null)
+  const state = M.togglePolicy({ ...base, level: 5 }, 'smart')
+  assert.deepEqual(state.policies, ['smart'])
+  assert.equal(P.repairsForLevel(P.policyLevel('smart')), P.LEVELS[4].need)
+  const water = { ...SEED_ISSUES[0], category: 'water', status: 'new' }
+  const road = { ...water, category: 'road' }
+  assert.equal(M.repairDueWeek(1, water, false, ['smart']), M.repairDueWeek(1, water, false, []) - 1)
+  assert.equal(M.repairDueWeek(1, road, false, ['smart']), M.repairDueWeek(1, road, false, []))
+  assert.ok(P.fewer(['smart'], 'streetlight') && !P.fewer(['smart'], 'trash'))
+})
