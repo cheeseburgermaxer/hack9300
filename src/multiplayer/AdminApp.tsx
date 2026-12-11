@@ -327,6 +327,7 @@ interface ModData {
   comments: { surveyId: string; index: number; comment: string; review: string }[]
   players: { id: string; nick: string; status: string; strikes: number; online: boolean }[]
   log: { at: number; staff_id: string; action: string; target: string | null; reason: string | null }[]
+  chat: { seq: number; at: number; nick: string; text: string; hidden: boolean; flags: number; author: { id: string; nick: string } }[]
 }
 
 function Moderation({ call }: { call: Call }) {
@@ -397,6 +398,20 @@ function Moderation({ call }: { call: Call }) {
               {p.status !== 'banned'
                 ? <button type="button" className="mp-btn mp-danger" onClick={() => step({ action: 'ban', playerId: p.id })}>{m('ban')}</button>
                 : <button type="button" className="mp-btn" onClick={() => step({ action: 'unban', playerId: p.id })}>{m('unban')}</button>}
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="mp-card">
+        <h2>{m('tabChat')}</h2>
+        <ul className="mp-list mp-compact">
+          {(data.chat ?? []).map((c) => (
+            <li key={c.seq} className="mp-item">
+              <div className="mp-item-main"><b>{c.nick}</b><span className="mp-dim">{new Date(c.at).toLocaleString()} · ⚑ {c.flags}{c.hidden ? ` · ${m('hide')}` : ''}</span><q className="mp-quote">{c.text}</q></div>
+              {c.hidden
+                ? <button type="button" className="mp-btn" onClick={() => step({ action: 'unhideChat', seq: c.seq })}>{m('unhide')}</button>
+                : <button type="button" className="mp-btn" onClick={() => step({ action: 'hideChat', seq: c.seq })}>{m('hide')}</button>}
+              <button type="button" className="mp-btn" onClick={() => step({ action: 'mute', playerId: c.author.id })}>{m('mute')}</button>
             </li>
           ))}
         </ul>

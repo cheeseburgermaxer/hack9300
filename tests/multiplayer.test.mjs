@@ -12,6 +12,8 @@ let server
 let db
 const realFetch = globalThis.fetch
 let gemini = { mode: 'ok', calls: 0, prompts: [] }
+// Open-Meteo is mocked too: calm by default, snow when a test asks for it.
+const weatherNow = { temperature: 8, code: 1 }
 
 before(async () => {
   // Gemini is mocked: the Worker runs in this process, so its fetch is ours.
@@ -27,6 +29,9 @@ before(async () => {
         options: [{ text: 'Consider the top report.', refs: [] }],
       })
       return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }), { status: 200 })
+    }
+    if (String(url).startsWith('https://api.open-meteo.com/')) {
+      return new Response(JSON.stringify({ current: { temperature_2m: weatherNow.temperature, weather_code: weatherNow.code, wind_speed_10m: 5 } }), { status: 200 })
     }
     return realFetch(url, init)
   }
@@ -384,7 +389,7 @@ describe('Gemini briefing', () => {
 
 test('the packaged D1 migration matches the schema the Worker creates', async () => {
   const { SCHEMA } = await import('../worker/schema.ts')
-  const migration = readFileSync(new URL('../drizzle/0000_multiplayer.sql', import.meta.url), 'utf8')
+  const migration = ['0000_multiplayer.sql', '0001_chat.sql'].map((f) => readFileSync(new URL(`../drizzle/${f}`, import.meta.url), 'utf8')).join('\n')
   const statements = (text) => text.replace(/^--.*$/gm, '').split(';').map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean)
   assert.deepEqual(statements(migration), statements(SCHEMA))
 })
@@ -498,5 +503,128 @@ describe('Dobri on Gemini', () => {
       withKey.server.close()
       without.server.close()
     }
+  })
+})
+
+describe('debate, weather, badges, chat and live updates', () => {
+  let local
+  let url
+  let n = 0
+  before(async () => {
+    local = await startLocal({ port: 0, db: localD1(), env: { MP_ELECTION_SECONDS: '1', MP_MIN_VOTE_SECONDS: '0', MP_MIN_PLAYERS: '2' } })
+    url = `http://127.0.0.1:${local.port}`
+  })
+  after(() => local?.server.close())
+  const req = async (method, path, token, body) => {
+    const r = await realFetch(url + path, { method, headers: { 'Content-Type': 'application/json', 'x-test-ip': `10.8.0.${++n % 200}`, ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body && JSON.stringify(body) })
+    return { status: r.status, data: await r.json() }
+  }
+  const doAct = (p, action) => req('POST', '/api/mp/action', p.token, { opId: `d${Date.now()}${++n}`, action })
+  const look = async (p) => (await req('GET', '/api/mp/state', p?.token)).data
+  const p = {}
+
+  test('the budget debate: votes change until week 2 ends, then the winning area repairs cost 25% less', async () => {
+    p.a = (await req('POST', '/api/mp/join', null, { nick: 'Mira' })).data
+    p.b = (await req('POST', '/api/mp/join', null, { nick: 'Kalin' })).data
+    let v = await look(p.a)
+    assert.equal(v.debate.open, true)
+    await doAct(p.a, { type: 'voteBudget', area: 'roads' })
+    await doAct(p.b, { type: 'voteBudget', area: 'parks' })
+    await doAct(p.b, { type: 'voteBudget', area: 'roads' })
+    v = await look(p.a)
+    assert.equal(v.debate.totals.roads, 2)
+    assert.equal(v.debate.myVote, 'roads')
+    assert.ok(v.me.badges.includes('debater') && v.me.badges.includes('firstVote'))
+    // Elect Mira and end weeks 1 and 2: the debate closes for roads.
+    await doAct(p.a, { type: 'nominate' })
+    for (let i = 0; i < 40 && (await look(p.b)).phase !== 'election'; i++) await sleep(100)
+    await doAct(p.b, { type: 'ballot', candidate: p.a.id })
+    for (let i = 0; i < 40 && (await look(p.b)).phase !== 'governing'; i++) await sleep(100)
+    v = await look(p.b)
+    assert.ok(v.me.badges.includes('kingmaker'))
+    assert.ok((await look(p.a)).me.badges.includes('elected'))
+    await doAct(p.a, { type: 'advanceWeek' })
+    const second = await doAct(p.a, { type: 'advanceWeek' })
+    v = second.data.view
+    assert.equal(v.debate.open, false)
+    assert.equal(v.debate.result, 'roads')
+    assert.ok(v.log.some((d) => d.kind === 'budget.decided'))
+    assert.equal((await doAct(p.b, { type: 'voteBudget', area: 'parks' })).data.error, 'closed')
+    const road = v.issues.find((i) => i.status === 'new' && (i.category === 'road' || i.category === 'traffic'))
+    if (road) {
+      const before = v.game.budget
+      const full = road.category === 'road' ? 2200 : 900
+      const r = await doAct(p.a, { type: 'repair', issueId: road.id, urgent: false })
+      assert.equal(r.status, 200, JSON.stringify(r.data))
+      assert.equal(before - r.data.view.game.budget, full - Math.round(full * 0.25))
+    }
+  })
+
+  test("the real weather shapes the week: snow adds road reports and a cost, recorded as a decision", async () => {
+    weatherNow.temperature = -1
+    weatherNow.code = 73
+    const before = await look(p.a)
+    const r = await doAct(p.a, { type: 'advanceWeek' })
+    weatherNow.temperature = 8
+    weatherNow.code = 1
+    assert.equal(r.status, 200, JSON.stringify(r.data))
+    const v = r.data.view
+    assert.equal(v.weather.kind, 'snow')
+    const record = v.log.find((d) => d.kind === 'weather.week')
+    assert.equal(record.summary.weather, 'snow')
+    assert.equal(record.summary.cost, 600)
+    assert.ok(record.summary.newReports >= 3)
+    assert.ok(['winter', 'spring', 'summer', 'autumn'].includes(v.season))
+    assert.ok(v.issues.length > before.issues.length)
+  })
+
+  test('chat: post, read, flag three times to hide, muted players cannot post, rate-limited', async () => {
+    p.c = (await req('POST', '/api/mp/join', null, { nick: 'Petya' })).data
+    p.d = (await req('POST', '/api/mp/join', null, { nick: 'Ivo' })).data
+    const posted = await req('POST', '/api/mp/chat', p.a.token, { text: 'Hello city! mail me at mira@example.com' })
+    assert.equal(posted.status, 200)
+    let list = (await req('GET', '/api/mp/chat?after=0', p.b.token)).data
+    const msg = list.messages.at(-1)
+    assert.ok(msg.text.startsWith('Hello city!') && !msg.text.includes('@'))
+    assert.equal(msg.mine, false)
+    assert.ok((await look(p.b)).chatSeq >= msg.seq)
+    assert.equal((await req('POST', '/api/mp/chat/flag', p.a.token, { seq: msg.seq })).status, 400, 'no flagging your own message')
+    for (const who of [p.b, p.b, p.c, p.d]) await req('POST', '/api/mp/chat/flag', who.token, { seq: msg.seq })
+    list = (await req('GET', '/api/mp/chat?after=0', p.b.token)).data
+    assert.ok(!list.messages.some((m) => m.seq === msg.seq), 'three different players hide it')
+    let limited = 0
+    for (let i = 0; i < 7; i++) if ((await req('POST', '/api/mp/chat', p.c.token, { text: `msg ${i}` })).status === 429) limited++
+    assert.ok(limited >= 2)
+    local.db.sqlite.prepare("UPDATE mp_players SET status = 'muted' WHERE id = ?").run(p.d.id)
+    assert.equal((await req('POST', '/api/mp/chat', p.d.token, { text: 'hi' })).data.error, 'muted')
+  })
+
+  test('the live stream sends the revision, and again when the city changes', async () => {
+    const controller = new AbortController()
+    const response = await realFetch(`${url}/api/mp/stream`, { signal: controller.signal })
+    assert.match(response.headers.get('content-type'), /text\/event-stream/)
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let text = ''
+    let pendingRead = null
+    const readUntil = async (pattern) => {
+      for (let i = 0; i < 40 && !pattern.test(text); i++) {
+        // Keep one read in flight across timeouts, so no chunk is lost.
+        pendingRead ??= reader.read()
+        const result = await Promise.race([pendingRead, sleep(300).then(() => null)])
+        if (!result) continue
+        pendingRead = null
+        if (result.done) break
+        text += decoder.decode(result.value)
+      }
+    }
+    await readUntil(/event: rev/)
+    const first = Number(/"revision":(\d+)/.exec(text)?.[1])
+    assert.ok(first > 0)
+    await doAct(p.b, { type: 'votePriority', issueId: (await look(p.b)).issues.find((i) => i.status === 'new').id })
+    text = ''
+    await readUntil(/event: rev/)
+    assert.ok(Number(/"revision":(\d+)/.exec(text)?.[1]) > first)
+    controller.abort()
   })
 })

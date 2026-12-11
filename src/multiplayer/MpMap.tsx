@@ -9,6 +9,7 @@ import type { CameraFocus, MapStatus } from '../map/CityMap'
 import type { InfoView, Issue, Place } from '../types'
 import type { CityView, MpAction } from './protocol'
 import { useMpText } from './text'
+import { debatePrice } from './rules'
 
 // The shared city on the same 3D map as the solo game. Loaded only when the Map tab opens,
 // so phones and the list views stay light.
@@ -80,7 +81,7 @@ export default function MpMap({ view, pending, run }: { view: CityView; pending:
             {issue.work && ` · ${m('inRepair', { week: issue.work.due })}`}
           </p>
           {issue.note && <q className="mp-quote">{issue.note}</q>}
-          <div className="mp-row">
+          {view.me && <div className="mp-row">
             {issue.status === 'new' && (
               <>
                 <button type="button" className={`mp-btn ${issue.supported ? 'mp-on' : ''}`} disabled={pending} aria-pressed={issue.supported}
@@ -92,14 +93,14 @@ export default function MpMap({ view, pending, run }: { view: CityView; pending:
             {!issue.mine && !issue.flagged && (
               <button type="button" className="mp-icon" title={m('flag')} aria-label={m('flag')} disabled={pending} onClick={() => run({ type: 'flag', issueId: issue.id }, m('flagged'))}>⚑</button>
             )}
-          </div>
+          </div>}
           {isMayor && issue.status === 'new' && (
             <div className="mp-row">
-              <button type="button" className="mp-btn mp-primary" disabled={pending || repairPrice(issue as unknown as Issue, false, game.policies) > game.budget}
-                onClick={() => run({ type: 'repair', issueId: issue.id, urgent: false })}>{m('repair', { cost: euro(repairPrice(issue as unknown as Issue, false, game.policies), lang) })}</button>
+              <button type="button" className="mp-btn mp-primary" disabled={pending || debatePrice(repairPrice(issue as unknown as Issue, false, game.policies), issue.category, view.debate.result) > game.budget}
+                onClick={() => run({ type: 'repair', issueId: issue.id, urgent: false })}>{m('repair', { cost: euro(debatePrice(repairPrice(issue as unknown as Issue, false, game.policies), issue.category, view.debate.result), lang) })}</button>
               {urgentUnlocked(game.level) && (
-                <button type="button" className="mp-btn" disabled={pending || repairPrice(issue as unknown as Issue, true, game.policies) > game.budget}
-                  onClick={() => run({ type: 'repair', issueId: issue.id, urgent: true })}>{m('repairUrgent', { cost: euro(repairPrice(issue as unknown as Issue, true, game.policies), lang) })}</button>
+                <button type="button" className="mp-btn" disabled={pending || debatePrice(repairPrice(issue as unknown as Issue, true, game.policies), issue.category, view.debate.result) > game.budget}
+                  onClick={() => run({ type: 'repair', issueId: issue.id, urgent: true })}>{m('repairUrgent', { cost: euro(debatePrice(repairPrice(issue as unknown as Issue, true, game.policies), issue.category, view.debate.result), lang) })}</button>
               )}
             </div>
           )}

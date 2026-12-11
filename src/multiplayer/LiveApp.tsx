@@ -1,0 +1,115 @@
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { euro } from '../game/mayor'
+import type { Issue } from '../types'
+import { leaveToMenu, useChat, useCity } from './client'
+import { joinUrl, Qr } from './Qr'
+import { useMpText } from './text'
+import './mp.css'
+
+// The room screen (#live): the shared city on a projector while people play on their phones.
+// Read-only: the 3D map, a QR code to join, the election, the votes, the latest decisions and the chat.
+
+const MpMap = lazy(() => import('./MpMap'))
+const noop = () => {}
+const run = async () => null
+
+export default function LiveApp() {
+  const { m, lang, kindName, issueTitle } = useMpText()
+  const { view } = useCity(null, noop)
+  const chat = useChat(null, view?.chatSeq ?? 0)
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    const timer = setInterval(() => setTick((n) => n + 1), 1000)
+    return () => clearInterval(timer)
+  }, [])
+
+  if (!view) return <div className="mp-root mp-live"><p className="mp-dim" style={{ margin: 'auto' }}>{m('reconnecting')}</p></div>
+  const left = (at: number) => Math.max(0, Math.ceil((at - Date.now()) / 1000))
+  const nameOf = (id: string) => {
+    const issue = view.issues.find((i) => i.id === id)
+    return issue ? issueTitle(issue as unknown as Issue) : id
+  }
+  const priority = view.ballot?.priority.slice(0, 5) ?? []
+  const maxPriority = Math.max(1, ...priority.map((p) => p.votes))
+  const election = view.election
+  const maxBallots = Math.max(1, ...(election?.candidates.map((c) => c.votes) ?? [1]))
+
+  return (
+    <div className="mp-root mp-live">
+      <header className="mp-top">
+        <button type="button" className="mp-link" onClick={leaveToMenu}>← {m('back')}</button>
+        <h1 className="mp-title">{m('title')}</h1>
+        <span className="mp-sim">{m('simulation')}</span>
+        <span className="mp-spacer" />
+        <span className="mp-live-big">{m('weekOf', { week: view.game.week, weeks: view.game.weeks })}</span>
+        <span className="mp-live-big">{euro(view.game.budget, lang)}</span>
+        <span className="mp-live-big">{m('approval')} {view.game.approval} %</span>
+        <span className="mp-dim">{m('online', { n: view.online })}</span>
+      </header>
+      <div className="mp-live-grid">
+        <div className="mp-live-map">
+          <Suspense fallback={null}><MpMap view={view} pending run={run} /></Suspense>
+        </div>
+        <aside className="mp-live-side">
+          <section className="mp-card mp-live-join">
+            <Qr text={joinUrl()} label={m('inviteTitle')} size={170} />
+            <div>
+              <h2>{m('liveJoin')}</h2>
+              <code>{joinUrl()}</code>
+            </div>
+          </section>
+
+          <section className="mp-card">
+            <h2>{m(`phase_${view.phase}` as 'phase_governing')}</h2>
+            {view.mayor && <p className="mp-live-big">{m('mayorIs', { nick: view.mayor.nick })}</p>}
+            {view.phase === 'nominating' && (
+              <p className="mp-dim">
+                {view.candidates.length ? view.candidates.map((c) => c.nick).join(', ') : m('noCandidates')} · {m('electionWaiting', { online: view.online, n: view.config.minPlayers })}
+              </p>
+            )}
+            {election && (
+              <>
+                <p className="mp-dim">{election.round > 1 && `${m('runoff')} · `}{m('electionCloses', { s: left(election.closesAt) })} · {m('ballots', { n: election.ballots })}</p>
+                <ul className="mp-bars mp-live-bars">
+                  {election.candidates.map((c) => (
+                    <li key={c.id}><span>{c.nick}</span><span className="mp-bar"><i style={{ width: `${(c.votes / maxBallots) * 100}%` }} /></span><b>{c.votes}</b></li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
+
+          <section className="mp-card">
+            <h2>{m('priorityTitle')}</h2>
+            {priority.length ? (
+              <ul className="mp-bars mp-live-bars">
+                {priority.map((p) => (
+                  <li key={p.issueId}><span>{nameOf(p.issueId)}</span><span className="mp-bar"><i style={{ width: `${(p.votes / maxPriority) * 100}%` }} /></span><b>{p.votes}</b></li>
+                ))}
+              </ul>
+            ) : <p className="mp-dim">{m('liveWaiting')}</p>}
+            {view.debate.open && view.debate.voters > 0 && <p className="mp-note">{m('debateTitle')} · {m('debateVoters', { n: view.debate.voters })}</p>}
+          </section>
+
+          <section className="mp-card">
+            <h2>{m('liveFeed')}</h2>
+            <ol className="mp-log">
+              {view.log.slice(0, 6).map((d) => (
+                <li key={d.ref}><span className="mp-ref">{d.ref}</span><b>{kindName(d.kind)}</b>{d.reason && <q className="mp-quote">{d.reason}</q>}</li>
+              ))}
+            </ol>
+          </section>
+
+          <section className="mp-card">
+            <h2>{m('tabChat')}</h2>
+            <ol className="mp-chat-list">
+              {chat.messages.slice(-6).map((msg) => <li key={msg.seq}><b>{msg.nick}</b> <span>{msg.text}</span></li>)}
+              {!chat.messages.length && <li className="mp-dim">{m('chatEmpty')}</li>}
+            </ol>
+          </section>
+          <p className="mp-note">{m('simulationNote')} · {m(`season_${view.season}`)}{view.weather && ` · ${m(`weather_${view.weather.kind}`)} ${view.weather.temperature}°C`}</p>
+        </aside>
+      </div>
+    </div>
+  )
+}

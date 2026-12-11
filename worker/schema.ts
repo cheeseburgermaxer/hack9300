@@ -1,7 +1,7 @@
-// D1 tables for multiplayer. Kept in step with drizzle/0000_multiplayer.sql (the packaged migration);
+// D1 tables for multiplayer. Kept in step with the packaged migrations in drizzle/ (one per entry);
 // every statement is idempotent, so the Worker can also run it on first use.
 
-export const SCHEMA = `
+export const SCHEMA_0000 = `
 CREATE TABLE IF NOT EXISTS mp_city (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   revision INTEGER NOT NULL,
@@ -96,3 +96,25 @@ CREATE TABLE IF NOT EXISTS admin_sessions (
   created_at INTEGER NOT NULL
 );
 `
+
+/** 0001: the city chat, and who flagged which message (one flag per player). */
+export const SCHEMA_0001 = `
+CREATE TABLE IF NOT EXISTS mp_chat (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  at INTEGER NOT NULL,
+  player_id TEXT NOT NULL,
+  nick TEXT NOT NULL,
+  text TEXT NOT NULL,
+  hidden INTEGER NOT NULL DEFAULT 0,
+  flags INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS mp_chat_at ON mp_chat (at);
+CREATE TABLE IF NOT EXISTS mp_chat_flags (
+  seq INTEGER NOT NULL,
+  player_id TEXT NOT NULL,
+  PRIMARY KEY (seq, player_id)
+);
+`
+
+export const MIGRATIONS = [SCHEMA_0000, SCHEMA_0001]
+export const SCHEMA = MIGRATIONS.join('\n')

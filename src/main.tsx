@@ -6,13 +6,16 @@ import './styles.css'
 import './theme.css'
 import './polish.css'
 
-// The shared multiplayer city and the staff dashboard are separate screens (#multiplayer, #admin),
+// The shared multiplayer city, the room screen and the staff dashboard are separate screens
+// (#multiplayer, #live, #admin),
 // loaded only when opened, so the solo game stays as it was.
 const MultiplayerApp = lazy(() => import('./multiplayer/MultiplayerApp.tsx'))
 const AdminApp = lazy(() => import('./multiplayer/AdminApp.tsx'))
+const LiveApp = lazy(() => import('./multiplayer/LiveApp.tsx'))
 
-type Screen = 'game' | 'multiplayer' | 'admin'
-const screenOf = (): Screen => (location.hash === '#multiplayer' ? 'multiplayer' : location.hash === '#admin' ? 'admin' : 'game')
+type Screen = 'game' | 'multiplayer' | 'admin' | 'live'
+const SCREENS: Record<string, Screen> = { '#multiplayer': 'multiplayer', '#admin': 'admin', '#live': 'live' }
+const screenOf = (): Screen => SCREENS[location.hash] ?? 'game'
 
 function Root() {
   const [screen, setScreen] = useState<Screen>(screenOf)
@@ -22,7 +25,7 @@ function Root() {
     return () => window.removeEventListener('hashchange', sync)
   }, [])
   if (screen === 'game') return <App />
-  return <Suspense fallback={null}>{screen === 'multiplayer' ? <MultiplayerApp /> : <AdminApp />}</Suspense>
+  return <Suspense fallback={null}>{screen === 'multiplayer' ? <MultiplayerApp /> : screen === 'live' ? <LiveApp /> : <AdminApp />}</Suspense>
 }
 
 createRoot(document.getElementById('root')!).render(

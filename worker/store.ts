@@ -4,7 +4,7 @@
 // records. A write that lost the race reruns on the fresh state; an operation id makes
 // a retried request return the first answer instead of acting twice.
 
-import { GameError, initialState, type Change, type MpState, type NewDecision, type NewOutcome } from './game'
+import { GameError, initialState, upgradeState, type Change, type MpState, type NewDecision, type NewOutcome } from './game'
 import { SCHEMA } from './schema'
 
 export interface D1Result<T = Record<string, unknown>> {
@@ -57,12 +57,12 @@ export interface City {
 
 export async function loadCity(db: D1Database, now: number): Promise<City> {
   const row = await db.prepare('SELECT revision, state FROM mp_city WHERE id = 1').first<{ revision: number; state: string }>()
-  if (row) return { state: JSON.parse(row.state) as MpState, revision: row.revision }
+  if (row) return { state: upgradeState(JSON.parse(row.state) as MpState), revision: row.revision }
   await db.prepare('INSERT OR IGNORE INTO mp_city (id, revision, state, op, updated_at) VALUES (1, 0, ?, ?, ?)')
     .bind(JSON.stringify(initialState(now)), 'init', now)
     .run()
   const fresh = await db.prepare('SELECT revision, state FROM mp_city WHERE id = 1').first<{ revision: number; state: string }>()
-  return { state: JSON.parse(fresh!.state) as MpState, revision: fresh!.revision }
+  return { state: upgradeState(JSON.parse(fresh!.state) as MpState), revision: fresh!.revision }
 }
 
 export interface Mutation {
@@ -141,6 +141,8 @@ export async function prune(db: D1Database, now: number) {
     db.prepare('DELETE FROM mp_outcomes WHERE at < ?').bind(cutoff),
     db.prepare('DELETE FROM mp_moderation WHERE at < ?').bind(cutoff),
     db.prepare('DELETE FROM mp_briefings WHERE at < ?').bind(cutoff),
+    db.prepare('DELETE FROM mp_chat WHERE at < ?').bind(cutoff),
+    db.prepare('DELETE FROM mp_chat_flags WHERE seq NOT IN (SELECT seq FROM mp_chat)'),
     db.prepare('DELETE FROM mp_ops WHERE at < ?').bind(now - DAY),
     db.prepare('DELETE FROM rate_events WHERE at < ?').bind(now - DAY),
     db.prepare('DELETE FROM admin_sessions WHERE expires_at < ?').bind(now),

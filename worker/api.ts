@@ -1,11 +1,12 @@
 // Player endpoints under /api/mp/: join, the city view, actions and the mayor's briefing.
 
-import type { MpAction, PublicDecision } from '../src/multiplayer/protocol'
+import type { ChatMessage, MpAction, PublicDecision } from '../src/multiplayer/protocol'
+import type { WeatherNow } from '../src/multiplayer/rules'
 import { getBriefing } from './briefing'
 import { apply, configOf, GameError, ONLINE_MS, tick, viewFor, type Change, type Ctx, type MpState } from './game'
 import { bearer, body, error, guarded, json } from './http'
 import { ensureSchema, ipHash, loadCity, mutate, prune, randomToken, rateLimited, sha256, type D1Database, type Env } from './store'
-import { cleanNick, nickKey } from './text'
+import { cleanNick, nickKey, scrub } from './text'
 
 export interface Player {
   id: string
@@ -16,7 +17,7 @@ export interface Player {
 /** Decisions everyone may see in the city log (no resident votes, no moderation). */
 const PUBLIC_KINDS = [
   'mayor.%', 'week.%', 'term.%', 'election.opened', 'election.closed', 'election.runoff', 'election.nominations_opened',
-  'handover.%', 'ballot.closed', 'survey.closed', 'event.%',
+  'handover.%', 'ballot.closed', 'survey.closed', 'event.%', 'budget.%', 'weather.%',
 ]
 
 const now = () => Date.now()
@@ -30,6 +31,10 @@ export async function handlePlayer(request: Request, env: Env, path: string): Pr
     if (path === '/state' && request.method === 'GET') return state(request, env, db)
     if (path === '/action' && request.method === 'POST') return action(request, env, db)
     if (path === '/briefing' && request.method === 'POST') return briefing(request, env, db)
+    if (path === '/stream' && request.method === 'GET') return stream(request, env, db)
+    if (path === '/chat' && request.method === 'GET') return chatList(request, db)
+    if (path === '/chat' && request.method === 'POST') return chatPost(request, db)
+    if (path === '/chat/flag' && request.method === 'POST') return chatFlag(request, db)
     return error('notFound')
   })
 }
@@ -56,9 +61,15 @@ export async function onlinePlayers(db: D1Database, t: number) {
   return new Set(rows.results.map((r) => r.id))
 }
 
-export function ctxFor(state: MpState | null, env: Env, player: Player | null, online: Set<string>, t: number): Ctx {
+async function chatSeq(db: D1Database) {
+  const row = await db.prepare('SELECT MAX(seq) AS n FROM mp_chat').first<{ n: number | null }>()
+  return row?.n ?? 0
+}
+
+export function ctxFor(state: MpState | null, env: Env, player: Player | null, online: Set<string>, t: number, extra: Partial<Ctx> = {}): Ctx {
   if (player) online.add(player.id)
   return {
+    ...extra,
     now: t,
     player: player ? { id: player.id, nick: player.nick, muted: player.status === 'muted' } : null,
     online,
@@ -114,10 +125,11 @@ async function state(request: Request, env: Env, db: D1Database) {
   const city = await catchUp(db, env, player, t)
   const sinceText = new URL(request.url).searchParams.get('since')
   const since = sinceText === null || sinceText === '' ? NaN : Number(sinceText)
-  if (since === city.revision) return json({ unchanged: true, revision: city.revision, now: t, online: city.online.size })
+  const seq = await chatSeq(db)
+  if (since === city.revision) return json({ unchanged: true, revision: city.revision, now: t, online: city.online.size, chatSeq: seq })
   const players = await db.prepare("SELECT COUNT(*) AS n FROM mp_players WHERE status IN ('active', 'muted') AND last_seen > ?").bind(t - 30 * 86_400_000).first<{ n: number }>()
   const log = await publicLog(db, city.state.game.term)
-  return json(viewFor(city.state, city.ctx, players?.n ?? 0, log, city.revision))
+  return json(viewFor(city.state, { ...city.ctx, chatSeq: seq }, players?.n ?? 0, log, city.revision))
 }
 
 const OP_ID = /^[A-Za-z0-9_-]{8,64}$/
@@ -131,13 +143,15 @@ async function action(request: Request, env: Env, db: D1Database) {
   // 90 actions a minute is far above real play and stops a script from flooding the record.
   if (await rateLimited(db, `act:${player.id}`, 90, 60_000, t)) return error('rateLimited')
   const online = await onlinePlayers(db, t)
+  // The real weather shapes the end of the week; read it before the write (it may be slow or down).
+  const weather = input.action.type === 'advanceWeek' ? await readWeather() : null
   const result = await mutate(db, now, (s) => {
-    const ctx = ctxFor(s, env, player, new Set(online), now())
+    const ctx = ctxFor(s, env, player, new Set(online), now(), { weather })
     const timers = tick(s, ctx)
     const change = apply(s, input.action!, ctx)
     return merge(timers, change)
   }, { opId: input.opId ? `${player.id}:${input.opId}` : undefined, playerId: player.id })
-  const ctx = ctxFor(result.state, env, player, online, now())
+  const ctx = ctxFor(result.state, env, player, online, now(), { chatSeq: await chatSeq(db) })
   const players = await db.prepare("SELECT COUNT(*) AS n FROM mp_players WHERE status IN ('active', 'muted') AND last_seen > ?").bind(t - 30 * 86_400_000).first<{ n: number }>()
   const log = await publicLog(db, result.state.game.term)
   return json({
@@ -160,4 +174,104 @@ async function briefing(request: Request, env: Env, db: D1Database) {
   const city = await loadCity(db, now())
   if (city.state.phase !== 'governing' || city.state.mayor?.id !== player.id) return error('notMayor')
   return json(await getBriefing(env, db, city.state, city.revision, 'public', lang))
+}
+
+/** Current weather in Dobrich from Open-Meteo (free, no key), or null when it does not answer. */
+export async function readWeather(): Promise<WeatherNow | null> {
+  try {
+    const response = await fetch('https://api.open-meteo.com/v1/forecast?latitude=43.57&longitude=27.83&current=temperature_2m,weather_code,wind_speed_10m&timezone=Europe%2FSofia', {
+      signal: AbortSignal.timeout(4000),
+    })
+    if (!response.ok) return null
+    const data = (await response.json()) as { current?: { temperature_2m?: number; weather_code?: number; wind_speed_10m?: number } }
+    const c = data.current
+    if (!c || typeof c.temperature_2m !== 'number' || typeof c.weather_code !== 'number') return null
+    return { at: Date.now(), temperature: c.temperature_2m, code: c.weather_code, wind: c.wind_speed_10m ?? 0 }
+  } catch {
+    return null
+  }
+}
+
+// ---------- Live updates ----------
+
+/**
+ * Server-sent events: one small "rev" message whenever the city or the chat changes, so players
+ * fetch only when something happened. Anonymous (no token in the URL); the browser reconnects by
+ * itself after the stream ends. It also runs due timers, so elections close on time without polling.
+ */
+async function stream(request: Request, env: Env, db: D1Database) {
+  const encoder = new TextEncoder()
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>()
+  const writer = writable.getWriter()
+  const send = (text: string) => writer.write(encoder.encode(text))
+  const run = async () => {
+    let last = ''
+    const end = now() + 50_000
+    let beat = now()
+    try {
+      await send('retry: 2000\n\n')
+      while (now() < end && !request.signal.aborted) {
+        const city = await catchUp(db, env, null, now())
+        const seq = await chatSeq(db)
+        const key = `${city.revision}:${seq}`
+        if (key !== last) {
+          last = key
+          await send(`event: rev\ndata: ${JSON.stringify({ revision: city.revision, chatSeq: seq })}\n\n`)
+        } else if (now() - beat > 15_000) {
+          beat = now()
+          await send(': keep-alive\n\n')
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1000))
+      }
+    } catch {
+      // The visitor left; nothing to clean up.
+    } finally {
+      await writer.close().catch(() => {})
+    }
+  }
+  void run()
+  return new Response(readable, {
+    headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' },
+  })
+}
+
+// ---------- Chat ----------
+
+const CHAT_MAX = 200
+
+async function chatList(request: Request, db: D1Database) {
+  const player = await playerOf(request, db, false)
+  const after = Number(new URL(request.url).searchParams.get('after')) || 0
+  const rows = await db.prepare('SELECT seq, at, player_id, nick, text FROM mp_chat WHERE hidden = 0 AND seq > ? AND at > ? ORDER BY seq DESC LIMIT 40')
+    .bind(after, now() - 30 * 86_400_000)
+    .all<{ seq: number; at: number; player_id: string; nick: string; text: string }>()
+  const messages: ChatMessage[] = rows.results.reverse().map((r) => ({ seq: r.seq, at: r.at, nick: r.nick, text: r.text, mine: r.player_id === player?.id }))
+  return json({ messages, chatSeq: await chatSeq(db) })
+}
+
+async function chatPost(request: Request, db: D1Database) {
+  const player = await playerOf(request, db, true)
+  if (player.status === 'muted') return error('muted')
+  const input = await body<{ text?: string }>(request, 4096)
+  const text = scrub(input.text, CHAT_MAX)
+  if (!text) return error('badRequest')
+  const t = now()
+  if (await rateLimited(db, `chat:${player.id}`, 5, 60_000, t)) return error('rateLimited')
+  await db.prepare('INSERT INTO mp_chat (at, player_id, nick, text) VALUES (?, ?, ?, ?)').bind(t, player.id, player.nick, text).run()
+  return json({ ok: true, chatSeq: await chatSeq(db) })
+}
+
+/** Three flags from different players hide a message until a moderator looks at it. */
+async function chatFlag(request: Request, db: D1Database) {
+  const player = await playerOf(request, db, true)
+  const input = await body<{ seq?: number }>(request)
+  if (!Number.isInteger(input.seq)) return error('badRequest')
+  const message = await db.prepare('SELECT player_id FROM mp_chat WHERE seq = ?').bind(input.seq).first<{ player_id: string }>()
+  if (!message) return error('notFound')
+  if (message.player_id === player.id) return error('badRequest')
+  const added = await db.prepare('INSERT OR IGNORE INTO mp_chat_flags (seq, player_id) VALUES (?, ?)').bind(input.seq, player.id).run()
+  if (added.meta.changes) {
+    await db.prepare('UPDATE mp_chat SET flags = flags + 1, hidden = CASE WHEN flags + 1 >= 3 THEN 1 ELSE hidden END WHERE seq = ?').bind(input.seq).run()
+  }
+  return json({ ok: true })
 }

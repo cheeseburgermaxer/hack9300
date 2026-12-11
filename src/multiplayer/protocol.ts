@@ -7,6 +7,7 @@ import type { Goal } from '../game/goals'
 import type { PolicyId } from '../game/progress'
 import type { ActionId } from '../game/actions'
 import type { IssueCategory, IssueStatus } from '../types'
+import type { BadgeId, BudgetArea, Season, WeatherKind } from './rules'
 
 export type Phase = 'nominating' | 'election' | 'governing' | 'handover' | 'termEnd'
 
@@ -151,6 +152,21 @@ export interface Me {
   isMayor: boolean
   isCandidate: boolean
   reportsLeft: number
+  /** Badges this player earned (shown only to them) */
+  badges: BadgeId[]
+  /** Weeks in a row with a priority vote */
+  streak: number
+}
+
+export interface DebateView {
+  term: number
+  open: boolean
+  closesAfterWeek: number
+  totals: Record<BudgetArea, number>
+  voters: number
+  myVote: BudgetArea | null
+  result: BudgetArea | null
+  discount: number
 }
 
 export interface CityView {
@@ -174,6 +190,19 @@ export interface CityView {
   log: PublicDecision[]
   config: MpConfig
   me: Me | null
+  debate: DebateView
+  season: Season
+  weather: { kind: WeatherKind; temperature: number; at: number } | null
+  /** Highest chat message number, so clients know when to fetch new messages */
+  chatSeq: number
+}
+
+export interface ChatMessage {
+  seq: number
+  at: number
+  nick: string
+  text: string
+  mine: boolean
 }
 
 export interface MpConfig {
@@ -216,6 +245,7 @@ export type MpAction =
   | { type: 'support'; issueId: string; on: boolean }
   | { type: 'votePriority'; issueId: string | null }
   | { type: 'voteEvent'; choice: 'a' | 'b' | null }
+  | { type: 'voteBudget'; area: BudgetArea | null }
   | { type: 'fileReport'; category: IssueCategory; district: DistrictId; note?: string }
   | { type: 'flag'; issueId: string }
   | { type: 'survey'; surveyId: string; answers: SurveyAnswers }

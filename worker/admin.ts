@@ -250,10 +250,14 @@ async function moderation(db: D1Database) {
     .all<{ id: string; nick: string; status: string; strikes: number; created_at: number; last_seen: number }>()
   const nick = new Map(players.results.map((p) => [p.id, p.nick]))
   const history = await db.prepare('SELECT at, staff_id, action, target, reason FROM mp_moderation ORDER BY seq DESC LIMIT 60').all()
+  const chat = await db.prepare('SELECT seq, at, player_id, nick, text, hidden, flags FROM mp_chat WHERE at > ? ORDER BY flags DESC, seq DESC LIMIT 80')
+    .bind(t - RETENTION_MS)
+    .all<{ seq: number; at: number; player_id: string; nick: string; text: string; hidden: number; flags: number }>()
   return json({
     reports: queue.reports.map(({ authorId, ...r }) => ({ ...r, author: authorId ? { id: authorId, nick: nick.get(authorId) ?? '—' } : null })),
     comments: queue.comments,
     players: players.results.map((p) => ({ ...p, online: t - p.last_seen < 45_000 })),
+    chat: chat.results.map(({ player_id, ...m }) => ({ ...m, hidden: Boolean(m.hidden), author: { id: player_id, nick: m.nick } })),
     log: history.results,
   })
 }
@@ -262,7 +266,7 @@ const STATE_STEPS = ['hideReport', 'unhideReport', 'clearFlags', 'approveNote', 
 const PLAYER_STEPS = ['mute', 'unmute', 'remove', 'ban', 'unban'] as const
 
 async function moderateStep(request: Request, env: Env, db: D1Database, session: Session) {
-  const input = await body<{ action?: string; issueId?: string; surveyId?: string; index?: number; playerId?: string; reason?: string }>(request)
+  const input = await body<{ action?: string; issueId?: string; surveyId?: string; index?: number; playerId?: string; seq?: number; reason?: string }>(request)
   const reason = scrub(input.reason, 200) || null
   const t = now()
   if ((STATE_STEPS as readonly string[]).includes(input.action ?? '')) {
@@ -272,6 +276,12 @@ async function moderateStep(request: Request, env: Env, db: D1Database, session:
       return merge(tick(s, ctx), moderate(s, step, ctx))
     })
     await log(db, session, input.action!, input.issueId ?? input.surveyId ?? null, reason)
+    return json({ ok: true })
+  }
+  if (input.action === 'hideChat' || input.action === 'unhideChat') {
+    if (!Number.isInteger(input.seq)) return error('badRequest')
+    await db.prepare('UPDATE mp_chat SET hidden = ?, flags = CASE WHEN ? = 0 THEN 0 ELSE flags END WHERE seq = ?').bind(input.action === 'hideChat' ? 1 : 0, input.action === 'hideChat' ? 1 : 0, input.seq).run()
+    await log(db, session, input.action, `chat:${input.seq}`, reason)
     return json({ ok: true })
   }
   if (!(PLAYER_STEPS as readonly string[]).includes(input.action ?? '') || typeof input.playerId !== 'string') return error('badRequest')

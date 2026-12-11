@@ -46,7 +46,10 @@ export async function startLocal({ port = 8787, db = localD1(process.env.MP_DB ?
     const headers = new Headers()
     for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v)
     headers.set('CF-Connecting-IP', req.headers['x-test-ip'] ?? req.socket.remoteAddress ?? 'local')
+    const aborted = new AbortController()
+    res.on('close', () => aborted.abort())
     const request = new Request(`http://localhost:${port}${req.url}`, {
+      signal: aborted.signal,
       method: req.method,
       headers,
       body: req.method === 'GET' || req.method === 'HEAD' ? undefined : Buffer.concat(chunks),
@@ -54,7 +57,16 @@ export async function startLocal({ port = 8787, db = localD1(process.env.MP_DB ?
     try {
       const response = await worker.fetch(request, fullEnv)
       res.writeHead(response.status, Object.fromEntries(response.headers))
-      res.end(Buffer.from(await response.arrayBuffer()))
+      if (!response.body) return res.end()
+      // Stream the body as it comes, so server-sent events reach the browser at once.
+      const reader = response.body.getReader()
+      req.on('close', () => reader.cancel().catch(() => {}))
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        res.write(Buffer.from(value))
+      }
+      res.end()
     } catch (error) {
       console.error(error)
       res.writeHead(500).end('error')

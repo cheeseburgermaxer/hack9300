@@ -23,7 +23,7 @@ import {
   type MayorState,
 } from '../src/game/mayor'
 import { actionProblem, isActionId } from '../src/game/actions'
-import { districtCentre, districtMoods, districtOf, isDistrictId, type DistrictId } from '../src/game/districts'
+import { DISTRICT_IDS, districtCentre, districtMoods, districtOf, isDistrictId, type DistrictId } from '../src/game/districts'
 import { isPolicyId, policyLevel, urgentUnlocked } from '../src/game/progress'
 import type { Issue, IssueCategory, NewIssue, Place } from '../src/types'
 import type {
@@ -41,6 +41,20 @@ import type {
   TermRecap,
 } from '../src/multiplayer/protocol'
 import { NOTE_MAX, REASON_MAX, scrub } from './text'
+import {
+  areaOf,
+  BUDGET_AREAS,
+  DEBATE_DISCOUNT,
+  DEBATE_WEEKS,
+  isBudgetArea,
+  SEASON_REPORTS,
+  seasonAt,
+  WEATHER_EFFECTS,
+  weatherKind,
+  type BadgeId,
+  type BudgetArea,
+  type WeatherNow,
+} from '../src/multiplayer/rules'
 
 export const PLACES = placesData as Place[]
 export const CATEGORIES: IssueCategory[] = ['streetlight', 'road', 'trash', 'greenery', 'playground', 'water', 'traffic', 'other']
@@ -158,6 +172,40 @@ export interface MpState {
   seq: number
   /** Counter for outcome refs */
   oseq: number
+  /** The term's budget debate: residents pick the area whose repairs get cheaper */
+  debate: { term: number; votes: Record<string, Vote<BudgetArea>>; result: BudgetArea | null; closed: boolean }
+  /** Each player's badges and streaks (shown only to that player) */
+  pstats: Record<string, PlayerStats>
+  /** The latest real weather in Dobrich, read when a week ends */
+  weather: WeatherNow | null
+}
+
+export interface PlayerStats {
+  badges: BadgeId[]
+  /** Weeks in a row with a priority vote */
+  streak: number
+  lastBallot: string | null
+  surveys: number
+  reports: number
+}
+
+const newDebate = (term: number): MpState['debate'] => ({ term, votes: {}, result: null, closed: false })
+
+/** Fills in fields added after a city was first saved, so older saves keep working. */
+export function upgradeState(state: MpState): MpState {
+  state.debate ??= { ...newDebate(state.game.term), closed: state.game.week > DEBATE_WEEKS }
+  state.pstats ??= {}
+  state.weather ??= null
+  return state
+}
+
+function statsOf(state: MpState, id: string): PlayerStats {
+  return (state.pstats[id] ??= { badges: [], streak: 0, lastBallot: null, surveys: 0, reports: 0 })
+}
+
+function award(state: MpState, id: string, badge: BadgeId) {
+  const stats = statsOf(state, id)
+  if (!stats.badges.includes(badge)) stats.badges.push(badge)
 }
 
 export interface NewDecision {
@@ -195,6 +243,10 @@ export interface Ctx {
   online: Set<string>
   config: MpConfig
   random: () => number
+  /** Fresh weather for the end of the week (read by the server before the write) */
+  weather?: WeatherNow | null
+  /** Highest chat message number (for the view) */
+  chatSeq?: number
 }
 
 export interface Change {
@@ -264,6 +316,9 @@ export function initialState(now: number): MpState {
     config: {},
     seq: 0,
     oseq: 0,
+    debate: newDebate(game.term),
+    pstats: {},
+    weather: null,
   }
 }
 
@@ -412,6 +467,7 @@ function closeElection(state: MpState, ctx: Ctx, record: Record_) {
     runnerUp: runnerUp ? { id: runnerUp.id, nick: runnerUp.nick } : null,
     totals: totals.map(({ id, nick, votes }) => ({ id, nick, votes })),
   }
+  for (const [voter, vote] of Object.entries(election.ballots)) if (vote.c === winner.id) award(state, voter, 'kingmaker')
   becomeMayor(state, { id: winner.id, nick: winner.nick }, ctx.now, record, 'election')
   state.election = null
 }
@@ -423,6 +479,7 @@ function becomeMayor(state: MpState, who: Candidate, now: number, record: Record
   state.handover = null
   state.mayorRefs = []
   state.termStats.mayors += 1
+  award(state, who.id, 'elected')
   // The residents' vote has had no mayor to answer it; give the new one a fresh voting window.
   state.ballot.openedAt = Math.max(state.ballot.openedAt, now - 1)
   record('mayor.took_office', 'system', { how })
@@ -531,6 +588,7 @@ export function apply(state: MpState, action: MpAction, ctx: Ctx): Change {
       if (previous?.c === issue.id) break
       const ref = record(previous ? 'vote.priority_changed' : 'vote.priority', 'resident', { ballot: state.ballot.id, ...issueRef(issue) }, previous?.ref)
       state.ballot.priority[me.id] = { c: issue.id, ref }
+      award(state, me.id, 'firstVote')
       break
     }
     case 'voteEvent': {
@@ -547,6 +605,25 @@ export function apply(state: MpState, action: MpAction, ctx: Ctx): Change {
       if (previous?.c === action.choice) break
       const ref = record(previous ? 'vote.event_changed' : 'vote.event', 'resident', { ballot: state.ballot.id, event: game.pending!.kind, choice: action.choice }, previous?.ref)
       votes![me.id] = { c: action.choice, ref }
+      award(state, me.id, 'firstVote')
+      break
+    }
+    case 'voteBudget': {
+      const debate = state.debate
+      if (debate.closed || debate.term !== game.term || game.over) fail('closed')
+      const previous = debate.votes[me.id]
+      if (action.area === null) {
+        if (!previous) break
+        record('vote.budget_withdrawn', 'resident', { term: debate.term }, previous.ref)
+        delete debate.votes[me.id]
+        break
+      }
+      if (!isBudgetArea(action.area)) fail('badRequest')
+      if (previous?.c === action.area) break
+      const ref = record(previous ? 'vote.budget_changed' : 'vote.budget', 'resident', { term: debate.term, area: action.area }, previous?.ref)
+      debate.votes[me.id] = { c: action.area, ref }
+      award(state, me.id, 'firstVote')
+      award(state, me.id, 'debater')
       break
     }
     case 'fileReport': {
@@ -574,6 +651,7 @@ export function apply(state: MpState, action: MpAction, ctx: Ctx): Change {
       issue.supporters[me.id] = record('report.filed', 'resident', { ...issueRef(issue), hasComment: Boolean(note) })
       state.issues.unshift(issue)
       state.filed[me.id] = (state.filed[me.id] ?? 0) + 1
+      if (++statsOf(state, me.id).reports >= 3) award(state, me.id, 'reporter')
       result = { issueId: issue.id }
       break
     }
@@ -602,6 +680,7 @@ export function apply(state: MpState, action: MpAction, ctx: Ctx): Change {
         hasComment: Boolean(answers.comment),
       }, previous?.ref)
       survey.answers[me.id] = { a: answers, ref, ...(answers.comment ? { review: 'pending' as const } : {}) }
+      if (!previous && ++statsOf(state, me.id).surveys >= 5) award(state, me.id, 'surveyor')
       break
     }
     case 'acceptHandover': {
@@ -636,11 +715,18 @@ export function apply(state: MpState, action: MpAction, ctx: Ctx): Change {
       if (issue.status !== 'new') fail('unavailable')
       if (action.urgent && !urgentUnlocked(game.level)) fail('locked')
       const cost = repairPrice(issue, action.urgent, game.policies)
-      const next = startRepair(game, issue, action.urgent, ctx.random) ?? fail('notEnoughMoney')
-      state.game = next
+      // The budget debate's area: its repairs cost less this term (paid back from the residents' fund).
+      const discount = state.debate.result && state.debate.term === game.term && areaOf(issue.category) === state.debate.result
+        ? Math.round(cost * DEBATE_DISCOUNT)
+        : 0
+      if (cost - discount > game.budget) fail('notEnoughMoney')
+      const next = startRepair({ ...game, budget: game.budget + discount }, issue, action.urgent, ctx.random) ?? fail('notEnoughMoney')
+      state.game = discount
+        ? { ...next, ledger: { ...next.ledger, repairs: next.ledger.repairs + discount }, works: next.works.map((w) => (w.issueId === issue.id ? { ...w, cost: w.cost - discount } : w)) }
+        : next
       issue.status = 'in_progress'
       const residents = Object.values(state.ballot.priority).filter((v) => v.c === issue.id).length
-      mayorRecord('mayor.repair', { ...issueRef(issue), urgent: action.urgent, cost, votes: issue.votes, priorityVotes: residents }, reasonOf(action.reason))
+      mayorRecord('mayor.repair', { ...issueRef(issue), urgent: action.urgent, cost: cost - discount, ...(discount ? { debateDiscount: discount } : {}), votes: issue.votes, priorityVotes: residents }, reasonOf(action.reason))
       outcome = measure(state, ctx.now)
       break
     }
@@ -779,6 +865,16 @@ function closeSurvey(state: MpState, survey: OpenSurvey, record: Record_) {
 
 function closeBallot(state: MpState, record: Record_) {
   const ballot = state.ballot
+  const previousBallot = `B-${ballot.term}-${ballot.week - 1}`
+  for (const [voter, vote] of Object.entries(ballot.priority)) {
+    const stats = statsOf(state, voter)
+    stats.streak = stats.lastBallot === previousBallot ? stats.streak + 1 : 1
+    stats.lastBallot = ballot.id
+    if (stats.streak >= 5) award(state, voter, 'streak5')
+    // The mayor started the repair the voter asked for
+    const chosen = state.issues.find((i) => i.id === vote.c)
+    if (chosen && chosen.status !== 'new') award(state, voter, 'priorityWon')
+  }
   const counts = new Map<string, number>()
   for (const vote of Object.values(ballot.priority)) counts.set(vote.c, (counts.get(vote.c) ?? 0) + 1)
   const priority = [...counts.entries()]
@@ -817,11 +913,15 @@ function advanceWeek(state: MpState, ctx: Ctx, record: Record_, reason?: string)
   for (const issue of state.issues) {
     if (issue.hidden) continue
     const extra = plan.changes.votes[issue.id] ?? 0
-    if (fixed.has(issue.id) && issue.status === 'in_progress') issue.status = 'fixed'
-    else if (started.has(issue.id) && issue.status === 'new') issue.status = 'in_progress'
+    if (fixed.has(issue.id) && issue.status === 'in_progress') {
+      issue.status = 'fixed'
+      if (issue.authorId) award(state, issue.authorId, 'reportFixed')
+    } else if (started.has(issue.id) && issue.status === 'new') issue.status = 'in_progress'
     issue.votes += extra
   }
   const created = addReports(state, plan.changes.add, ctx.now, ctx.random)
+  created.push(...seasonAndWeather(state, plan, ctx, record, before))
+  closeDebate(state, record, before)
   const after = live(state)
   const turn = finishWeek(plan, after, created, ctx.random)
   state.game = { ...turn.state, introShown: true }
@@ -853,8 +953,50 @@ function advanceWeek(state: MpState, ctx: Ctx, record: Record_, reason?: string)
   }
 }
 
+/**
+ * The season and the real weather in Dobrich shape the week: a seasonal report, and for snow, ice,
+ * storms, heavy rain or heat extra reports and a cost for the crews. Recorded as a system decision.
+ */
+function seasonAndWeather(state: MpState, plan: ReturnType<typeof planWeek>, ctx: Ctx, record: Record_, before: MayorState) {
+  const season = seasonAt(ctx.now)
+  if (ctx.weather && ctx.now - ctx.weather.at < 6 * 3_600_000) state.weather = ctx.weather
+  const weather = state.weather && ctx.now - state.weather.at < 6 * 3_600_000 ? state.weather : null
+  const kind = weather ? weatherKind(weather) : 'calm'
+  const effect = WEATHER_EFFECTS[kind]
+  const seasonal = SEASON_REPORTS[season]
+  const categories = [seasonal[Math.floor(ctx.random() * seasonal.length)], ...effect.reports]
+  const add = categories.map((category) => {
+    const district = DISTRICT_IDS[Math.floor(ctx.random() * DISTRICT_IDS.length)]
+    return { category, ...pointIn(district, ctx.random), photo: null, votes: 1 + Math.floor(ctx.random() * 3) }
+  })
+  const cost = Math.min(effect.cost, plan.state.budget)
+  if (cost) plan.state = { ...plan.state, budget: plan.state.budget - cost, ledger: { ...plan.state.ledger, events: plan.state.ledger.events - cost } }
+  record('weather.week', 'system', {
+    season,
+    weather: kind,
+    ...(weather ? { temperature: Math.round(weather.temperature) } : {}),
+    newReports: add.length,
+    cost,
+  }, undefined, { term: before.term, week: before.week })
+  return addReports(state, add, ctx.now, ctx.random)
+}
+
+/** The budget debate closes when the mayor ends week DEBATE_WEEKS; the most chosen area wins. */
+function closeDebate(state: MpState, record: Record_, before: MayorState) {
+  const debate = state.debate
+  if (debate.closed || debate.term !== before.term || before.week < DEBATE_WEEKS) return
+  const totals = Object.fromEntries((Object.keys(BUDGET_AREAS) as BudgetArea[]).map((area) => [area, 0])) as Record<BudgetArea, number>
+  for (const vote of Object.values(debate.votes)) totals[vote.c] += 1
+  const best = Math.max(...Object.values(totals))
+  // A tie goes to the first area in the list, so the result never depends on timing.
+  debate.result = best > 0 ? (Object.keys(totals) as BudgetArea[]).find((area) => totals[area] === best)! : null
+  debate.closed = true
+  record('budget.decided', 'system', { term: debate.term, voters: Object.keys(debate.votes).length, totals, result: debate.result, discount: DEBATE_DISCOUNT }, undefined, { term: before.term, week: before.week })
+}
+
 function endTerm(state: MpState, ctx: Ctx, record: Record_) {
   const game = state.game
+  if (state.mayor) award(state, state.mayor.id, 'fullTerm')
   const approvalNow = game.history.at(-1) ?? 0
   const termSurveys = state.closedSurveys.filter((s) => s.term === game.term)
   const responses = termSurveys.reduce((sum, s) => sum + s.responses, 0)
@@ -902,6 +1044,7 @@ function startFreshTerm(state: MpState, ctx: Ctx, record: Record_) {
   state.mayorRefs = []
   state.policyRefs = {}
   state.filed = {}
+  state.debate = newDebate(state.game.term)
   state.termStats = { mayors: 0, elections: 0, decisions: 0, started: ctx.now }
   record('term.started', 'resident', { term: state.game.term })
 }
@@ -1140,8 +1283,26 @@ export function viewFor(state: MpState, ctx: Ctx, players: number, log: PublicDe
           isMayor: state.phase === 'governing' && state.mayor?.id === me.id,
           isCandidate: state.candidates.some((c) => c.id === me.id),
           reportsLeft: Math.max(0, ctx.config.reportsPerWeek - (state.filed[me.id] ?? 0)),
+          badges: state.pstats[me.id]?.badges ?? [],
+          streak: state.pstats[me.id]?.streak ?? 0,
         }
       : null,
+    debate: {
+      term: state.debate.term,
+      open: !state.debate.closed && state.debate.term === game.term && !game.over,
+      closesAfterWeek: DEBATE_WEEKS,
+      totals: (Object.keys(BUDGET_AREAS) as BudgetArea[]).reduce((acc, area) => {
+        acc[area] = Object.values(state.debate.votes).filter((v) => v.c === area).length
+        return acc
+      }, {} as Record<BudgetArea, number>),
+      voters: Object.keys(state.debate.votes).length,
+      myVote: (me && state.debate.votes[me.id]?.c) ?? null,
+      result: state.debate.term === game.term ? state.debate.result : null,
+      discount: DEBATE_DISCOUNT,
+    },
+    season: seasonAt(ctx.now),
+    weather: state.weather ? { kind: weatherKind(state.weather), temperature: Math.round(state.weather.temperature), at: state.weather.at } : null,
+    chatSeq: ctx.chatSeq ?? 0,
   }
 }
 

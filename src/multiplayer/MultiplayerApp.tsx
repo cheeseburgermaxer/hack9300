@@ -1,19 +1,21 @@
-import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ACTION_IDS, ACTIONS, actionProblem } from '../game/actions'
 import { DISTRICT_IDS, districtName } from '../game/districts'
 import { euro, eventNews, eventOptions, repairPrice } from '../game/mayor'
 import { POLICY_IDS, policyLevel, policySlots, urgentUnlocked } from '../game/progress'
 import type { TKey } from '../i18n'
 import type { Issue, IssueCategory } from '../types'
-import { ApiError, joinCity, leaveToMenu, loadIdentity, requestBriefing, saveIdentity, useCity, type Identity } from './client'
+import { ApiError, joinCity, leaveToMenu, useChat, loadIdentity, requestBriefing, saveIdentity, useCity, type Identity } from './client'
 import type { Briefing, CityView, MpAction, PublicIssue, SurveyAnswers, SurveyView } from './protocol'
 import { useMpText } from './text'
+import { Qr, joinUrl } from './Qr'
+import { BADGE_ICONS, BUDGET_AREAS, DEBATE_WEEKS, debatePrice, type BudgetArea } from './rules'
 import './mp.css'
 
 const MpMap = lazy(() => import('./MpMap'))
 
 const CATEGORIES: IssueCategory[] = ['streetlight', 'road', 'trash', 'greenery', 'playground', 'water', 'traffic', 'other']
-type Tab = 'map' | 'city' | 'vote' | 'election' | 'survey' | 'office' | 'log'
+type Tab = 'map' | 'city' | 'vote' | 'election' | 'survey' | 'office' | 'chat' | 'log'
 
 /** The shared, permanent Dobrich: one city for every player. */
 export default function MultiplayerApp() {
@@ -103,11 +105,13 @@ function City({ identity, onSignOut }: { identity: Identity; onSignOut: () => vo
   const [tab, setTab] = useState<Tab>(() => (window.innerWidth > 860 ? 'map' : 'city'))
   const [toast, setToast] = useState<{ text: string; bad?: boolean } | null>(null)
   const [pending, setPending] = useState(false)
+  const [invite, setInvite] = useState(false)
   const left = useCountdown(view)
+  useNotifications(view, (text) => setToast({ text }))
 
   useEffect(() => {
     if (!toast) return
-    const timer = setTimeout(() => setToast(null), 3500)
+    const timer = setTimeout(() => setToast(null), 4500)
     return () => clearTimeout(timer)
   }, [toast])
 
@@ -141,11 +145,15 @@ function City({ identity, onSignOut }: { identity: Identity; onSignOut: () => vo
     { id: 'election', label: m('tabElection'), badge: view.phase === 'election' && !view.election?.myBallot },
     { id: 'survey', label: m('tabSurvey'), badge: view.surveys.some((s) => !s.mine) },
     { id: 'office', label: m('tabMayor'), badge: me?.isMayor },
+    { id: 'chat', label: m('tabChat') },
     { id: 'log', label: m('tabLog') },
   ]
 
   return (
-    <Shell aside={<span className="mp-dim mp-hide-narrow">{m('online', { n: view.online })} · {m('you')}: <b>{me?.nick ?? identity.nick}</b></span>}>
+    <Shell aside={<>
+      <span className="mp-dim mp-hide-narrow">{m('online', { n: view.online })} · {m('you')}: <b>{me?.nick ?? identity.nick}</b></span>
+      <button type="button" className="mp-chip" onClick={() => setInvite(true)}>{m('invite')}</button>
+    </>}>
       {offline && <div className="mp-banner mp-bad" role="status">{m('offline')}</div>}
       <section className="mp-status" aria-label={m('tabCity')}>
         <Stat label={m('phase_' + view.phase as 'phase_governing')} value={view.mayor ? m('mayorIs', { nick: view.mayor.nick }) : m('noMayor')} />
@@ -153,6 +161,7 @@ function City({ identity, onSignOut }: { identity: Identity; onSignOut: () => vo
         <Stat label={m('budget')} value={euro(game.budget, lang)} hint={m('nextIncome', { amount: euro(game.nextIncome, lang) })} />
         <Stat label={m('approval')} value={`${game.approval} %`} chart={<Spark values={game.history} />} />
         <Stat label={m('level', { level: game.level })} value={t(`level_${game.level}` as TKey)} />
+        <Stat label={m(`season_${view.season}`)} value={view.weather ? `${m(`weather_${view.weather.kind}`)} · ${view.weather.temperature}°C` : '—'} hint={m('seasonNote')} />
       </section>
 
       {view.handover && (
@@ -186,13 +195,25 @@ function City({ identity, onSignOut }: { identity: Identity; onSignOut: () => vo
         {tab === 'election' && <ElectionTab view={view} pending={pending} run={run} left={left} />}
         {tab === 'survey' && <SurveyTab view={view} pending={pending} run={run} />}
         {tab === 'office' && <OfficeTab view={view} pending={pending} run={run} left={left} identity={identity} />}
+        {tab === 'chat' && <ChatTab view={view} identity={identity} />}
         {tab === 'log' && <LogTab view={view} pending={pending} run={run} />}
       </main>
 
       <footer className="mp-foot">
         <span className="mp-note">{m('simulationNote')}</span>
+        <a className="mp-link" href="#live">{m('projector')}</a>
         <button type="button" className="mp-link" onClick={onSignOut}>{m('signOut')}</button>
       </footer>
+      {invite && (
+        <div className="mp-modal" role="dialog" aria-modal="true" aria-label={m('inviteTitle')} onClick={(e) => e.target === e.currentTarget && setInvite(false)}>
+          <div className="mp-card mp-invite">
+            <h2>{m('inviteTitle')}</h2>
+            <Qr text={joinUrl()} label={m('inviteTitle')} />
+            <code>{joinUrl()}</code>
+            <button type="button" className="mp-btn" onClick={() => setInvite(false)}>{t('close')}</button>
+          </div>
+        </div>
+      )}
       {toast && <div className={`mp-toast ${toast.bad ? 'mp-bad' : ''}`} role="status">{toast.text}</div>}
     </Shell>
   )
@@ -272,6 +293,7 @@ function CityTab({ view, pending, run }: { view: CityView; pending: boolean; run
         </ul>
       </section>
       <div className="mp-side">
+        <BadgesCard view={view} />
         <ReportForm view={view} pending={pending} run={run} />
         <section className="mp-card">
           <h2>{m('districts')}</h2>
@@ -358,6 +380,7 @@ function VoteTab({ view, pending, run, left }: { view: CityView; pending: boolea
   const pendingEvent = view.game.pending
   return (
     <div className="mp-grid">
+      <DebateCard view={view} pending={pending} run={run} />
       <section className="mp-card mp-wide">
         <h2>{m('priorityTitle')}</h2>
         <p className="mp-dim">{m('priorityHint')} · {m('priorityVoters', { n: ballot.priorityVoters })}</p>
@@ -575,8 +598,8 @@ function OfficeTab({ view, pending, run, left, identity }: { view: CityView; pen
         )}
         <ul className="mp-list">
           {open.map((issue) => {
-            const cost = repairPrice(issue as unknown as Issue, false, game.policies)
-            const urgentCost = repairPrice(issue as unknown as Issue, true, game.policies)
+            const cost = debatePrice(repairPrice(issue as unknown as Issue, false, game.policies), issue.category, view.debate.result)
+            const urgentCost = debatePrice(repairPrice(issue as unknown as Issue, true, game.policies), issue.category, view.debate.result)
             return (
               <li key={issue.id} className="mp-item">
                 <div className="mp-item-main">
@@ -786,6 +809,126 @@ function LogTab({ view, pending, run }: { view: CityView; pending: boolean; run:
           </li>
         ))}
       </ol>
+    </section>
+  )
+}
+
+// ---------- Notifications, debate, badges, chat ----------
+
+/** Short messages when something the player cares about changes in the shared city. */
+function useNotifications(view: CityView | null, notify: (text: string) => void) {
+  const { m } = useMpText()
+  const name = useIssueName()
+  const previous = useRef<CityView | null>(null)
+  useEffect(() => {
+    const before = previous.current
+    previous.current = view
+    if (!view || !before || !view.me || before.me?.id !== view.me.id) return
+    const was = new Map(before.issues.map((i) => [i.id, i]))
+    const messages: string[] = []
+    for (const issue of view.issues) {
+      const old = was.get(issue.id)
+      if (!old || old.status === issue.status) continue
+      if (issue.status === 'in_progress' && before.ballot?.myPriority === issue.id) messages.push(m('notify_priority', { name: name(issue) }))
+      else if (issue.status === 'fixed' && issue.mine) messages.push(m('notify_mine', { name: name(issue) }))
+      else if (issue.status === 'fixed' && issue.supported) messages.push(m('notify_fixed', { name: name(issue) }))
+    }
+    if (view.me.isMayor && !before.me.isMayor) messages.push(m('notify_elected'))
+    if (view.phase === 'election' && before.phase !== 'election') messages.push(m('notify_election'))
+    if (view.handover?.to.id === view.me.id && before.handover?.to.id !== view.me.id) messages.push(m('notify_handover'))
+    for (const badge of view.me.badges.filter((b) => !before.me!.badges.includes(b))) messages.push(`${BADGE_ICONS[badge]} ${m('badgeEarned', { name: m(`badge_${badge}`) })}`)
+    if (messages.length) notify(messages.join(' · '))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view])
+}
+
+function DebateCard({ view, pending, run }: { view: CityView; pending: boolean; run: Run }) {
+  const { m } = useMpText()
+  const debate = view.debate
+  const pct = Math.round(debate.discount * 100)
+  if (!debate.open && !debate.result && view.game.week > DEBATE_WEEKS + 1) return null
+  const max = Math.max(1, ...Object.values(debate.totals))
+  return (
+    <section className="mp-card mp-wide">
+      <h2>{m('debateTitle')}</h2>
+      {debate.open ? (
+        <>
+          <p className="mp-dim">{m('debateHint', { week: debate.closesAfterWeek, pct })} · {m('debateVoters', { n: debate.voters })}</p>
+          <div className="mp-areas">
+            {(Object.keys(BUDGET_AREAS) as BudgetArea[]).map((area) => {
+              const mine = debate.myVote === area
+              return (
+                <button key={area} type="button" className={`mp-option ${mine ? 'mp-on' : ''}`} disabled={pending || !view.me} aria-pressed={mine}
+                  onClick={() => run({ type: 'voteBudget', area: mine ? null : area })}>
+                  <b>{m(`area_${area}`)}</b>
+                  <span className="mp-bar mp-bar-thin"><i style={{ width: `${(debate.totals[area] / max) * 100}%` }} /></span>
+                  <span className="mp-count">{m('votesShort', { n: debate.totals[area] })}</span>
+                </button>
+              )
+            })}
+          </div>
+        </>
+      ) : (
+        <p className="mp-note">{debate.result ? m('debateResult', { area: m(`area_${debate.result}`), pct }) : m('debateNone')}</p>
+      )}
+    </section>
+  )
+}
+
+function BadgesCard({ view }: { view: CityView }) {
+  const { m } = useMpText()
+  if (!view.me) return null
+  return (
+    <section className="mp-card">
+      <h2>{m('badgesTitle')}</h2>
+      {view.me.badges.length ? (
+        <ul className="mp-badges">
+          {view.me.badges.map((b) => <li key={b} title={m(`badge_${b}`)}><span aria-hidden>{BADGE_ICONS[b]}</span>{m(`badge_${b}`)}</li>)}
+        </ul>
+      ) : <p className="mp-dim">{m('badgesNone')}</p>}
+      {view.me.streak > 1 && <p className="mp-note">🔥 {m('streak', { n: view.me.streak })}</p>}
+    </section>
+  )
+}
+
+function ChatTab({ view, identity }: { view: CityView; identity: Identity }) {
+  const { m, errorText } = useMpText()
+  const { messages, send, flag } = useChat(identity.token, view.chatSeq)
+  const [draft, setDraft] = useState('')
+  const [problem, setProblem] = useState<string | null>(null)
+  const list = useRef<HTMLOListElement>(null)
+  useEffect(() => {
+    list.current?.scrollTo({ top: list.current.scrollHeight })
+  }, [messages.length])
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!draft.trim()) return
+    setProblem(null)
+    try {
+      await send(draft.trim())
+      setDraft('')
+    } catch (err) {
+      setProblem(errorText(err instanceof ApiError ? err.code : 'server'))
+    }
+  }
+  return (
+    <section className="mp-card mp-chat">
+      <h2>{m('tabChat')}</h2>
+      <ol ref={list} className="mp-chat-list" aria-live="polite">
+        {!messages.length && <li className="mp-dim">{m('chatEmpty')}</li>}
+        {messages.map((msg) => (
+          <li key={msg.seq} className={msg.mine ? 'mp-mine' : ''}>
+            <b>{msg.nick}</b> <span>{msg.text}</span>
+            {!msg.mine && !msg.flagged && <button type="button" className="mp-icon" aria-label={m('chatFlag')} title={m('chatFlag')} onClick={() => void flag(msg.seq)}>⚑</button>}
+          </li>
+        ))}
+      </ol>
+      <form className="mp-row" onSubmit={submit}>
+        <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={200} placeholder={m('chatPlaceholder')} aria-label={m('chatPlaceholder')} disabled={view.me?.muted} style={{ flex: 1 }} />
+        <button type="submit" className="mp-btn mp-primary" disabled={!draft.trim() || view.me?.muted}>{m('chatSend')}</button>
+      </form>
+      {problem && <p className="mp-error">{problem}</p>}
+      <p className="mp-note">{m('chatHint')}</p>
     </section>
   )
 }

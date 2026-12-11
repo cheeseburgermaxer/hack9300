@@ -57,6 +57,13 @@ The rules are plain functions in `src/game/mayor.ts` and `src/game/progress.ts` 
 - **Decision record**: every accepted choice, edit and reversal (votes, ballots, mayor actions, surveys, elections) and the measured outcomes (budget, approval, district mood, repairs) go to D1, each with a ref (`D-…`, `O-…`). Writes are atomic and guarded by a revision number; a retried request carries the same operation id and is applied once.
 - **Briefings** (only when someone clicks): the mayor gets one from public totals, staff from the complete anonymous recap. With `GEMINI_API_KEY` set the Worker asks Gemini (cached per data revision, scope and language); otherwise, or if Gemini fails, a built-in briefing is shown and the request can be retried. Prompts carry no nicknames, ids or credentials.
 
+- **Budget debate**: in the first two weeks of a term residents vote which area comes first (roads, parks, lighting, water, cleanliness); when the mayor ends week 2, repairs in the winning area cost 25 % less for the rest of the term.
+- **Seasons and real weather**: each week brings one seasonal report, and when the mayor ends the week the Worker reads Dobrich's real weather (Open-Meteo, no key): snow, ice, storms, heavy rain or heat add reports and a cost for the crews, recorded as a public decision.
+- **Badges**: first vote, 5 weeks in a row, your report fixed, your priority repaired, picked the mayor, elected, full term, survey regular, budget voice. Only the player sees their own.
+- **Notifications**: a short message when the mayor repairs your priority, a report you filed or supported is fixed, an election starts, you are elected or offered the office, or you earn a badge.
+- **Chat**: one city chat; contact details are removed, 5 messages a minute, three flags from different players hide a message, moderators can hide messages and mute authors.
+- **Live updates**: the Worker streams a small event (server-sent events) whenever the city or the chat changes and closes due election timers itself; a slow poll keeps players counted as online.
+- **Invite and room screen**: the Invite button shows a QR code to `#multiplayer`; `#live` is a projector view with the 3D map, the QR code, the election, the votes, the latest decisions and the chat.
 - **3D map tab**: the shared reports stand on the same 3D city as the solo game; click a beacon to support it, vote it top priority, flag it or (as mayor) repair it. It loads only when the tab opens; phones start on the list.
 
 **Municipal dashboard** (Admin in the main menu): unlock with the owner's `ADMIN_KEY` (checked on the server, 5 failed tries per address per 15 minutes, 8-hour session). It shows player preferences and game outcomes side by side, survey findings with response counts, the anonymous decision history (no nicknames, no per-player history), moderation (hide reports, review comments and flags, mute, remove or ban players, all logged), an anonymous JSON export, staff keys for approved municipal staff, and the city's timers. Records are kept for 30 days.
@@ -68,7 +75,7 @@ The rules are plain functions in `src/game/mayor.ts` and `src/game/progress.ts` 
 | `GEMINI_MODEL` (optional) | Default `gemini-flash-latest` |
 | `MP_MIN_PLAYERS`, `MP_ELECTION_SECONDS`, `MP_MAYOR_TIMEOUT_SECONDS`, `MP_HANDOVER_SECONDS`, `MP_MIN_VOTE_SECONDS`, `MP_REPORTS_PER_WEEK` (optional) | Defaults 3, 90, 300, 90, 45, 3; the dashboard can override them |
 
-The server lives in `worker/` (`game.ts` rules on top of `src/game/mayor.ts`, `store.ts` D1 storage, `api.ts` players, `admin.ts` staff, `briefing.ts`), the client in `src/multiplayer/`. The D1 binding is declared in `.openai/hosting.json` and its migration is `drizzle/0000_multiplayer.sql`. Locally, `npm run build` then `npm run mp:local` runs the Worker on Node's SQLite at http://localhost:8787 (local admin key `local-admin-key-9300`); `npm run dev` proxies `/api` to it.
+The server lives in `worker/` (`game.ts` rules on top of `src/game/mayor.ts`, `store.ts` D1 storage, `api.ts` players, `admin.ts` staff, `briefing.ts`), the client in `src/multiplayer/`. The D1 binding is declared in `.openai/hosting.json`; its migrations are `drizzle/0000_multiplayer.sql` and `drizzle/0001_chat.sql`. Locally, `npm run build` then `npm run mp:local` runs the Worker on Node's SQLite at http://localhost:8787 (local admin key `local-admin-key-9300`); `npm run dev` proxies `/api` to it.
 
 ### Demo tips for the jury
 
