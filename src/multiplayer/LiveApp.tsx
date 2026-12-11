@@ -4,6 +4,7 @@ import type { Issue } from '../types'
 import { leaveToMenu, useChat, useCity } from './client'
 import { joinUrl, Qr } from './Qr'
 import { useMpText } from './text'
+import { setMusicScene } from '../game/musicPlayer'
 import './mp.css'
 
 // The room screen (#live): the shared city on a projector while people play on their phones.
@@ -17,6 +18,8 @@ export default function LiveApp() {
   const { m, lang, kindName, issueTitle } = useMpText()
   const { view } = useCity(null, noop)
   const chat = useChat(null, view?.chatSeq ?? 0)
+  const musicScene = view?.phase === 'election' ? 'vote-count' : 'shared-city'
+  useEffect(() => setMusicScene(musicScene), [musicScene])
   const [, setTick] = useState(0)
   useEffect(() => {
     const timer = setInterval(() => setTick((n) => n + 1), 1000)

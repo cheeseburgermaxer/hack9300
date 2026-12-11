@@ -5,6 +5,7 @@ export const TRACKS = [
   { id: 'mayor-mode', group: 'city', en: 'Mayor Mode', bg: 'Режим „Кмет“' },
   { id: 'dusk-night', group: 'city', en: 'Dusk & Night', bg: 'Здрач и нощ' },
   { id: 'city-festival', group: 'city', en: 'City Festival', bg: 'Градски фестивал' },
+  { id: 'shared-city', group: 'city', en: 'Shared City', bg: 'Общ град' },
   { id: 'vote-count', group: 'election', en: 'Vote Count', bg: 'Преброяване на гласовете' },
   { id: 'election-victory', group: 'election', en: 'Election Victory', bg: 'Изборна победа' },
   { id: 'election-defeat', group: 'election', en: 'Election Defeat', bg: 'Изборна загуба' },
@@ -20,3 +21,11 @@ export const TRACKS = [
 
 export type TrackId = (typeof TRACKS)[number]['id']
 export type TrackGroup = (typeof TRACKS)[number]['group']
+
+/** Soundtrack style the jury can switch: Rock plays the rock version of a scene where one exists. */
+export type MusicStyle = 'normal' | 'rock'
+export const ROCK_VERSIONS: Partial<Record<TrackId, TrackId>> = {
+  'mayor-mode': 'mayor-mode-rock',
+  'city-under-pressure': 'city-under-pressure-rock',
+  'election-victory': 'reelected-rock',
+}

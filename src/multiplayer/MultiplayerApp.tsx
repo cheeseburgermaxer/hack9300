@@ -8,6 +8,7 @@ import type { Issue, IssueCategory } from '../types'
 import { ApiError, joinCity, leaveToMenu, useChat, loadIdentity, requestBriefing, saveIdentity, useCity, type Identity } from './client'
 import type { Briefing, CityView, MpAction, PublicIssue, SurveyAnswers, SurveyView } from './protocol'
 import { useMpText } from './text'
+import { setMusicScene } from '../game/musicPlayer'
 import { Qr, joinUrl } from './Qr'
 import { BADGE_ICONS, BUDGET_AREAS, DEBATE_WEEKS, debatePrice, type BudgetArea } from './rules'
 import './mp.css'
@@ -108,6 +109,9 @@ function City({ identity, onSignOut }: { identity: Identity; onSignOut: () => vo
   const [invite, setInvite] = useState(false)
   const left = useCountdown(view)
   useNotifications(view, (text) => setToast({ text }))
+  // The shared city's own music; the election countdown uses the vote-count tension.
+  const musicScene = view?.phase === 'election' ? 'vote-count' : 'shared-city'
+  useEffect(() => setMusicScene(musicScene), [musicScene])
 
   useEffect(() => {
     if (!toast) return

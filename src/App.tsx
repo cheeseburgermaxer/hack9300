@@ -162,7 +162,8 @@ export default function App() {
     !photo && !election && !(initialReport && selectedId === initialReport.id && !isMayor) ? news.current : null
   const musicTrack = menu === 'start' ? 'main-menu'
     : newsOnScreen?.kind === 'festival' ? 'city-festival'
-      : isMayor && !photo ? 'mayor-mode'
+      // A city in trouble (low approval or a scandal brewing) gets the tense theme.
+      : isMayor && !photo ? (mayor.approval < 30 || (mayor.state?.scandal ?? 0) >= 60 ? 'city-under-pressure' : 'mayor-mode')
         : nightForMapTime(photo ? photoTime : mapTime) >= 0.6 ? 'dusk-night' : 'main-menu'
   useEffect(() => {
     if (!election) setMusicScene(musicTrack)

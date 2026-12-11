@@ -1,7 +1,19 @@
-import { TRACKS, type TrackId } from './musicCatalog'
+import { ROCK_VERSIONS, TRACKS, type MusicStyle, type TrackId } from './musicCatalog'
 
 const VOLUME_KEY = 'dobrich.music.volume'
-const AMBIENT_TRACKS = new Set<TrackId>(['main-menu', 'mayor-mode', 'dusk-night'])
+const STYLE_KEY = 'dobrich.music.style'
+// Scene music that repeats until the scene changes (results and montages play once).
+const AMBIENT_TRACKS = new Set<TrackId>([
+  'main-menu', 'mayor-mode', 'mayor-mode-rock', 'dusk-night', 'shared-city', 'city-under-pressure', 'city-under-pressure-rock', 'vote-count',
+])
+
+function savedStyle(): MusicStyle {
+  try {
+    return localStorage.getItem(STYLE_KEY) === 'rock' ? 'rock' : 'normal'
+  } catch {
+    return 'normal'
+  }
+}
 
 function savedVolume() {
   try {
@@ -20,10 +32,12 @@ interface MusicState {
   time: number
   duration: number
   volume: number
+  /** Normal or Rock: which version of a scene's music plays */
+  style: MusicStyle
 }
 
 let state: MusicState = {
-  id: 'main-menu', status: 'paused', following: true, time: 0, duration: 0, volume: savedVolume(),
+  id: 'main-menu', status: 'paused', following: true, time: 0, duration: 0, volume: savedVolume(), style: savedStyle(),
 }
 let scene: TrackId = 'main-menu'
 let audio: HTMLAudioElement | undefined
@@ -101,13 +115,32 @@ function playTrack(id: TrackId) {
   })
 }
 
+/** The track a scene plays in the chosen style. */
+const styled = (id: TrackId) => (state.style === 'rock' ? ROCK_VERSIONS[id] ?? id : id)
+
 // App-level scene changes share one player with the jukebox and respect manual selections.
 export function setMusicScene(id: TrackId) {
   if (scene === id) return
   scene = id
   if (!state.following) return
-  if (wantsPlayback) playTrack(id)
-  else update({ id, time: 0, duration: 0, status: 'paused' })
+  if (wantsPlayback) playTrack(styled(id))
+  else update({ id: styled(id), time: 0, duration: 0, status: 'paused' })
+}
+
+/** Switches between the normal and the rock soundtrack; a playing scene changes at once. */
+export function setMusicStyle(style: MusicStyle) {
+  if (state.style === style) return
+  update({ style })
+  try {
+    localStorage.setItem(STYLE_KEY, style)
+  } catch {
+    // The style applies for this session.
+  }
+  if (!state.following) return
+  const next = styled(scene)
+  if (next === state.id) return
+  if (wantsPlayback) playTrack(next)
+  else update({ id: next, time: 0, duration: 0 })
 }
 
 export function tryTitleMusic() {
@@ -118,7 +151,7 @@ export function tryTitleMusic() {
 
 // Retry a blocked title start inside a trusted click without restarting an active or paused choice.
 export function startGameMusic() {
-  if (!started && !muted && state.volume > 0) playTrack(scene)
+  if (!started && !muted && state.volume > 0) playTrack(styled(scene))
 }
 
 export function setMusicMuted(value: boolean) {
@@ -135,7 +168,7 @@ export function chooseTrack(id: TrackId) {
 export function followGameMusic() {
   started = true
   update({ following: true })
-  playTrack(scene)
+  playTrack(styled(scene))
 }
 
 export function toggleMusicPlayback() {

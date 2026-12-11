@@ -2,7 +2,7 @@ import { Bell, BellOff, CloudRain, Gauge, Languages, Music2, Pause, Presentation
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { levelName } from '../game/progress'
 import { MUSIC_CREDIT } from '../game/musicCatalog'
-import { getMusicState, startGameMusic, subscribeMusic, toggleMusicPlayback, tryTitleMusic } from '../game/musicPlayer'
+import { getMusicState, setMusicStyle, startGameMusic, subscribeMusic, toggleMusicPlayback, tryTitleMusic } from '../game/musicPlayer'
 import { playCinematic, playSound, setMuted, useMuted } from '../game/sound'
 import type { Mayor } from '../game/useMayor'
 import { useLang } from '../i18n'
@@ -65,6 +65,7 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
   const motion = useMotion()
   const [weatherFx, setWeatherFx] = useWeatherFx()
   const [graphics, setGraphics] = useGraphicsPreset()
+  const musicStyle = useSyncExternalStore(subscribeMusic, () => getMusicState().style)
   const still = motion === 'calm'
   // The cold open plays when the app opens; the menu waits behind it ("playing") and starts its own entrance as the title punches through.
   const [intro, setIntro] = useState<'playing' | 'revealing' | 'off'>(() => (mode === 'start' && !isCalm() ? 'playing' : 'off'))
@@ -351,6 +352,14 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
                   value={muted ? 'off' : 'on'}
                   onChange={(id) => changeSound(id === 'off')}
                   label={t('settingsSound')}
+                />
+              </SettingRow>
+              <SettingRow icon={Music2} label={t('musicStyle')} hint={t('musicStyleHint')}>
+                <TextToggle
+                  options={[{ id: 'normal', label: t('musicStyleNormal') }, { id: 'rock', label: t('musicStyleRock') }]}
+                  value={musicStyle}
+                  onChange={(id) => setMusicStyle(id === 'rock' ? 'rock' : 'normal')}
+                  label={t('musicStyle')}
                 />
               </SettingRow>
               <SettingRow icon={Sparkles} label={t('settingsMotion')} hint={t('settingsMotionHint')}>
