@@ -80,21 +80,21 @@ export function useGameFilms() {
           return {
             id, time: 'night', shots: [
               { center: [c.lon, c.lat], zoom: 14.2, pitch: 45, bearing: -40, hold: 1600, orbit: 10, card: true, sound: 'braam', tone: 'red', kicker: title(districtName(district)), title: w.protest },
-              { center: [c.lon, c.lat], zoom: 17.4, pitch: 76, bearing: 20, hold: 4200, orbit: 35, sound: 'drum', tone: 'red', effect: 'protest', chants: w.chants, kicker: w.protest, title: title(districtName(district)), subtitle: title('news_protest_title') },
+              { center: [c.lon, c.lat], zoom: 19.3, pitch: 78, bearing: 20, hold: 5200, orbit: 40, sound: 'drum', tone: 'red', effect: 'protest', chants: w.chants, kicker: w.protest, title: title(districtName(district)), subtitle: `„${w.chants[1]}“` },
             ],
           }
         }
         const fx = EVENT_FX[cue.event] ?? {}
         return {
           id, time: fx.time ?? 'dusk', shots: [
-            { center: CITY.center, zoom: 15, pitch: 62, bearing: -20, hold: 3200, orbit: 30, card: true, sound: 'braam', tone: fx.tone ?? 'gold', kicker: w.event, title: title(`news_${cue.event}_title`), effect: fx.effect, stamp: fx.stamp ? w.stamps[fx.stamp] : undefined },
+            { center: fx.effect === 'money' || fx.effect === 'flashes' || fx.effect === 'stamp' ? TOWN_HALL : CITY.center, zoom: fx.effect === 'fireworks' ? 16.4 : fx.effect === 'snow' || fx.effect === 'lightning' ? 18.4 : 19.1, pitch: fx.effect === 'fireworks' ? 58 : 76, bearing: -20, hold: 3800, orbit: 30, card: true, sound: 'braam', tone: fx.tone ?? 'gold', kicker: w.event, title: title(`news_${cue.event}_title`), effect: fx.effect, stamp: fx.stamp ? w.stamps[fx.stamp] : undefined },
           ],
         }
       }
       case 'scandal':
         return {
           id, time: 'night', shots: [
-            { center: TOWN_HALL, zoom: 17.6, pitch: 70, bearing: 140, hold: 3200, orbit: 25, card: true, sound: 'hit', tone: 'red', kicker: w.scandal, title: title(`news_${FALLOUT_NEWS[cue.fallout]}_title`), effect: 'stamp', stamp: w.stamps.scandal },
+            { center: TOWN_HALL, zoom: 19.2, pitch: 76, bearing: 140, hold: 3600, orbit: 25, card: true, sound: 'hit', tone: 'red', kicker: w.scandal, title: title(`news_${FALLOUT_NEWS[cue.fallout]}_title`), effect: 'stamp', stamp: w.stamps.scandal },
           ],
         }
       case 'action': {
@@ -112,7 +112,7 @@ export function useGameFilms() {
       case 'repair':
         return {
           id, time: 'day', shots: [
-            { center: [cue.lon, cue.lat], zoom: 17.6, pitch: 72, bearing: 35, hold: 2600, orbit: 30, sound: 'hit', tone: cue.urgent ? 'red' : 'gold', kicker: cue.urgent ? w.urgent : w.repair, title: title(`cat_${cue.category}`), subtitle: cue.district ? title(districtName(cue.district)) : undefined, effect: 'construction' },
+            { center: [cue.lon, cue.lat], zoom: 18.5, pitch: 70, bearing: 35, hold: 3400, orbit: 30, sound: 'hit', tone: cue.urgent ? 'red' : 'gold', kicker: cue.urgent ? w.urgent : w.repair, title: title(`cat_${cue.category}`), subtitle: cue.district ? title(districtName(cue.district)) : undefined, effect: 'construction' },
           ],
         }
       case 'repairsDone': {
@@ -120,7 +120,7 @@ export function useGameFilms() {
         if (!spots.length) return null
         return {
           id, time: 'dusk', shots: spots.map((s, i): Shot => ({
-            center: [s.lon, s.lat], zoom: 17.3, pitch: 68, bearing: -30 + i * 60, hold: 1800, orbit: 24, sound: i ? 'whoosh' : 'hit', tone: 'gold',
+            center: [s.lon, s.lat], zoom: 18.2, pitch: 62, bearing: -30 + i * 60, hold: 2200, orbit: 24, sound: i ? 'whoosh' : 'hit', tone: 'gold',
             kicker: i === 0 ? `${w.done} · ${w.finished(cue.count)}` : w.done, title: title(`cat_${s.category}`), effect: 'done',
           })),
         }

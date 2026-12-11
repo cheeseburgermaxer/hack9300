@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'react'
 import type { Map as MapLibreMap } from 'maplibre-gl'
 import { playCinematic } from '../game/sound'
 import type { MapTime } from '../map/mapTime'
 import { isCalm } from '../motion'
-import { CineEffect, type EffectKind } from './CineEffect'
+import type { EffectKind } from './CineEffect'
 import { MeetingScene, type SceneKind } from '../cinema/MeetingScene'
+
+// The real 3D rooms load Three.js only when the first meeting film plays; the layered room shows meanwhile.
+const Room3D = lazy(() => import('../cinema/three/Room3D'))
 
 // Film-style sequences over the real 3D city: the camera flies from shot to shot while title
 // cards rise in between letterbox bars, with grain, a vignette and a sound hit on every cut.
@@ -46,6 +49,8 @@ export function Cinematic({ plan, map, onDone, skipLabel }: { plan: CinematicPla
   const [index, setIndex] = useState(-1)
   const [showText, setShowText] = useState(false)
   const [scenePhase, setScenePhase] = useState<'in' | 'hold' | 'out'>('in')
+  const [rush, setRush] = useState(false)
+  const [fadeIn, setFadeIn] = useState(0)
   const done = useRef(onDone)
   done.current = onDone
 
@@ -54,13 +59,19 @@ export function Cinematic({ plan, map, onDone, skipLabel }: { plan: CinematicPla
     const timers: number[] = []
     const wait = (ms: number) => new Promise<void>((resolve) => timers.push(window.setTimeout(resolve, ms)))
     const calm = isCalm()
+    // Film props are real 3D objects on the map, at the shot's place (loaded with Three.js on first use).
+    const PROP: Partial<Record<EffectKind, import('../cinema/three/mapProps').PropKind>> = {
+      protest: 'protest', construction: 'construction', done: 'done', confetti: 'done', fireworks: 'fireworks',
+      snow: 'snow', lightning: 'lightning', money: 'money', flashes: 'flashes', stamp: 'flashes',
+    }
+    let removeProps: (() => void) | null = null
     const run = async () => {
       // Wait for the map (it may still be loading when the sequence starts).
       for (let i = 0; i < 60 && !map.current; i++) await wait(100)
       const m = map.current
       if (!m || cancelled) return done.current()
-      // Start once the 3D city is drawn (a tab that just opened may still be loading it), at most 8 s.
-      for (let i = 0; i < 80 && !cancelled && !(m.loaded() && m.getLayer('city-3d')); i++) await wait(100)
+      // Start once the 3D city layer is on the map (a tab that just opened may still be adding it), at most 2 s.
+      for (let i = 0; i < 20 && !cancelled && !m.getLayer('city-3d'); i++) await wait(100)
       const interactions = [m.dragPan, m.scrollZoom, m.dragRotate, m.keyboard, m.doubleClickZoom, m.touchZoomRotate]
       interactions.forEach((h) => h.disable())
       m.resize()
@@ -68,6 +79,9 @@ export function Cinematic({ plan, map, onDone, skipLabel }: { plan: CinematicPla
       for (let i = 0; i < plan.shots.length && !cancelled; i++) {
         const shot = plan.shots[i]
         setShowText(false)
+        setRush(false)
+        removeProps?.()
+        removeProps = null
         if (shot.scene) {
           // A room scene: a bloom of light into the room, the camera move, an iris out to black.
           setScenePhase('in')
@@ -83,10 +97,23 @@ export function Cinematic({ plan, map, onDone, skipLabel }: { plan: CinematicPla
           setShowText(false)
           setScenePhase('out')
           await wait(calm ? 100 : 850)
+          // Out of the room: the map fades back in from black.
+          setFadeIn((n) => n + 1)
           continue
         }
+        // Before a room, the camera rushes at the building with light streaking past.
+        const nextIsRoom = Boolean(plan.shots[i + 1]?.scene)
         setIndex(i)
         if (shot.sound) playCinematic(shot.sound)
+        const prop = shot.effect ? PROP[shot.effect] : undefined
+        if (prop) {
+          try {
+            const { showProps } = await import('../cinema/three/mapProps')
+            if (!cancelled) removeProps = showProps(m, prop, shot.center, shot.chants)
+          } catch {
+            // Without WebGL props the film still plays.
+          }
+        }
         if (calm) m.jumpTo({ center: shot.center, zoom: shot.zoom, pitch: shot.pitch, bearing: shot.bearing })
         else m.flyTo({ center: shot.center, zoom: shot.zoom, pitch: shot.pitch, bearing: shot.bearing, duration: i === 0 ? 2600 : FLY_MS, curve: 1.6, essential: true })
         await wait(calm ? 200 : (i === 0 ? 2600 : FLY_MS) * 0.55)
@@ -94,10 +121,16 @@ export function Cinematic({ plan, map, onDone, skipLabel }: { plan: CinematicPla
         setShowText(true)
         await wait(calm ? 0 : (i === 0 ? 2600 : FLY_MS) * 0.45)
         if (!calm && shot.orbit) m.easeTo({ bearing: shot.bearing + shot.orbit, duration: shot.hold, easing: (t) => t, essential: true })
+        if (nextIsRoom && !calm) {
+          setRush(true)
+          m.easeTo({ zoom: shot.zoom + 1.6, pitch: Math.min(80, shot.pitch + 8), duration: shot.hold + 300, easing: (t) => t * t * t, essential: true })
+        }
         // A protest keeps its drums going while the crowd marches.
         if (shot.effect === 'protest') for (let beat = 700; beat < shot.hold; beat += 700) timers.push(window.setTimeout(() => playCinematic('drum'), beat))
         await wait(shot.hold)
       }
+      removeProps?.()
+      removeProps = null
       interactions.forEach((h) => h.enable())
       if (!cancelled) {
         setShowText(false)
@@ -108,6 +141,7 @@ export function Cinematic({ plan, map, onDone, skipLabel }: { plan: CinematicPla
     void run()
     return () => {
       cancelled = true
+      removeProps?.()
       timers.forEach((t) => window.clearTimeout(t))
       const m = map.current
       if (m) [m.dragPan, m.scrollZoom, m.dragRotate, m.keyboard, m.doubleClickZoom, m.touchZoomRotate].forEach((h) => h.enable())
@@ -128,9 +162,14 @@ export function Cinematic({ plan, map, onDone, skipLabel }: { plan: CinematicPla
       <div className="cine-bar cine-bar-top" />
       <div className="cine-bar cine-bar-bottom" />
       <div className="cine-vignette" aria-hidden />
-      {shot?.scene && <MeetingScene key={`scene-${plan.id}-${index}`} kind={shot.scene} phase={scenePhase} />}
+      {rush && !shot?.scene && <div className="cine-rush" aria-hidden />}
+      {fadeIn > 0 && !shot?.scene && <div key={`fade-${fadeIn}`} className="cine-fadein" aria-hidden />}
+      {shot?.scene && (
+        <Suspense key={`scene-${plan.id}-${index}`} fallback={<MeetingScene kind={shot.scene} phase={scenePhase} />}>
+          <Room3D kind={shot.scene} phase={scenePhase} duration={shot.hold + 1800} />
+        </Suspense>
+      )}
       <div className="cine-grain" aria-hidden />
-      {shot?.effect && showText && <div key={`fx-${plan.id}-${index}`} className="cine-fx" aria-hidden><CineEffect kind={shot.effect} chants={shot.chants} stamp={shot.stamp} /></div>}
       {shot && (
         <div key={`${plan.id}-${index}`} className={`cine-text ${shot.card ? 'cine-card' : 'cine-third'} cine-${shot.tone ?? 'gold'} ${showText ? 'is-shown' : ''}`}>
           {shot.kicker && <span className="cine-kicker">{shot.kicker}</span>}
