@@ -125,6 +125,12 @@
   /* Fades into the dark behind the menu column */
   mask-image: linear-gradient(90deg, transparent 0%, transparent 34%, rgba(0, 0, 0, 0.5) 46%, #000 60%);
   animation: nx-rise 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  transition: filter 0.6s;
+}
+
+/* The wider sub-screens (guide, settings, collection) reach over the town: dim it so the text reads. */
+.nx-sub-open .nx-skyline {
+  filter: brightness(0.32) saturate(0.7);
 }
 
 .nx-skyline svg {
@@ -701,6 +707,21 @@
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--nx-dim);
+}
+
+.nx-how-replay {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(239, 233, 220, 0.08);
+}
+
+.nx-how-replay .nx-note {
+  margin: 0;
+  flex: 1 1 24ch;
 }
 
 .nx-prose {

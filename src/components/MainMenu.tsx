@@ -252,6 +252,21 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
                 </ol>
               </section>
             </div>
+            {started && state && !state.over && (
+              <div className="nx-how-replay">
+                <button
+                  type="button"
+                  className="nx-link nx-gold-link"
+                  onClick={(e) => {
+                    mayor.replayTutorial()
+                    go({ id: 'mayor', glyph: 'mayor', label: t('tutReplay'), leaves: true, run: onPlay }, e.currentTarget)
+                  }}
+                >
+                  {t('tutReplay')}
+                </button>
+                <p className="nx-note">{t('tutReplayHint')}</p>
+              </div>
+            )}
             <p className="nx-note">{t('howShortcuts')}</p>
           </SubScreen>
         )}
@@ -297,7 +312,11 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
               </SettingRow>
               <SettingRow icon={Gauge} label={t('settingsGraphics')} hint={t('settingsGraphicsHint')}>
                 <TextToggle
-                  options={[{ id: 'high', label: t('settingsGraphicsHigh') }, { id: 'low', label: t('settingsGraphicsLow') }]}
+                  options={[
+                    { id: 'max', label: t('settingsGraphicsMax') },
+                    { id: 'high', label: t('settingsGraphicsHigh') },
+                    { id: 'low', label: t('settingsGraphicsLow') },
+                  ]}
                   value={graphics}
                   onChange={(id) => setGraphics(id as GraphicsPreset)}
                   label={t('settingsGraphics')}

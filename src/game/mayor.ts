@@ -15,9 +15,11 @@ import {
   policyLevel,
   policyUpkeep,
   taxRate,
+  TUTORIAL_VERSION,
   tutorialStep,
   urgentUnlocked,
   type PolicyId,
+  type TutorialEvent,
 } from './progress'
 import { MAX_VOICES, voice, weekVoices, type Voice } from './voices'
 import { AGENDA, applyAction, clamp100, drift, MORALE_START, moraleWeeks, POWER_START, powerIncome, type ActionId } from './actions'
@@ -97,6 +99,8 @@ export interface MayorState {
   feed: Voice[]
   /** Tutorial step (index into TUTORIAL), or null when finished or skipped */
   tutorial: number | null
+  /** Which TUTORIAL the step counts in (TUTORIAL_VERSION); missing in older saves */
+  tutorialVersion?: number
   /** Suspicion 0–100: bad decisions raise it, it fades a little every week, at 100 the mayor is removed */
   scandal: number
   /** Consequences of bad decisions still on their way */
@@ -135,6 +139,22 @@ export const EMPTY_LEDGER: Ledger = { repairs: 0, actions: 0, events: 0, rewards
 
 const book = (ledger: Ledger | undefined, entry: keyof Ledger, amount: number): Ledger =>
   amount ? { ...(ledger ?? EMPTY_LEDGER), [entry]: (ledger ?? EMPTY_LEDGER)[entry] + amount } : ledger ?? EMPTY_LEDGER
+
+/**
+ * The tutorial reacts to what the player did (see progress.ts), and pays its reward into the
+ * week's ledger. Reaching the last step after level 2 is already won finishes it at once.
+ */
+export function advanceTutorial(state: MayorState, event: TutorialEvent): MayorState {
+  const first = tutorialStep(state, event)
+  const done = first.state.level >= 2 ? tutorialStep(first.state, 'level') : { state: first.state, reward: 0 }
+  const reward = first.reward + done.reward
+  return reward ? { ...done.state, ledger: book(done.state.ledger, 'rewards', reward) } : done.state
+}
+
+/** Starts the tutorial again from the first step (from "How to play"). */
+export function restartTutorial(state: MayorState): MayorState {
+  return { ...state, tutorial: 0, tutorialVersion: TUTORIAL_VERSION }
+}
 
 /** Seed of the demo term shown to the jury. */
 export const DEMO_SEED = 9300
@@ -226,6 +246,7 @@ export function newTerm(issues: Issue[], previous?: MayorState | null, seed = pr
     policies,
     feed: previous?.feed ?? [],
     tutorial: previous ? previous.tutorial : 0,
+    tutorialVersion: TUTORIAL_VERSION,
     // A fresh term starts with a clean slate, but people don't forget everything.
     scandal: Math.min(30, Math.floor((previous?.scandal ?? 0) / 3)),
     fallout: [],

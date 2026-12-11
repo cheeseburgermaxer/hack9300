@@ -28,7 +28,7 @@ import type { Issue } from '../types'
 import { approvalLevel, dueText, euro, grade, TERM_WEEKS, type Ledger, type MayorState } from './mayor'
 import { districtMoods, districtName, PROTEST_MOOD } from './districts'
 import { GOAL_MISS_POWER, GOAL_REWARDS, type Goal } from './goals'
-import { LEVELS, levelName, policySlots } from './progress'
+import { LEVELS, levelName, policySlots, TUTORIAL } from './progress'
 import { setMuted, useMuted } from './sound'
 import { AGENDA } from './actions'
 import { AgendaDots, CityMeters } from './Meters'
@@ -257,12 +257,15 @@ function LedgerLine({ ledger }: { ledger: Ledger }) {
   )
 }
 
-/** The districts of Dobrich, the unhappiest first; a click opens a district's loudest report. */
-/** Repairs underway, soonest first: two rows, the rest behind "More". */
+/**
+ * Repairs underway, soonest first: two rows, the rest behind "More". While the tutorial points at
+ * this list, it shows them all, so the repair just started is there.
+ */
 function WorksList({ works, state, onPickIssue }: { works: { work: MayorState['works'][number]; issue: Issue }[]; state: MayorState; onPickIssue: (issue: Issue) => void }) {
   const { t, tf, issueTitle } = useLang()
   const [all, setAll] = useState(false)
-  const shown = all ? works : works.slice(0, 2)
+  const explained = state.tutorial !== null && TUTORIAL[state.tutorial]?.hint === 'works'
+  const shown = all || explained ? works : works.slice(0, 2)
   return (
     <>
       <ul className="works-list">
@@ -276,7 +279,7 @@ function WorksList({ works, state, onPickIssue }: { works: { work: MayorState['w
           </li>
         ))}
       </ul>
-      {works.length > 2 && (
+      {works.length > 2 && !explained && (
         <button type="button" className="link-btn district-toggle small" onClick={() => setAll(!all)} aria-expanded={all}>
           {all ? t('districtShowLess') : tf('moreCount', { n: works.length - 2 })}
         </button>
@@ -285,6 +288,7 @@ function WorksList({ works, state, onPickIssue }: { works: { work: MayorState['w
   )
 }
 
+/** The districts of Dobrich, the unhappiest first; a click opens a district's loudest report. */
 function Districts({ issues, onPickIssue }: { issues: Issue[]; onPickIssue: (issue: Issue) => void }) {
   const { t, tf } = useLang()
   const [all, setAll] = useState(false)

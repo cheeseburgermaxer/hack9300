@@ -4,7 +4,7 @@ import { CATEGORIES, STATUS_COLORS } from '../config'
 import { reportLinkHash } from '../data/reportLink'
 import { nearestNamedPlace, placeName, roundMeters } from '../geo'
 import { dueText, euro, repairDueWeek, repairPrice, TERM_WEEKS } from '../game/mayor'
-import { TUTORIAL, urgentUnlocked } from '../game/progress'
+import { tutorialReward, urgentUnlocked } from '../game/progress'
 import { districtName, districtOf } from '../game/districts'
 import { goalCounts } from '../game/goals'
 import type { Mayor } from '../game/useMayor'
@@ -326,8 +326,7 @@ function RepairBox({ issue, mayor, onRepair }: { issue: Issue; mayor: Mayor; onR
   }
 
   // While the tutorial waits for the first repair, starting one also pays its reward.
-  const tutorStep = state.tutorial === null ? undefined : TUTORIAL[state.tutorial]
-  const tutorReward = tutorStep?.event === 'repair' ? tutorStep.reward : 0
+  const tutorReward = tutorialReward(state.tutorial, 'repair')
   // "Finished at the end of week 3": the same calendar the week report uses
   const finishText = (due: number) => (due > TERM_WEEKS ? t('dueNextTerm') : tf('plannedWeek', { week: due }))
   const sharedReason = state.over ? 'termOver' : repairPrice(issue, false, state.policies) > state.budget ? 'notEnoughMoney' : null

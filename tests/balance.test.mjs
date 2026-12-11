@@ -33,6 +33,47 @@ test('the jury demo term repeats: same seed and choices give the same week', asy
   assert.equal(M.newTerm(SEED_ISSUES, state).seed, M.DEMO_SEED)
 })
 
+test('the tutorial explains each part of the screen, and a player who goes ahead skips the explanations', async () => {
+  const M = await import('../src/game/mayor.ts')
+  const P = await import('../src/game/progress.ts')
+  const { SEED_ISSUES } = await import('../src/data/seedIssues.ts')
+  const start = M.newTerm(SEED_ISSUES, null)
+  const hint = (state) => P.TUTORIAL[state.tutorial]?.hint ?? null
+  assert.equal(hint(start), 'goal')
+  // Doing the wrong thing changes nothing.
+  assert.equal(M.advanceTutorial(start, 'week'), start)
+  // "Next" walks through an explanation; acting jumps over it.
+  assert.equal(hint(M.advanceTutorial(start, 'next')), 'select')
+  const selected = M.advanceTutorial(start, 'select')
+  assert.equal(hint(selected), 'repair')
+  const repaired = M.advanceTutorial(selected, 'repair')
+  assert.equal(hint(repaired), 'works')
+  assert.equal(repaired.budget, start.budget + 300)
+  assert.equal(repaired.ledger.rewards, 300)
+  assert.equal(P.tutorialReward(selected.tutorial, 'repair'), 300)
+  assert.equal(P.tutorialReward(start.tutorial, 'repair'), 0)
+  const week = M.advanceTutorial(repaired, 'week')
+  assert.equal(hint(week), 'meters')
+  // Level 2 never skips the last explanation, but "Next" finishes at once once it is won.
+  assert.equal(M.advanceTutorial({ ...week, level: 2 }, 'level').tutorial, week.tutorial)
+  const done = M.advanceTutorial({ ...week, level: 2 }, 'next')
+  assert.equal(done.tutorial, null)
+  assert.equal(done.budget, week.budget + 1_000)
+  assert.equal(hint(M.advanceTutorial({ ...week, level: 1 }, 'next')), 'level')
+  // Replaying starts from the first step.
+  assert.equal(hint(M.restartTutorial({ ...start, tutorial: null })), 'goal')
+})
+
+test('saved games from the four-step tutorial keep their place', async () => {
+  const P = await import('../src/game/progress.ts')
+  const hint = (step) => (step === null ? null : P.TUTORIAL[step].hint)
+  assert.deepEqual([0, 1, 2, 3].map((step) => hint(P.loadTutorialStep(step, undefined))), ['goal', 'repair', 'week', 'level'])
+  assert.equal(hint(P.loadTutorialStep(3, P.TUTORIAL_VERSION)), 'works')
+  assert.equal(P.loadTutorialStep(4, undefined), null)
+  assert.equal(P.loadTutorialStep(null, P.TUTORIAL_VERSION), null)
+  assert.equal(P.loadTutorialStep(-1, P.TUTORIAL_VERSION), null)
+})
+
 test('after the tutorial the advisor points at the most urgent thing', async () => {
   const M = await import('../src/game/mayor.ts')
   const { adviceFor } = await import('../src/game/advice.ts')

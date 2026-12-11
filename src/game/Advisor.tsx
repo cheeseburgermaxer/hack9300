@@ -1,16 +1,29 @@
-import { ChevronDown, Gift, Lightbulb, X } from 'lucide-react'
+import { ArrowRight, Briefcase, ChevronDown, Gift, Lightbulb, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useLang, type TKey } from '../i18n'
+import { useMotion } from '../motion'
 import type { Issue } from '../types'
 import { districtName } from './districts'
 import { adviceFor, type Tip } from './advice'
 import { euro } from './mayor'
-import { TUTORIAL } from './progress'
+import { TUTORIAL, type TutorialHint } from './progress'
 import type { Mayor } from './useMayor'
+
+/** Where each step's part of the screen is, so it can be scrolled into view (the panels scroll). */
+const HINT_TARGET: Record<TutorialHint, string> = {
+  goal: '.mayor-stats',
+  select: '.issue-row.is-suggested',
+  repair: '.btn-standard',
+  works: '.works-list',
+  week: '.end-week-btn',
+  meters: '.city-meters',
+  level: '.milestone',
+}
 
 /**
  * The first-time tutorial: the mayor's advisor explains one step at a time.
- * The part of the screen the step talks about pulses (CSS, via body[data-tutorial]).
+ * The part of the screen the step talks about pulses (CSS, via body[data-tutorial]) and is
+ * scrolled into view. Explanations wait for "Next"; the other steps wait for the player to act.
  */
 export function Advisor({ mayor, issues, onFirstReport, onPolicies, onActions, onPickIssue }: {
   mayor: Mayor
@@ -21,26 +34,35 @@ export function Advisor({ mayor, issues, onFirstReport, onPolicies, onActions, o
   onPickIssue: (issue: Issue) => void
 }) {
   const { t, tf, lang } = useLang()
+  const motion = useMotion()
   const state = mayor.state
   const step = state && !state.over ? state.tutorial : null
-  // Phones: after the first step the advisor folds to one line until tapped.
+  const current = step === null ? undefined : TUTORIAL[step]
+  const explains = current?.event === 'next'
+  // Phones: steps that wait for the player fold to one line until tapped; explanations stay open.
   const [unfolded, setUnfolded] = useState<number | null>(null)
-  const folded = step !== null && step > 0 && unfolded !== step
+  const folded = step !== null && step > 0 && !explains && unfolded !== step
 
+  const hint = current?.hint
   useEffect(() => {
-    if (step === null) return
-    document.body.dataset.tutorial = TUTORIAL[step].event
+    if (!hint) return
+    document.body.dataset.tutorial = hint
+    // After the panels have updated, bring the part of the screen this step is about into view.
+    const frame = requestAnimationFrame(() => {
+      document.querySelector(HINT_TARGET[hint])?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: motion === 'calm' ? 'auto' : 'smooth' })
+    })
     return () => {
+      cancelAnimationFrame(frame)
       delete document.body.dataset.tutorial
     }
-  }, [step])
+  }, [hint, motion])
 
-  if (step === null) {
+  if (step === null || !current) {
     return state ? <AdvisorTip key={`${state.term}:${state.week}`} tip={adviceFor(state, issues)} issues={issues} onPolicies={onPolicies} onActions={onActions} onPickIssue={onPickIssue} /> : null
   }
-  const { reward } = TUTORIAL[step]
+  const { reward } = current
   return (
-    <aside className={`advisor ${folded ? 'is-folded' : ''}`} aria-label={t('tutAdvisor')}>
+    <aside key={step} className={`advisor ${folded ? 'is-folded' : ''}`} aria-label={t('tutAdvisor')}>
       <span className="advisor-avatar" aria-hidden>{lang === 'bg' ? 'В' : 'V'}</span>
       <div className="advisor-body">
         <p className="advisor-name">
@@ -48,10 +70,11 @@ export function Advisor({ mayor, issues, onFirstReport, onPolicies, onActions, o
           <span>{tf('tutStep', { n: step + 1, total: TUTORIAL.length })}</span>
         </p>
         <p className="advisor-text" aria-live="polite">
+          <b className="advisor-full advisor-heading">{t(`tutShort_${step}` as TKey)}</b>
           <span className="advisor-full">{t(`tut_${step}` as TKey)}</span>
           <span className="advisor-short">{t(`tutShort_${step}` as TKey)}</span>
         </p>
-        {step > 0 && (
+        {step > 0 && !explains && (
           <button
             type="button"
             className="advisor-unfold"
@@ -62,8 +85,22 @@ export function Advisor({ mayor, issues, onFirstReport, onPolicies, onActions, o
             <ChevronDown size={18} aria-hidden />
           </button>
         )}
-        {step === 0 && onFirstReport && (
-          <button type="button" className="btn btn-small btn-gold" onClick={onFirstReport}>{t('firstMayorReport')}</button>
+        {(explains || (hint === 'select' && onFirstReport)) && (
+          <div className="advisor-actions">
+            {explains && (
+              <button type="button" className="btn btn-small btn-gold" onClick={() => mayor.tutorial('next')}>
+                {t('tutNext')} <ArrowRight size={14} aria-hidden />
+              </button>
+            )}
+            {hint === 'meters' && (
+              <button type="button" className="btn btn-small" onClick={onActions}>
+                <Briefcase size={14} aria-hidden /> {t('mayorActions')}
+              </button>
+            )}
+            {hint === 'select' && onFirstReport && (
+              <button type="button" className="btn btn-small btn-gold" onClick={onFirstReport}>{t('firstMayorReport')}</button>
+            )}
+          </div>
         )}
         <div className="advisor-foot">
           <span className="advisor-dots" aria-hidden>

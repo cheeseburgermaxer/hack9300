@@ -25,6 +25,7 @@ import { PoliciesDialog } from './game/PoliciesDialog'
 import { setMusicScene, startGameMusic } from './game/musicPlayer'
 import { useWeekClock } from './game/useWeekClock'
 import { useMayor } from './game/useMayor'
+import { TUTORIAL } from './game/progress'
 import placesData from './data/places.json'
 import { isInsideCity, type LatLon } from './geo'
 import { useWeather } from './hooks/useWeather'
@@ -575,8 +576,9 @@ export default function App() {
     }
     return first
   }, [isMayor, issues])
-  // While the tutorial asks to pick a report, the list and the map both point at this one.
-  const suggestedId = isMayor && mayor.state?.tutorial === 0 && !mayor.state.over ? firstMayorIssue?.id ?? null : null
+  // While the tutorial leads up to picking a report, the list and the map both point at this one.
+  const tutorialHint = mayor.state && !mayor.state.over && mayor.state.tutorial !== null ? TUTORIAL[mayor.state.tutorial]?.hint : undefined
+  const suggestedId = isMayor && (tutorialHint === 'goal' || tutorialHint === 'select') ? firstMayorIssue?.id ?? null : null
 
   return (
     <>

@@ -96,21 +96,53 @@ export const fewer = (policies: PolicyId[], category: IssueCategory) =>
 
 // ---------- Tutorial ----------
 
-export type TutorialEvent = 'select' | 'repair' | 'week' | 'level'
+/** What the player does to finish a step; "next" is the advisor's Next button. */
+export type TutorialEvent = 'select' | 'repair' | 'week' | 'level' | 'next'
+/** The part of the screen a step talks about: it pulses (CSS, body[data-tutorial]) and scrolls into view. */
+export type TutorialHint = 'goal' | 'select' | 'repair' | 'works' | 'week' | 'meters' | 'level'
 
-/** The four first steps, in order. `target` is the CSS hook that pulses on screen. */
-export const TUTORIAL: { event: TutorialEvent; reward: number }[] = [
-  { event: 'select', reward: 0 },
-  { event: 'repair', reward: 300 },
-  { event: 'week', reward: 500 },
-  { event: 'level', reward: 1_000 },
+/**
+ * The first steps, in order. Explanations (event "next") sit between the things to do, so each
+ * new part of the screen is introduced right when it starts to matter.
+ */
+export const TUTORIAL: { hint: TutorialHint; event: TutorialEvent; reward: number }[] = [
+  { hint: 'goal', event: 'next', reward: 0 },
+  { hint: 'select', event: 'select', reward: 0 },
+  { hint: 'repair', event: 'repair', reward: 300 },
+  { hint: 'works', event: 'next', reward: 0 },
+  { hint: 'week', event: 'week', reward: 500 },
+  { hint: 'meters', event: 'next', reward: 0 },
+  { hint: 'level', event: 'level', reward: 1_000 },
 ]
 
-/** Moves the tutorial on when `event` is the step it waits for. Returns the reward paid (0 if none). */
+/** The reward `event` would pay now (0 if the tutorial is not waiting for it). */
+export function tutorialReward(tutorial: number | null, event: TutorialEvent) {
+  return tutorialStep({ tutorial, budget: 0 }, event).reward
+}
+
+/** Saves from before version 2 count steps in the old four-step tutorial. */
+export const TUTORIAL_VERSION = 2
+const FROM_VERSION_1 = [0, 2, 4, 6]
+
+/** The step a saved game is on, in today's tutorial. */
+export function loadTutorialStep(step: unknown, version: unknown): number | null {
+  if (typeof step !== 'number' || !Number.isSafeInteger(step) || step < 0) return null
+  const now = version === TUTORIAL_VERSION ? step : FROM_VERSION_1[step]
+  return now !== undefined && now < TUTORIAL.length ? now : null
+}
+
+/**
+ * Moves the tutorial on when `event` is the step it waits for. Returns the reward paid (0 if none).
+ * A player who goes ahead and does the next thing skips the explanations in between. Reaching a
+ * level is not something the player does, so it never skips them.
+ */
 export function tutorialStep<T extends { tutorial: number | null; budget: number }>(state: T, event: TutorialEvent): { state: T; reward: number } {
-  const step = state.tutorial === null ? undefined : TUTORIAL[state.tutorial]
+  if (state.tutorial === null) return { state, reward: 0 }
+  let at = state.tutorial
+  if (event !== 'next' && event !== 'level') while (TUTORIAL[at]?.event === 'next') at++
+  const step = TUTORIAL[at]
   if (!step || step.event !== event) return { state, reward: 0 }
-  const next = state.tutorial! + 1
+  const next = at + 1
   return {
     state: { ...state, tutorial: next < TUTORIAL.length ? next : null, budget: state.budget + step.reward },
     reward: step.reward,

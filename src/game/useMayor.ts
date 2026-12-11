@@ -4,6 +4,7 @@ import type { TKey } from '../i18n'
 import type { NewsItem } from '../news/news'
 import type { Issue, Place } from '../types'
 import {
+  advanceTutorial,
   applyChoice,
   approval,
   choiceCost,
@@ -19,6 +20,7 @@ import {
   newTerm,
   planWeek,
   randomFor,
+  restartTutorial,
   startRepair,
   takeAction,
   TERM_WEEKS,
@@ -32,7 +34,7 @@ import {
 import { isDistrictId } from './districts'
 import { isGoalKind, type Goal } from './goals'
 import { CATEGORIES } from '../config'
-import { isPolicyId, levelFor, MAX_LEVEL, policyLevel, policySlots, TUTORIAL, tutorialStep, urgentUnlocked, type PolicyId, type TutorialEvent } from './progress'
+import { isPolicyId, levelFor, loadTutorialStep, MAX_LEVEL, policyLevel, policySlots, TUTORIAL_VERSION, urgentUnlocked, type PolicyId, type TutorialEvent } from './progress'
 import { playSound } from './sound'
 import { ACTIONS, actionProblem, AGENDA, isActionId, MORALE_START, POWER_START, type ActionId } from './actions'
 import { NAMES, type Voice } from './voices'
@@ -79,7 +81,8 @@ function load(): MayorState | null {
       repairsDone,
       policies,
       feed: Array.isArray(raw.feed) ? raw.feed.filter(isVoice).slice(0, 30) : [],
-      tutorial: isCount(raw.tutorial) && raw.tutorial < TUTORIAL.length ? raw.tutorial : null,
+      tutorial: loadTutorialStep(raw.tutorial, raw.tutorialVersion),
+      tutorialVersion: TUTORIAL_VERSION,
       scandal: isCount(raw.scandal) ? Math.min(raw.scandal, SCANDAL_MAX) : 0,
       fallout: Array.isArray(raw.fallout)
         ? raw.fallout.filter((f) => f && isFalloutKind(f.kind) && isCount(f.due, 1)).slice(0, 20)
@@ -314,15 +317,22 @@ export function useMayor(
   const tutorial = useCallback((event: TutorialEvent) => {
     const current = stateRef.current
     if (!active || !current) return
-    const { state: stepped } = tutorialStep(current, event)
+    const stepped = advanceTutorial(current, event)
     if (stepped === current) return
-    playSound('success')
+    playSound(event === 'next' ? 'click' : 'success')
     save(withGoal(stepped, store.getAll()))
-  }, [active, save])
+    if (stepped.tutorial === null) onError('tutorialDone')
+  }, [active, onError, save])
 
   const skipTutorial = useCallback(() => {
     const current = stateRef.current
     if (current && current.tutorial !== null) save(withGoal({ ...current, tutorial: null }, store.getAll()))
+  }, [save])
+
+  /** "How to play" can start the tutorial again in a running term. */
+  const replayTutorial = useCallback(() => {
+    const current = stateRef.current
+    if (current && !current.over) save(restartTutorial(current))
   }, [save])
 
   /** A choice from a news pop-up: "newTerm", or "<event>:<a|b>". */
@@ -401,6 +411,7 @@ export function useMayor(
     act,
     tutorial,
     skipTutorial,
+    replayTutorial,
     choiceReason: (choice: string, storyId: string) => choiceProblem(state, active, choice, storyId),
     openPending: () => {
       const pending = stateRef.current?.pending
