@@ -14,9 +14,9 @@ import type { CityLayer, CityBuildingInfo } from './city3d/CityLayer'
 import { nightForMapTime, sunForMapTime, type MapTime } from './mapTime'
 import { IssueBeacons } from './IssueBeacons'
 import { startAmbience, type Ambience } from './ambience'
-import { addGround, setGroundVisible } from './ground'
+import { addGround, redrawGround, setGroundVisible } from './ground'
 import { addShadowLayer, SHADOW_LAYER, updateShadows } from './shadows'
-import { graphicsSettings, subscribeGraphics } from './graphics'
+import { graphicsSettings, subscribeGraphics, useGraphicsPreset } from './graphics'
 import { createBaseStyle, createLocalStyle, labelField, landmarkField, roadOpacity, satellitePaint } from './mapStyle'
 
 // Vite needs the map's background worker file to be given explicitly.
@@ -167,6 +167,9 @@ export function CityMap(props: CityMapProps) {
   const [baseReady, setBaseReady] = useState(false)
   const [detailStatus, setDetailStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [satellite, setSatellite] = useState(readSatellite)
+  // A new texture resolution (the Max graphics preset) rebuilds the 3D city.
+  const [graphicsPreset] = useGraphicsPreset()
+  const textureScale = graphicsSettings(graphicsPreset).textureScale
   const satelliteRef = useRef(satellite)
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
@@ -226,12 +229,14 @@ export function CityMap(props: CityMapProps) {
     }
     mapRef.current = map
     mapHandle.current = map
-    // A new graphics preset applies at once: canvas resolution, street names and satellite photos.
+    // A new graphics preset applies at once: canvas resolution, street names, ground patterns and
+    // satellite photos. The building textures are repainted by the 3D city effect below.
     const applyGraphics = () => {
       const graphics = graphicsSettings()
       if (map.getPixelRatio() !== graphics.pixelRatio) map.setPixelRatio(graphics.pixelRatio)
       if (!readyRef.current) return
       if (map.getLayer('road-labels')) map.setLayoutProperty('road-labels', 'symbol-spacing', graphics.streetNameSpacing)
+      redrawGround(map)
       const style = map.getStyle()
       const photos = style.sources.satellite
       const index = style.layers.findIndex((layer) => layer.id === 'satellite')
@@ -723,9 +728,9 @@ export function CityMap(props: CityMapProps) {
       }
       cityRef.current = null
     }
-    // syncAll reads the latest values from refs.
+    // syncAll reads the latest values from refs; CityLayer reads the texture scale from the graphics settings.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.detailed])
+  }, [props.detailed, textureScale])
 
   useEffect(() => {
     satelliteRef.current = satellite

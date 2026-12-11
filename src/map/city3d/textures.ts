@@ -1,7 +1,10 @@
 // Facade and roof textures drawn on a canvas (no image files).
-// Each facade texture is 4 bays wide and 2 floors tall at about 2.3 cm per pixel. Its alpha channel says
-// what each pixel is: 255 = wall (takes the building's paint colour), 128 = frames, doors, metal
-// (kept as drawn), 0 = window glass (gets sky reflections and lights at night).
+// Each facade texture is 4 bays wide and 2 floors tall at about 2.3 cm per pixel (1.2 cm at scale 2,
+// the Max graphics preset). Its alpha channel says what each pixel is: 255 = wall (takes the
+// building's paint colour), 128 = frames, doors, metal (kept as drawn), 0 = window glass (gets sky
+// reflections and lights at night).
+// Drawing code works in the 512 px layout below; `scale` only sharpens the canvas it lands on.
+// Each layer is drawn on its own, so several workers can share them (see prepareCity.ts).
 
 import { F, FACADE_COUNT, R, ROOF_COUNT, TEXTURE_SIZE } from './styles'
 
@@ -11,32 +14,50 @@ const BAY = W / 4
 const FLOOR = H / 2
 
 type Rand = () => number
+/**
+ * Park–Miller: s = s * 16807 mod (2^31 - 1). Schrage's method gives the same numbers in integer
+ * arithmetic; a floating-point `%` here is a runtime call and was most of the texture time.
+ */
 function rng(seed: number): Rand {
   let s = seed % 2147483647 || 1
-  return () => ((s = (s * 16807) % 2147483647) / 2147483647)
+  return () => {
+    const hi = (s / 127773) | 0
+    s = 16807 * (s - hi * 127773) - 2836 * hi
+    if (s < 0) s += 2147483647
+    return s / 2147483647
+  }
 }
 
 /** Draws colour and the mask (what each pixel is) side by side. */
 class Painter {
   readonly c: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
   readonly m: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
+  /** Size in layout pixels, which the drawing code uses */
   readonly w: number
   readonly h: number
+  /** Size of the image in texels */
+  readonly pw: number
+  readonly ph: number
   readonly rand: Rand
-  constructor(w: number, h: number, rand: Rand) {
+  constructor(w: number, h: number, rand: Rand, scale: number) {
     this.w = w
     this.h = h
+    this.pw = w * scale
+    this.ph = h * scale
     this.rand = rand
     const make = () => {
+      let context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null
       if (typeof document === 'undefined') {
-        const context = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })
-        if (!context) throw new Error('Texture canvas unavailable')
-        return context
+        context = new OffscreenCanvas(this.pw, this.ph).getContext('2d', { willReadFrequently: true })
+      } else {
+        const canvas = document.createElement('canvas')
+        canvas.width = this.pw
+        canvas.height = this.ph
+        context = canvas.getContext('2d', { willReadFrequently: true })
       }
-      const canvas = document.createElement('canvas')
-      canvas.width = w
-      canvas.height = h
-      return canvas.getContext('2d', { willReadFrequently: true })!
+      if (!context) throw new Error('Texture canvas unavailable')
+      context.setTransform(scale, 0, 0, scale, 0, 0)
+      return context
     }
     this.c = make()
     this.m = make()
@@ -61,8 +82,10 @@ class Painter {
     return g
   }
   /** Turns colour + mask into one RGBA image, with plaster grain and weathering on the walls. */
+  // This loop touches every texel (4 million at scale 1, 16 million at scale 2), so it avoids
+  // function calls per texel: the grain comes from an inline xorshift seeded by the painter's rand.
   finish(grain: number, stains = 0): Uint8Array {
-    const { w, h, rand } = this
+    const { pw: w, ph: h, rand } = this
     const col = this.c.getImageData(0, 0, w, h).data
     const msk = this.m.getImageData(0, 0, w, h).data
     const out = new Uint8Array(w * h * 4)
@@ -78,30 +101,35 @@ class Painter {
       columns[x] = ix
       horizontalMix[x] = fx - ix
     }
+    const blotRow = new Float64Array(gw)
+    // Grain: uniform in [-grain / 2, grain / 2), weaker on frames and glass.
+    const wallGrain = grain / 4294967296
+    const detailGrain = wallGrain * 0.4
+    let noise = (rand() * 4294967295) | 0 || 1
     for (let y = 0; y < h; y++) {
       const fy = (y / h) * (gh - 1)
       const iy = Math.min(gh - 2, Math.floor(fy))
       const ty = fy - iy
-      const row = iy * gw
+      for (let k = 0; k < gw; k++) blotRow[k] = blot[iy * gw + k] * (1 - ty) + blot[(iy + 1) * gw + k] * ty
       // Rain streaks: a little darker below window sills, and towards the bottom.
-      for (let x = 0; x < w; x++) {
-        const i = (y * w + x) * 4
+      for (let x = 0, i = y * w * 4; x < w; x++, i += 4) {
+        noise ^= noise << 13
+        noise ^= noise >>> 17
+        noise ^= noise << 5
         const mask = msk[i]
         const wall = mask > 200
-        const n = (rand() - 0.5) * grain * (wall ? 1 : 0.4)
-        let s = 0
+        let f = 1 + noise * (wall ? wallGrain : detailGrain)
         if (wall && stains) {
-          const at = row + columns[x]
+          const at = columns[x]
           const tx = horizontalMix[x]
-          const a = blot[at], b = blot[at + 1], c = blot[at + gw], d = blot[at + gw + 1]
-          const shade = (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty
-          s = (shade - 0.5) * stains
+          f += (blotRow[at] * (1 - tx) + blotRow[at + 1] * tx - 0.5) * stains
         }
-        const f = 1 + n + s
-        out[i] = Math.max(0, Math.min(255, col[i] * f))
-        out[i + 1] = Math.max(0, Math.min(255, col[i + 1] * f))
-        out[i + 2] = Math.max(0, Math.min(255, col[i + 2] * f))
-        out[i + 3] = mask > 200 ? 255 : mask > 60 ? 128 : 0
+        // f stays positive (grain and stains are small), so only the top needs clamping.
+        const r = col[i] * f, g = col[i + 1] * f, b = col[i + 2] * f
+        out[i] = r > 255 ? 255 : r
+        out[i + 1] = g > 255 ? 255 : g
+        out[i + 2] = b > 255 ? 255 : b
+        out[i + 3] = wall ? 255 : mask > 60 ? 128 : 0
       }
     }
     return out
@@ -718,15 +746,62 @@ function corrugated(p: Painter) {
 }
 
 export interface TextureImages {
-  facades: Uint8Array // FACADE_COUNT layers of W x H
+  /** FACADE_COUNT layers of facadeSize */
+  facades: Uint8Array[]
   facadeSize: [number, number]
-  roofs: Uint8Array // ROOF_COUNT layers of S x S
+  /** ROOF_COUNT layers of roofSize × roofSize */
+  roofs: Uint8Array[]
   roofSize: number
 }
 
-/** Draws all textures. Takes a few tens of milliseconds. */
-export function drawTextures(): TextureImages {
-  const facades = new Uint8Array(W * H * 4 * FACADE_COUNT)
+export type TextureKind = 'facade' | 'roof'
+
+/** One layer of a texture array: a facade or a roof */
+export interface TextureJob {
+  kind: TextureKind
+  index: number
+}
+
+export function textureSizes(scale: number) {
+  return { facadeSize: [W * scale, H * scale] as [number, number], roofSize: TEXTURE_SIZE * scale }
+}
+
+/** Every layer, the biggest first, with its relative cost (texels at scale 1) */
+export function textureJobs(): (TextureJob & { cost: number })[] {
+  const roofs = Array.from({ length: ROOF_COUNT }, (_, index) => ({ kind: 'roof' as const, index, cost: TEXTURE_SIZE * TEXTURE_SIZE }))
+  const facades = Array.from({ length: FACADE_COUNT }, (_, index) => ({ kind: 'facade' as const, index, cost: W * H }))
+  return [...roofs, ...facades]
+}
+
+/**
+ * Draws all textures on this thread. At scale 1 this takes about a quarter of a second,
+ * so the map normally gets them from workers instead (prepareCity.ts).
+ */
+export function drawTextures(scale = 1): TextureImages {
+  return {
+    ...textureSizes(scale),
+    facades: Array.from({ length: FACADE_COUNT }, (_, i) => drawTextureLayer({ kind: 'facade', index: i }, scale)),
+    roofs: Array.from({ length: ROOF_COUNT }, (_, i) => drawTextureLayer({ kind: 'roof', index: i }, scale)),
+  }
+}
+
+/** Draws one layer: RGBA, facades W × H and roofs TEXTURE_SIZE square, times scale. */
+export function drawTextureLayer({ kind, index: i }: TextureJob, scale: number): Uint8Array {
+  if (kind === 'roof') {
+    const S = TEXTURE_SIZE
+    const roofDraw: Record<number, (p: Painter) => void> = {
+      [R.clay]: (p) => clayTiles(p, false),
+      [R.clayOld]: (p) => clayTiles(p, true),
+      [R.metal]: standingSeam,
+      [R.membrane]: membrane,
+      [R.bitumen]: bitumen,
+      [R.gravel]: gravel,
+      [R.corrugated]: corrugated,
+    }
+    const p = new Painter(S, S, rng(5000 + i * 131), scale)
+    roofDraw[i](p)
+    return p.finish(i === R.gravel ? 0.04 : 0.06, i === R.membrane || i === R.bitumen ? 0.2 : 0.1)
+  }
   const draw: Record<number, (p: Painter) => void> = {
     [F.panel]: (p) => panelBlock(p, false),
     [F.panelNew]: (p) => panelBlock(p, true),
@@ -749,27 +824,8 @@ export function drawTextures(): TextureImages {
     [F.panel]: [0.07, 0.16], [F.houseOld]: [0.09, 0.22], [F.shed]: [0.1, 0.25], [F.industrial]: [0.06, 0.18], [F.metal]: [0.03, 0.12],
     [F.glass]: [0.02, 0], [F.office]: [0.03, 0.05], [F.modern]: [0.03, 0.06], [F.panelNew]: [0.035, 0.08],
   }
-  for (let i = 0; i < FACADE_COUNT; i++) {
-    const p = new Painter(W, H, rng(1000 + i * 77))
-    draw[i](p)
-    const [g, s] = grain[i] ?? [0.05, 0.12]
-    facades.set(p.finish(g, s), i * W * H * 4)
-  }
-  const S = TEXTURE_SIZE
-  const roofs = new Uint8Array(S * S * 4 * ROOF_COUNT)
-  const roofDraw: Record<number, (p: Painter) => void> = {
-    [R.clay]: (p) => clayTiles(p, false),
-    [R.clayOld]: (p) => clayTiles(p, true),
-    [R.metal]: standingSeam,
-    [R.membrane]: membrane,
-    [R.bitumen]: bitumen,
-    [R.gravel]: gravel,
-    [R.corrugated]: corrugated,
-  }
-  for (let i = 0; i < ROOF_COUNT; i++) {
-    const p = new Painter(S, S, rng(5000 + i * 131))
-    roofDraw[i](p)
-    roofs.set(p.finish(i === R.gravel ? 0.04 : 0.06, i === R.membrane || i === R.bitumen ? 0.2 : 0.1), i * S * S * 4)
-  }
-  return { facades, facadeSize: [W, H], roofs, roofSize: S }
+  const p = new Painter(W, H, rng(1000 + i * 77), scale)
+  draw[i](p)
+  const [g, s] = grain[i] ?? [0.05, 0.12]
+  return p.finish(g, s)
 }

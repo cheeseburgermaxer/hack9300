@@ -6,8 +6,14 @@ import { useSyncExternalStore } from 'react'
 //  · the 256 px satellite photos are treated as 320 px, so a zoomed-out, tilted view loads the next
 //    zoom down (~55 photos instead of ~185); from zoom 17.3 in the sharpest photos are still used;
 //  · street names along a line, re-laid out on the CPU every frame in a tilted view, repeat less often.
+// Max is for strong graphics cards, and costs more GPU time and memory than High:
+//  · the map is drawn at 1.5× the screen resolution (at least 2×, at most 3×) and scaled down, which
+//    smooths the edges of the 3D buildings and the shimmer of their windows;
+//  · building textures are painted at twice the resolution (1024 px), with 16× anisotropic filtering;
+//  · satellite photos are treated as 192 px, so the sharper zoom level loads a little sooner;
+//  · grass, asphalt and paving are drawn at twice the resolution.
 
-export type GraphicsPreset = 'high' | 'low'
+export type GraphicsPreset = 'max' | 'high' | 'low'
 
 const KEY = 'dobrich.graphics'
 const listeners = new Set<() => void>()
@@ -15,7 +21,8 @@ let preset = readPreset()
 
 function readPreset(): GraphicsPreset {
   try {
-    return localStorage.getItem(KEY) === 'low' ? 'low' : 'high'
+    const stored = localStorage.getItem(KEY)
+    return stored === 'low' || stored === 'max' ? stored : 'high'
   } catch {
     return 'high'
   }
@@ -48,11 +55,17 @@ export interface GraphicsSettings {
   satelliteTileSize: number
   /** Distance between repeats of a street name, in pixels */
   streetNameSpacing: number
+  /** Resolution of the building textures: 1 = 512 px, 2 = 1024 px */
+  textureScale: number
+  /** Most anisotropic filtering samples for the building textures */
+  anisotropy: number
+  /** Resolution of the grass, asphalt and paving patterns */
+  groundScale: number
 }
 
-export function graphicsSettings(): GraphicsSettings {
+export function graphicsSettings(of: GraphicsPreset = preset): GraphicsSettings {
   const screen = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1
-  return preset === 'low'
-    ? { pixelRatio: Math.min(screen, 1) * 0.8, satelliteTileSize: 320, streetNameSpacing: 420 }
-    : { pixelRatio: screen, satelliteTileSize: 256, streetNameSpacing: 250 }
+  if (of === 'low') return { pixelRatio: Math.min(screen, 1) * 0.8, satelliteTileSize: 320, streetNameSpacing: 420, textureScale: 1, anisotropy: 8, groundScale: 1 }
+  if (of === 'max') return { pixelRatio: Math.min(3, Math.max(2, screen * 1.5)), satelliteTileSize: 192, streetNameSpacing: 250, textureScale: 2, anisotropy: 16, groundScale: 2 }
+  return { pixelRatio: screen, satelliteTileSize: 256, streetNameSpacing: 250, textureScale: 1, anisotropy: 8, groundScale: 1 }
 }

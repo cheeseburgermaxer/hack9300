@@ -1,4 +1,5 @@
 import type { ExpressionSpecification, LayerSpecification, Map as MapLibreMap } from 'maplibre-gl'
+import { graphicsSettings } from './graphics'
 
 // The ground up close. The aerial photo of Dobrich stops at zoom 18 and turns soft beyond it,
 // so in the 3D overview the map lays fine detail over it: asphalt streets with pavements and
@@ -101,14 +102,29 @@ export function groundLayers(): LayerSpecification[] {
   ]
 }
 
+const GROUND_IMAGES = ['ground-grass', 'ground-asphalt', 'ground-paving']
+
 /** Adds the ground layers under `before` (the night tint) and draws their textures on demand. */
 export function addGround(map: MapLibreMap, before: string) {
   map.setMissingStyleImageResolver((id) => {
     if (!id.startsWith('ground-') || map.hasImage(id)) return
-    const image = drawGround(id)
-    if (image) map.addImage(id, image)
+    const scale = graphicsSettings().groundScale
+    const image = drawGround(id, scale)
+    if (image) map.addImage(id, image, { pixelRatio: scale })
   })
   for (const layer of groundLayers()) if (!map.getLayer(layer.id)) map.addLayer(layer, before)
+}
+
+/** Redraws the ground textures already in use, after the graphics preset changed their resolution. */
+export function redrawGround(map: MapLibreMap) {
+  const scale = graphicsSettings().groundScale
+  for (const id of GROUND_IMAGES) {
+    if (!map.hasImage(id)) continue
+    const image = drawGround(id, scale)
+    if (!image) continue
+    map.removeImage(id)
+    map.addImage(id, image, { pixelRatio: scale })
+  }
 }
 
 export function setGroundVisible(map: MapLibreMap, visible: boolean) {
@@ -124,14 +140,16 @@ function randomFor(name: string) {
   }
 }
 
-function drawGround(name: string) {
+/** Draws a ground pattern: `scale` sharpens it without changing how big it looks on the map. */
+function drawGround(name: string, scale: number) {
   const kind = name.slice('ground-'.length)
   if (kind !== 'grass' && kind !== 'asphalt' && kind !== 'paving') return null
   const size = kind === 'grass' ? 64 : 32
   const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = size
+  canvas.width = canvas.height = size * scale
   const g = canvas.getContext('2d')
   if (!g) return null
+  g.scale(scale, scale)
   const rand = randomFor(kind)
   if (kind === 'grass') {
     g.fillStyle = '#4f6b35'
@@ -174,5 +192,5 @@ function drawGround(name: string) {
       g.fillRect(rand() * size, rand() * size, 1, 1)
     }
   }
-  return g.getImageData(0, 0, size, size)
+  return g.getImageData(0, 0, size * scale, size * scale)
 }

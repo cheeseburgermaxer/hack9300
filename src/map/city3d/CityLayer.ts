@@ -1,7 +1,8 @@
 import { MercatorCoordinate, type CustomLayerInterface, type CustomRenderMethodInput, type Map as MapLibreMap } from 'maplibre-gl'
 import type { BuildingChunk, MeshData } from './city.worker'
+import { graphicsSettings } from '../graphics'
 import { takeCityPreparation, type CityPreparation } from './prepareCity'
-import { FACADE_COUNT, KINDS, ROOF_COUNT, type Kind } from './styles'
+import { KINDS, type Kind } from './styles'
 import { drawTextures, type TextureImages } from './textures'
 import { VisibleTreeBatches } from './treeBatches'
 import { boxInFrustum, clipPlanes, collectDrawRanges, rayIntersectsBox } from './visibility'
@@ -423,7 +424,7 @@ export class CityLayer implements CustomLayerInterface {
   private uploadData: UploadData | null = null
   private images: TextureImages | null = null
   private uploaded = false
-  /** The GPU upload is split over a few frames (textures, walls, the rest) so none of them stalls. */
+  /** The GPU upload is split over a few frames (facades, roofs, walls, the rest) so none of them stalls. */
   private uploadStep = 0
   private walls: GpuMesh | null = null
   private roofs: GpuMesh | null = null
@@ -489,7 +490,7 @@ export class CityLayer implements CustomLayerInterface {
     void preparation.ready.then((data) => {
       if (this.preparation !== preparation || !data) return
       try {
-        this.images = data.images ?? drawTextures()
+        this.images = data.images ?? drawTextures(data.textureScale)
       } catch (error) {
         fail(error)
         return
@@ -625,10 +626,18 @@ export class CityLayer implements CustomLayerInterface {
       return b
     }
     if (step === 0) {
-      this.uploadTextures(gl)
+      this.multiDraw = gl.getExtension('WEBGL_multi_draw')
+      const { facades, facadeSize } = this.images!
+      this.facadeTex = this.uploadTextureArray(gl, facades, facadeSize[0], facadeSize[1])
       return false
     }
     if (step === 1) {
+      const { roofs, roofSize } = this.images!
+      this.roofTex = this.uploadTextureArray(gl, roofs, roofSize, roofSize)
+      this.images = null
+      return false
+    }
+    if (step === 2) {
       this.uploadWalls(gl, mesh, buffer)
       return false
     }
@@ -636,31 +645,29 @@ export class CityLayer implements CustomLayerInterface {
     return true
   }
 
-  private uploadTextures(gl: WebGL2RenderingContext) {
-    this.multiDraw = gl.getExtension('WEBGL_multi_draw')
-    const images = this.images!
+  /** One texture array with mipmaps, filled layer by layer straight from the painted images. */
+  private uploadTextureArray(gl: WebGL2RenderingContext, layers: Uint8Array[], w: number, h: number) {
     // MapLibre may have left these on for its own images.
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+    const tex = gl.createTexture()!
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex)
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, Math.floor(Math.log2(Math.max(w, h))) + 1, gl.RGBA8, w, h, layers.length)
+    layers.forEach((data, layer) => gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, w, h, 1, gl.RGBA, gl.UNSIGNED_BYTE, data))
+    gl.generateMipmap(gl.TEXTURE_2D_ARRAY)
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.REPEAT)
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.REPEAT)
     const aniso = gl.getExtension('EXT_texture_filter_anisotropic')
-    const texArray = (data: Uint8Array, w: number, h: number, layers: number) => {
-      const tex = gl.createTexture()!
-      gl.activeTexture(gl.TEXTURE0)
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex)
-      gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, w, h, layers, 0, gl.RGBA, gl.UNSIGNED_BYTE, data)
-      gl.generateMipmap(gl.TEXTURE_2D_ARRAY)
-      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
-      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.REPEAT)
-      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.REPEAT)
-      if (aniso) gl.texParameterf(gl.TEXTURE_2D_ARRAY, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number))
-      return tex
+    if (aniso) {
+      const most = gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number
+      gl.texParameterf(gl.TEXTURE_2D_ARRAY, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(graphicsSettings().anisotropy, most))
     }
-    this.facadeTex = texArray(images.facades, images.facadeSize[0], images.facadeSize[1], FACADE_COUNT)
-    this.roofTex = texArray(images.roofs, images.roofSize, images.roofSize, ROOF_COUNT)
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, null)
-    this.images = null
+    return tex
   }
 
   private uploadWalls(gl: WebGL2RenderingContext, mesh: UploadData, buffer: (target: number, data: ArrayBufferView) => WebGLBuffer) {

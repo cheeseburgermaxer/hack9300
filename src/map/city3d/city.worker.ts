@@ -5,7 +5,6 @@
 
 import earcut from 'earcut'
 import { BAY, F, KINDS, R, ROOF_SIZE, type Kind } from './styles'
-import { drawTextures, type TextureImages } from './textures'
 
 interface CityFile {
   o: [number, number]
@@ -640,22 +639,12 @@ const ctx = self as unknown as {
 
 ctx.onmessage = async (event) => {
   try {
-    // The local atlas can be painted while the city data downloads.
-    const download = fetch(event.data.url)
-    let images: TextureImages | undefined
-    if (typeof OffscreenCanvas !== 'undefined') {
-      try {
-        images = drawTextures()
-      } catch {
-        // The main thread can create textures if 2D contexts are unavailable in this worker.
-      }
-    }
-    const res = await download
+    // Textures are painted by texture.worker.ts at the same time (see prepareCity.ts).
+    const res = await fetch(event.data.url)
     if (!res.ok) throw new Error(`city data: ${res.status}`)
     const mesh = build((await res.json()) as CityFile)
     const transfer = Object.values(mesh).filter((v): v is ArrayBufferView & { buffer: ArrayBuffer } => ArrayBuffer.isView(v)).map((v) => v.buffer)
-    if (images) transfer.push(images.facades.buffer as ArrayBuffer, images.roofs.buffer as ArrayBuffer)
-    ctx.postMessage({ mesh, images }, transfer)
+    ctx.postMessage({ mesh }, transfer)
   } catch (error) {
     ctx.postMessage({ error: String(error) }, [])
   }
