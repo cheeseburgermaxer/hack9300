@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { Map as MapLibreMap } from 'maplibre-gl'
 import placesData from '../data/places.json'
 import { districtName } from '../game/districts'
@@ -9,6 +9,8 @@ import type { CameraFocus, MapStatus } from '../map/CityMap'
 import type { InfoView, Issue, Place } from '../types'
 import type { CityView, MpAction } from './protocol'
 import { useMpText } from './text'
+import { Cinematic, type CinematicPlan } from './Cinematic'
+import { CITY } from '../config'
 import { debatePrice } from './rules'
 
 // The shared city on the same 3D map as the solo game. Loaded only when the Map tab opens,
@@ -20,13 +22,29 @@ const noop = () => {}
 
 type Run = (action: MpAction, done?: string) => Promise<Record<string, unknown> | null>
 
-export default function MpMap({ view, pending, run }: { view: CityView; pending: boolean; run: Run }) {
+export default function MpMap({ view, pending, run, cinema = null, onCinemaDone }: { view: CityView; pending: boolean; run: Run; cinema?: CinematicPlan | null; onCinemaDone?: () => void }) {
   const { m, t, lang, issueTitle } = useMpText()
   const [selected, setSelected] = useState<string | null>(null)
   const [status, setStatus] = useState<MapStatus>('loading')
   const [layer, setLayer] = useState<InfoView>('issues')
   const [camera, setCamera] = useState<{ token: number; focus: CameraFocus | null }>({ token: 0, focus: null })
   const mapHandle = useRef<MapLibreMap | null>(null)
+  // After a film: back to the usual view of the city, at the size of the tab again.
+  const wasPlaying = useRef(false)
+  useEffect(() => {
+    const map = mapHandle.current
+    if (cinema) {
+      wasPlaying.current = true
+      setSelected(null)
+      requestAnimationFrame(() => map?.resize())
+    } else if (wasPlaying.current && map) {
+      wasPlaying.current = false
+      requestAnimationFrame(() => {
+        map.resize()
+        map.flyTo({ center: CITY.center, zoom: CITY.zoom, pitch: CITY.pitch, bearing: CITY.bearing, duration: 1400, essential: true })
+      })
+    }
+  }, [cinema])
 
   // The map reads plain reports; the shared city's extra fields stay out of it.
   const issues = useMemo<Issue[]>(() => view.issues.map((i) => ({
@@ -40,7 +58,7 @@ export default function MpMap({ view, pending, run }: { view: CityView; pending:
   const game = view.game
 
   return (
-    <section className="mp-map" aria-label={m('tabMap')}>
+    <section className={`mp-map ${cinema ? 'mp-map-cinema' : ''}`} aria-label={m('tabMap')}>
       <Suspense fallback={<p className="mp-map-status">{t('mapLoading')}</p>}>
         <CityMap
           issues={issues}
@@ -56,20 +74,21 @@ export default function MpMap({ view, pending, run }: { view: CityView; pending:
           onPickLocation={noop}
           onSelectPlace={noop}
           detailed
-          time="live"
+          time={cinema?.time ?? 'live'}
           orbit={false}
           mapHandle={mapHandle}
         />
       </Suspense>
       {status === 'error' && <p className="mp-map-status mp-error">{t('mapError')}</p>}
+      {cinema && <Cinematic plan={cinema} map={mapHandle} onDone={() => onCinemaDone?.()} skipLabel={m('cine_skip')} />}
 
-      <div className="mp-map-layers" role="group" aria-label={t('views')}>
+      {!cinema && <div className="mp-map-layers" role="group" aria-label={t('views')}>
         {(['issues', 'overview', 'buildings'] as InfoView[]).map((v) => (
           <button key={v} type="button" className={`mp-chip ${layer === v ? 'mp-on' : ''}`} onClick={() => setLayer(v)}>{t(`view_${v}` as TKey)}</button>
         ))}
-      </div>
+      </div>}
 
-      {issue && (
+      {issue && !cinema && (
         <div className="mp-map-card mp-card" role="dialog" aria-label={issueTitle(issue as unknown as Issue)}>
           <div className="mp-row">
             <b>{issueTitle(issue as unknown as Issue)}</b>

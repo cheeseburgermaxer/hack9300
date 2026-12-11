@@ -1,8 +1,11 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { euro } from '../game/mayor'
 import type { Issue } from '../types'
 import { leaveToMenu, useChat, useCity } from './client'
 import { joinUrl, Qr } from './Qr'
+import { Newspaper } from './Newspaper'
+import { useCinemaPlans } from './cinema'
+import type { CinematicPlan } from './Cinematic'
 import { useMpText } from './text'
 import { setMusicScene } from '../game/musicPlayer'
 import './mp.css'
@@ -20,6 +23,28 @@ export default function LiveApp() {
   const chat = useChat(null, view?.chatSeq ?? 0)
   const musicScene = view?.phase === 'election' ? 'vote-count' : 'shared-city'
   useEffect(() => setMusicScene(musicScene), [musicScene])
+  // The room screen plays the films by itself: a new mayor, every week, and the whole term.
+  const plans = useCinemaPlans()
+  const [queue, setQueue] = useState<CinematicPlan[]>([])
+  const seen = useRef<{ paper?: string; election?: string; term?: number } | null>(null)
+  useEffect(() => {
+    if (!view) return
+    const paper = view.papers[0]?.id
+    const reveal = plans.electionReveal(view)
+    const term = view.phase === 'termEnd' ? view.recaps[0]?.term : undefined
+    if (seen.current) {
+      const next: CinematicPlan[] = []
+      if (reveal && reveal.id !== seen.current.election && view.phase === 'governing') next.push(reveal)
+      if (paper && paper !== seen.current.paper) next.push(plans.weekRecap(view.papers[0]))
+      if (term && term !== seen.current.term) {
+        const film = plans.termReplay(view)
+        if (film) next.push(film)
+      }
+      if (next.length) setQueue((q) => [...q, ...next].slice(0, 4))
+    }
+    seen.current = { paper, election: reveal?.id, term }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view?.papers, view?.lastElection, view?.phase])
   const [, setTick] = useState(0)
   useEffect(() => {
     const timer = setInterval(() => setTick((n) => n + 1), 1000)
@@ -51,7 +76,7 @@ export default function LiveApp() {
       </header>
       <div className="mp-live-grid">
         <div className="mp-live-map">
-          <Suspense fallback={null}><MpMap view={view} pending run={run} /></Suspense>
+          <Suspense fallback={null}><MpMap view={view} pending run={run} cinema={queue[0] ?? null} onCinemaDone={() => setQueue((q) => q.slice(1))} /></Suspense>
         </div>
         <aside className="mp-live-side">
           <section className="mp-card mp-live-join">
@@ -64,7 +89,7 @@ export default function LiveApp() {
 
           <section className="mp-card">
             <h2>{m(`phase_${view.phase}` as 'phase_governing')}</h2>
-            {view.mayor && <p className="mp-live-big">{m('mayorIs', { nick: view.mayor.nick })}</p>}
+            {view.mayor && <p className="mp-live-big">{view.ai.isMayor ? '🤖 ' : ''}{m('mayorIs', { nick: view.mayor.nick })}</p>}
             {view.phase === 'nominating' && (
               <p className="mp-dim">
                 {view.candidates.length ? view.candidates.map((c) => c.nick).join(', ') : m('noCandidates')} · {m('electionWaiting', { online: view.online, n: view.config.minPlayers })}
@@ -94,11 +119,13 @@ export default function LiveApp() {
             {view.debate.open && view.debate.voters > 0 && <p className="mp-note">{m('debateTitle')} · {m('debateVoters', { n: view.debate.voters })}</p>}
           </section>
 
+          {view.papers[0] && <Newspaper paper={view.papers[0]} token={null} canAskAi={false} compact />}
+
           <section className="mp-card">
             <h2>{m('liveFeed')}</h2>
             <ol className="mp-log">
               {view.log.slice(0, 6).map((d) => (
-                <li key={d.ref}><span className="mp-ref">{d.ref}</span><b>{kindName(d.kind)}</b>{d.reason && <q className="mp-quote">{d.reason}</q>}</li>
+                <li key={d.ref}><span className="mp-ref">{d.ref}</span><b>{kindName(d.kind)}</b>{d.reason && <q className="mp-quote">{d.reasonI18n?.[lang] ?? d.reason}</q>}</li>
               ))}
             </ol>
           </section>

@@ -501,7 +501,7 @@ function Settings({ call }: { call: Call }) {
   const [draft, setDraft] = useState<Partial<MpConfig>>({})
   const [note, setNote] = useState<string | null>(null)
   if (!data) return null
-  const keys: (keyof MpConfig)[] = ['minPlayers', 'electionSeconds', 'mayorTimeoutSeconds', 'handoverSeconds', 'minVoteSeconds', 'reportsPerWeek']
+  const keys: (keyof MpConfig)[] = ['minPlayers', 'electionSeconds', 'mayorTimeoutSeconds', 'handoverSeconds', 'minVoteSeconds', 'reportsPerWeek', 'aiCandidate', 'aiWeekSeconds']
   const save = async (e: FormEvent) => {
     e.preventDefault()
     try {

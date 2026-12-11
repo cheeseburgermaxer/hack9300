@@ -3,7 +3,9 @@
 import type { ChatMessage, MpAction, PublicDecision } from '../src/multiplayer/protocol'
 import type { WeatherNow } from '../src/multiplayer/rules'
 import { getBriefing } from './briefing'
-import { apply, configOf, GameError, ONLINE_MS, tick, viewFor, type Change, type Ctx, type MpState } from './game'
+import { cachedEdition, writeEdition } from './paper'
+import { understandCommand } from './voice'
+import { AI_ID, apply, configOf, GameError, ONLINE_MS, tick, viewFor, type Change, type Ctx, type MpState } from './game'
 import { bearer, body, error, guarded, json } from './http'
 import { ensureSchema, ipHash, loadCity, mutate, prune, randomToken, rateLimited, sha256, type D1Database, type Env } from './store'
 import { cleanNick, nickKey, scrub } from './text'
@@ -32,6 +34,9 @@ export async function handlePlayer(request: Request, env: Env, path: string): Pr
     if (path === '/action' && request.method === 'POST') return action(request, env, db)
     if (path === '/briefing' && request.method === 'POST') return briefing(request, env, db)
     if (path === '/stream' && request.method === 'GET') return stream(request, env, db)
+    if (path === '/paper' && request.method === 'GET') return paperGet(request, db)
+    if (path === '/paper' && request.method === 'POST') return paperWrite(request, env, db)
+    if (path === '/voice' && request.method === 'POST') return voice(request, env, db)
     if (path === '/chat' && request.method === 'GET') return chatList(request, db)
     if (path === '/chat' && request.method === 'POST') return chatPost(request, db)
     if (path === '/chat/flag' && request.method === 'POST') return chatFlag(request, db)
@@ -274,4 +279,39 @@ async function chatFlag(request: Request, db: D1Database) {
     await db.prepare('UPDATE mp_chat SET flags = flags + 1, hidden = CASE WHEN flags + 1 >= 3 THEN 1 ELSE hidden END WHERE seq = ?').bind(input.seq).run()
   }
   return json({ ok: true })
+}
+
+// ---------- The newspaper's Gemini edition ----------
+
+/** Anyone (the room screen too) can read an edition once it is written. */
+async function paperGet(request: Request, db: D1Database) {
+  const q = new URL(request.url).searchParams
+  const id = q.get('id') ?? ''
+  if (!/^P-\d{1,4}-\d{1,2}$/.test(id)) return error('badRequest')
+  return json({ edition: await cachedEdition(db, id, q.get('lang') === 'en' ? 'en' : 'bg') })
+}
+
+/** The mayor asks for it (anyone may while the AI governs); it is written once per page and language. */
+async function paperWrite(request: Request, env: Env, db: D1Database) {
+  const player = await playerOf(request, db, true)
+  const input = await body<{ id?: string; lang?: string }>(request)
+  const lang = input.lang === 'en' ? 'en' : 'bg'
+  const { state } = await loadCity(db, now())
+  const paper = state.papers.find((p) => p.id === input.id)
+  if (!paper) return error('notFound')
+  const allowed = state.mayor?.id === player.id || state.mayor?.id === AI_ID
+  if (!allowed && !(await cachedEdition(db, paper.id, lang))) return error('notMayor')
+  if (!env.GEMINI_API_KEY) return error('notConfigured')
+  const edition = await writeEdition(env, db, state, paper, lang)
+  return edition ? json({ edition }) : json({ error: 'upstream' }, 502)
+}
+
+/** The voice mayor's free-form command, turned into proposed actions (the mayor confirms them). */
+async function voice(request: Request, env: Env, db: D1Database) {
+  const player = await playerOf(request, db, true)
+  const input = await body<{ text?: string; lang?: string }>(request, 4096)
+  const { state } = await loadCity(db, now())
+  if (state.phase !== 'governing' || state.mayor?.id !== player.id) return error('notMayor')
+  if (await rateLimited(db, `voice:${player.id}`, 20, 600_000, now())) return error('rateLimited')
+  return json({ actions: await understandCommand(env, state, typeof input.text === 'string' ? input.text : '', input.lang === 'en' ? 'en' : 'bg') })
 }

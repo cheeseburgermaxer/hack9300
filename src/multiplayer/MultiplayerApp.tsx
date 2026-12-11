@@ -6,17 +6,21 @@ import { POLICY_IDS, policyLevel, policySlots, urgentUnlocked } from '../game/pr
 import type { TKey } from '../i18n'
 import type { Issue, IssueCategory } from '../types'
 import { ApiError, joinCity, leaveToMenu, useChat, loadIdentity, requestBriefing, saveIdentity, useCity, type Identity } from './client'
-import type { Briefing, CityView, MpAction, PublicIssue, SurveyAnswers, SurveyView } from './protocol'
+import type { Briefing, CityView, MpAction, Paper, PublicIssue, SurveyAnswers, SurveyView } from './protocol'
 import { useMpText } from './text'
 import { setMusicScene } from '../game/musicPlayer'
 import { Qr, joinUrl } from './Qr'
+import { Newspaper } from './Newspaper'
+import { VoiceCommand } from './Voice'
+import { useCinemaPlans } from './cinema'
+import type { CinematicPlan } from './Cinematic'
 import { BADGE_ICONS, BUDGET_AREAS, DEBATE_WEEKS, debatePrice, type BudgetArea } from './rules'
 import './mp.css'
 
 const MpMap = lazy(() => import('./MpMap'))
 
 const CATEGORIES: IssueCategory[] = ['streetlight', 'road', 'trash', 'greenery', 'playground', 'water', 'traffic', 'other']
-type Tab = 'map' | 'city' | 'vote' | 'election' | 'survey' | 'office' | 'chat' | 'log'
+type Tab = 'map' | 'city' | 'vote' | 'election' | 'survey' | 'office' | 'paper' | 'chat' | 'log'
 
 /** The shared, permanent Dobrich: one city for every player. */
 export default function MultiplayerApp() {
@@ -107,6 +111,23 @@ function City({ identity, onSignOut }: { identity: Identity; onSignOut: () => vo
   const [toast, setToast] = useState<{ text: string; bad?: boolean } | null>(null)
   const [pending, setPending] = useState(false)
   const [invite, setInvite] = useState(false)
+  const [cinema, setCinema] = useState<CinematicPlan | null>(null)
+  const plans = useCinemaPlans()
+  const play = (plan: CinematicPlan | null) => {
+    if (!plan) return
+    setTab('map')
+    setCinema(plan)
+  }
+  // A new mayor is revealed with a short film (not on the first load of the page).
+  const lastReveal = useRef<string | null | undefined>(undefined)
+  useEffect(() => {
+    if (!view) return
+    const reveal = plans.electionReveal(view)
+    const id = reveal?.id ?? null
+    if (lastReveal.current !== undefined && id && id !== lastReveal.current && view.phase === 'governing') play(reveal)
+    lastReveal.current = id
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view?.lastElection, view?.phase])
   const left = useCountdown(view)
   useNotifications(view, (text) => setToast({ text }))
   // The shared city's own music; the election countdown uses the vote-count tension.
@@ -149,6 +170,7 @@ function City({ identity, onSignOut }: { identity: Identity; onSignOut: () => vo
     { id: 'election', label: m('tabElection'), badge: view.phase === 'election' && !view.election?.myBallot },
     { id: 'survey', label: m('tabSurvey'), badge: view.surveys.some((s) => !s.mine) },
     { id: 'office', label: m('tabMayor'), badge: me?.isMayor },
+    { id: 'paper', label: m('tabPaper') },
     { id: 'chat', label: m('tabChat') },
     { id: 'log', label: m('tabLog') },
   ]
@@ -181,7 +203,7 @@ function City({ identity, onSignOut }: { identity: Identity; onSignOut: () => vo
           )}
         </div>
       )}
-      {view.phase === 'termEnd' && <TermEnd view={view} pending={pending} run={run} />}
+      {view.phase === 'termEnd' && <TermEnd view={view} pending={pending} run={run} onFilm={() => play(plans.termReplay(view))} />}
 
       <nav className="mp-tabs" role="tablist">
         {tabs.map((x) => (
@@ -193,12 +215,13 @@ function City({ identity, onSignOut }: { identity: Identity; onSignOut: () => vo
       </nav>
 
       <main className="mp-main">
-        {tab === 'map' && <Suspense fallback={<p className="mp-dim">…</p>}><MpMap view={view} pending={pending} run={run} /></Suspense>}
+        {tab === 'map' && <Suspense fallback={<p className="mp-dim">…</p>}><MpMap view={view} pending={pending} run={run} cinema={cinema} onCinemaDone={() => setCinema(null)} /></Suspense>}
         {tab === 'city' && <CityTab view={view} pending={pending} run={run} />}
         {tab === 'vote' && <VoteTab view={view} pending={pending} run={run} left={left} />}
         {tab === 'election' && <ElectionTab view={view} pending={pending} run={run} left={left} />}
         {tab === 'survey' && <SurveyTab view={view} pending={pending} run={run} />}
         {tab === 'office' && <OfficeTab view={view} pending={pending} run={run} left={left} identity={identity} />}
+        {tab === 'paper' && <PaperTab view={view} identity={identity} onFilm={(paper) => play(plans.weekRecap(paper))} />}
         {tab === 'chat' && <ChatTab view={view} identity={identity} />}
         {tab === 'log' && <LogTab view={view} pending={pending} run={run} />}
       </main>
@@ -463,6 +486,7 @@ function ElectionTab({ view, pending, run, left }: { view: CityView; pending: bo
         )}
         {view.phase === 'election' && e && (
           <>
+            {e.candidates.some((c) => c.id === view.ai.id) && <AiPlatform view={view} />}
             <h2>{m('phase_election')} {e.round > 1 && `· ${m('runoff')}`}</h2>
             <p className="mp-dim">{m('electionCloses', { s: left(e.closesAt) })} · {m('ballots', { n: e.ballots })}</p>
             <ul className="mp-list">
@@ -587,7 +611,7 @@ function OfficeTab({ view, pending, run, left, identity }: { view: CityView; pen
           <span className="mp-spacer" />
           {isMayor && <button type="button" className="mp-link" disabled={pending} onClick={() => run({ type: 'resign' })}>{m('resign')}</button>}
         </div>
-        {!isMayor && <p className="mp-dim">{m('notYourDesk')}</p>}
+        {view.ai.isMayor ? <p className="mp-banner mp-soft">🤖 {m('aiMayor')}</p> : !isMayor && <p className="mp-dim">{m('notYourDesk')}</p>}
         <div className="mp-meters">
           <span>{m('power')} <b>{game.power}</b></span>
           <span>{m('morale')} <b>{game.morale}</b></span>
@@ -595,6 +619,7 @@ function OfficeTab({ view, pending, run, left, identity }: { view: CityView; pen
           <span>{m('meetingsLeft', { n: game.agenda })}</span>
           {game.goal && <span>{m('goal')}: <b>{t(`goal_${game.goal.kind}_short` as TKey)}</b> {game.goal.progress}/{game.goal.target}{game.goal.done && ' ✓'}</span>}
         </div>
+        {isMayor && <VoiceCommand view={view} token={identity.token} run={(action) => run(action)} />}
         {isMayor && (
           <label className="mp-field"><span>{m('reason')}</span>
             <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} />
@@ -750,7 +775,7 @@ export function BriefingCard({ request, title }: { request: () => Promise<Briefi
 
 // ---------- Term end and the public log ----------
 
-function TermEnd({ view, pending, run }: { view: CityView; pending: boolean; run: Run }) {
+function TermEnd({ view, pending, run, onFilm }: { view: CityView; pending: boolean; run: Run; onFilm: () => void }) {
   const { m, t, lang } = useMpText()
   const recap = view.recaps[0]
   return (
@@ -763,13 +788,16 @@ function TermEnd({ view, pending, run }: { view: CityView; pending: boolean; run
           <Spark values={recap.approvalHistory} />
         </>
       )}
-      <button type="button" className="mp-btn mp-primary" disabled={pending} onClick={() => run({ type: 'freshTerm' })}>{m('freshTerm')}</button>
+      <div className="mp-row">
+        <button type="button" className="mp-btn mp-primary" onClick={onFilm}>🎬 {m('cine_watchTerm')}</button>
+        <button type="button" className="mp-btn" disabled={pending} onClick={() => run({ type: 'freshTerm' })}>{m('freshTerm')}</button>
+      </div>
     </section>
   )
 }
 
 function LogTab({ view, pending, run }: { view: CityView; pending: boolean; run: Run }) {
-  const { m, kindName, t } = useMpText()
+  const { m, kindName, t, lang } = useMpText()
   const [editing, setEditing] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   const isMayor = Boolean(view.me?.isMayor)
@@ -798,7 +826,7 @@ function LogTab({ view, pending, run }: { view: CityView; pending: boolean; run:
             <span className="mp-dim">{m('weekOf', { week: d.week, weeks: 12 })}</span>
             <b>{kindName(d.kind)}</b>
             <span>{describe(d.summary)}</span>
-            {d.reason && <q className="mp-quote">{d.reason}</q>}
+            {d.reason && <q className="mp-quote">{d.reasonI18n?.[lang] ?? d.reason}</q>}
             {isMayor && d.role === 'mayor' && d.term === view.game.term && d.kind !== 'mayor.reason_edited' && (editing === d.ref ? (
               <form className="mp-row" onSubmit={async (e) => {
                 e.preventDefault()
@@ -838,6 +866,7 @@ function useNotifications(view: CityView | null, notify: (text: string) => void)
       else if (issue.status === 'fixed' && issue.supported) messages.push(m('notify_fixed', { name: name(issue) }))
     }
     if (view.me.isMayor && !before.me.isMayor) messages.push(m('notify_elected'))
+    if (view.ai.isMayor && !before.ai?.isMayor) messages.push(`🤖 ${m('notify_aiElected')}`)
     if (view.phase === 'election' && before.phase !== 'election') messages.push(m('notify_election'))
     if (view.handover?.to.id === view.me.id && before.handover?.to.id !== view.me.id) messages.push(m('notify_handover'))
     for (const badge of view.me.badges.filter((b) => !before.me!.badges.includes(b))) messages.push(`${BADGE_ICONS[badge]} ${m('badgeEarned', { name: m(`badge_${badge}`) })}`)
@@ -934,5 +963,46 @@ function ChatTab({ view, identity }: { view: CityView; identity: Identity }) {
       {problem && <p className="mp-error">{problem}</p>}
       <p className="mp-note">{m('chatHint')}</p>
     </section>
+  )
+}
+
+function AiPlatform({ view }: { view: CityView }) {
+  const { m, t } = useMpText()
+  return (
+    <div className="mp-ai">
+      <h3>🤖 {m('aiPlatform')}</h3>
+      <ul>
+        {view.ai.promises.map((p, i) => (
+          <li key={i}>
+            {p.kind === 'loudest'
+              ? m('aiPromise_loudest', { cat: t(`cat_${p.category}` as TKey), district: t(districtName(p.district)), votes: p.votes })
+              : p.kind === 'district'
+                ? m('aiPromise_district', { district: t(districtName(p.district)), mood: p.mood })
+                : m('aiPromise_listen')}
+          </li>
+        ))}
+      </ul>
+      <p className="mp-note">{m('aiPlatformNote')}</p>
+    </div>
+  )
+}
+
+function PaperTab({ view, identity, onFilm }: { view: CityView; identity: Identity; onFilm: (paper: Paper) => void }) {
+  const { m } = useMpText()
+  const [index, setIndex] = useState(0)
+  const paper = view.papers[index] ?? view.papers[0]
+  if (!paper) return <section className="mp-card"><p className="mp-dim">{m('paper_empty')}</p></section>
+  return (
+    <div className="mp-paper-tab">
+      {view.papers.length > 1 && (
+        <div className="mp-row">
+          {view.papers.map((p, i) => (
+            <button key={p.id} type="button" className={`mp-chip ${i === index ? 'mp-on' : ''}`} onClick={() => setIndex(i)}>{m('weekOf', { week: p.week, weeks: 12 })}</button>
+          ))}
+        </div>
+      )}
+      <div className="mp-row"><button type="button" className="mp-btn mp-primary" onClick={() => onFilm(paper)}>🎬 {m('cine_watchWeek')}</button></div>
+      <Newspaper paper={paper} token={identity.token} canAskAi={Boolean(view.me?.isMayor || view.ai.isMayor)} />
+    </div>
   )
 }

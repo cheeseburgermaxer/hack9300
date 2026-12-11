@@ -120,6 +120,8 @@ export interface PublicDecision {
   role: 'resident' | 'mayor' | 'system' | 'admin'
   summary: Record<string, unknown>
   reason?: string
+  /** The AI mayor's reason in both languages */
+  reasonI18n?: { bg: string; en: string }
 }
 
 export interface GameView {
@@ -195,6 +197,9 @@ export interface CityView {
   weather: { kind: WeatherKind; temperature: number; at: number } | null
   /** Highest chat message number, so clients know when to fetch new messages */
   chatSeq: number
+  ai: { enabled: boolean; id: string; promises: AiPromise[]; isMayor: boolean }
+  /** The newest front pages, newest first */
+  papers: Paper[]
 }
 
 export interface ChatMessage {
@@ -212,7 +217,16 @@ export interface MpConfig {
   handoverSeconds: number
   minVoteSeconds: number
   reportsPerWeek: number
+  /** 1: Dobri, the AI, runs in every election; 0: humans only */
+  aiCandidate: number
+  /** Seconds the AI mayor gives residents to vote before it ends a week */
+  aiWeekSeconds: number
 }
+
+export type AiPromise =
+  | { kind: 'loudest'; issueId: string; category: IssueCategory; district: DistrictId; votes: number }
+  | { kind: 'district'; district: DistrictId; mood: number }
+  | { kind: 'listen' }
 
 export interface Briefing {
   source: 'gemini' | 'builtin'
@@ -265,3 +279,43 @@ export type MpErrorCode =
   | 'notMayor' | 'wrongPhase' | 'closed' | 'notEnoughMoney' | 'unavailable' | 'tooSoon' | 'limit' | 'busy'
   | 'termOver' | 'locked' | 'noAgenda' | 'actionCooldown' | 'notEnoughPower' | 'notEnoughMorale' | 'noPolicySlot'
   | 'rateLimited' | 'notConfigured'
+
+// ---------- The weekly newspaper ----------
+
+export type PaperStory =
+  | { kind: 'repairs'; count: number; categories: IssueCategory[] }
+  | { kind: 'repairStarted'; category: IssueCategory; district: DistrictId; issueId?: string }
+  | { kind: 'event'; event: string; choice: string; a: number; b: number }
+  | { kind: 'newEvent'; event: string }
+  | { kind: 'weather'; weather: WeatherKind; reports: number; cost: number }
+  | { kind: 'fallout'; fallout: string }
+  | { kind: 'approval'; from: number; to: number }
+  | { kind: 'debate'; area: BudgetArea | null }
+  | { kind: 'policy'; policy: string; on: boolean }
+  | { kind: 'termEnd'; approval: number; grade: string; impeached: boolean }
+  | { kind: 'quiet' }
+
+export interface Paper {
+  id: string
+  term: number
+  week: number
+  at: number
+  lead: PaperStory
+  stories: PaperStory[]
+  numbers: { approvalBefore: number; approvalAfter: number; budgetBefore: number; budgetAfter: number; repairsFinished: number; newReports: number }
+  weather: { season: Season; kind: WeatherKind; temperature: number | null }
+  mayor: { nick: string; ai: boolean } | null
+  /** Where the week's repairs happened, for the cinematic camera */
+  spots?: { lat: number; lon: number; category: IssueCategory; district: DistrictId; kind: 'fixed' | 'started' }[]
+}
+
+/** The Gemini-written edition of a front page (cached per paper and language). */
+export interface PaperEdition {
+  paperId: string
+  lang: 'bg' | 'en'
+  model: string
+  headline: string
+  subhead: string
+  stories: { title: string; text: string }[]
+  quote: { text: string; who: string } | null
+}

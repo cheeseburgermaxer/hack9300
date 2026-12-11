@@ -22,6 +22,12 @@ before(async () => {
       gemini.calls += 1
       gemini.prompts.push(init.body)
       if (gemini.mode === 'fail') return new Response('{"error":"quota"}', { status: 429 })
+      const asked = String(init.body)
+      const reply = (value) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(value) }] } }] }), { status: 200 })
+      if (asked.includes('The Dobrich Pulse')) {
+        return reply({ headline: 'Добрич избра пътищата', subhead: 'Седмица на ремонти', stories: [{ title: 'Ремонти', text: 'Екипите работиха.' }, { title: 'Време', text: 'Слънчево.' }, { title: 'Бюджет', text: 'Стабилен.' }], quote: { text: 'Най-сетне!', who: 'пенсионерка от Дружба' } })
+      }
+      if (asked.includes('spoken command')) return reply({ actions: [{ type: 'advanceWeek' }, { type: 'repair', issueId: 'does-not-exist' }] })
       const text = JSON.stringify({
         direct: [{ text: 'Approval follows the open reports.', refs: ['O-1', 'D-999999'] }],
         links: [{ text: 'Possible link.', refs: [] }],
@@ -43,7 +49,8 @@ before(async () => {
       ADMIN_KEY,
       GEMINI_API_KEY: undefined,
       MP_ELECTION_SECONDS: '3',
-      MP_MIN_VOTE_SECONDS: '1',
+      MP_MIN_VOTE_SECONDS: '3',
+      MP_AI_CANDIDATE: '0',
       MP_MAYOR_TIMEOUT_SECONDS: '600',
       MP_HANDOVER_SECONDS: '600',
     },
@@ -202,7 +209,7 @@ describe('multiplayer', () => {
     // Policies need level 3: the game's own rule answers
     assert.equal((await act(p.ana, { type: 'policy', policy: 'lights' })).data.error, 'locked')
 
-    await sleep(1100)
+    await sleep(3100)
     const budget = repaired.data.view.game.budget
     const advanced = await act(p.ana, { type: 'advanceWeek', reason: 'Votes are in' })
     assert.equal(advanced.status, 200, JSON.stringify(advanced.data))
@@ -344,7 +351,7 @@ describe('multiplayer', () => {
 describe('Gemini briefing', () => {
   test('uses the key server-side, sends no player names, caches, and can be retried after a failure', async () => {
     const d1 = localD1()
-    const local = await startLocal({ port: 0, db: d1, env: { ADMIN_KEY, GEMINI_API_KEY: 'test-gemini-key', MP_ELECTION_SECONDS: '1', MP_MIN_VOTE_SECONDS: '0', MP_MIN_PLAYERS: '1' } })
+    const local = await startLocal({ port: 0, db: d1, env: { ADMIN_KEY, GEMINI_API_KEY: 'test-gemini-key', MP_ELECTION_SECONDS: '1', MP_MIN_VOTE_SECONDS: '0', MP_MIN_PLAYERS: '1', MP_AI_CANDIDATE: '0' } })
     const url = `http://127.0.0.1:${local.port}`
     const post = async (path, body, token) => {
       const r = await realFetch(url + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), 'x-test-ip': '192.168.5.5' }, body: JSON.stringify(body) })
@@ -398,7 +405,7 @@ describe('terms and inactivity', () => {
   let local
   let url
   before(async () => {
-    local = await startLocal({ port: 0, db: localD1(), env: { ADMIN_KEY, MP_ELECTION_SECONDS: '1', MP_MIN_VOTE_SECONDS: '0', MP_MIN_PLAYERS: '2', MP_MAYOR_TIMEOUT_SECONDS: '2', MP_HANDOVER_SECONDS: '30' } })
+    local = await startLocal({ port: 0, db: localD1(), env: { ADMIN_KEY, MP_ELECTION_SECONDS: '1', MP_MIN_VOTE_SECONDS: '0', MP_MIN_PLAYERS: '2', MP_MAYOR_TIMEOUT_SECONDS: '2', MP_HANDOVER_SECONDS: '30', MP_AI_CANDIDATE: '0' } })
     url = `http://127.0.0.1:${local.port}`
   })
   after(() => local?.server.close())
@@ -511,7 +518,7 @@ describe('debate, weather, badges, chat and live updates', () => {
   let url
   let n = 0
   before(async () => {
-    local = await startLocal({ port: 0, db: localD1(), env: { MP_ELECTION_SECONDS: '1', MP_MIN_VOTE_SECONDS: '0', MP_MIN_PLAYERS: '2' } })
+    local = await startLocal({ port: 0, db: localD1(), env: { MP_ELECTION_SECONDS: '1', MP_MIN_VOTE_SECONDS: '0', MP_MIN_PLAYERS: '2', MP_AI_CANDIDATE: '0' } })
     url = `http://127.0.0.1:${local.port}`
   })
   after(() => local?.server.close())
@@ -626,5 +633,95 @@ describe('debate, weather, badges, chat and live updates', () => {
     await readUntil(/event: rev/)
     assert.ok(Number(/"revision":(\d+)/.exec(text)?.[1]) > first)
     controller.abort()
+  })
+})
+
+describe('Dobri, the AI candidate', () => {
+  test('runs with a platform, can win, then governs on its own with reasons in both languages', async () => {
+    const local = await startLocal({ port: 0, db: localD1(), env: { MP_ELECTION_SECONDS: '1', MP_MIN_VOTE_SECONDS: '0', MP_MIN_PLAYERS: '2', MP_AI_WEEK_SECONDS: '4' } })
+    const url = `http://127.0.0.1:${local.port}`
+    let n = 0
+    const req = async (method, path, token, body) => {
+      const r = await realFetch(url + path, { method, headers: { 'Content-Type': 'application/json', 'x-test-ip': `10.6.0.${++n % 200}`, ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body && JSON.stringify(body) })
+      return { status: r.status, data: await r.json() }
+    }
+    const act = (p, action) => req('POST', '/api/mp/action', p.token, { opId: `ai${Date.now()}${++n}`, action })
+    const look = async (p) => (await req('GET', '/api/mp/state', p.token)).data
+    try {
+      const a = (await req('POST', '/api/mp/join', null, { nick: 'Lora' })).data
+      const b = (await req('POST', '/api/mp/join', null, { nick: 'Nikola' })).data
+      await act(a, { type: 'nominate' })
+      let v
+      for (let i = 0; i < 40 && (v = await look(b)).phase !== 'election'; i++) await sleep(100)
+      const ai = v.election.candidates.find((c) => c.id === v.ai.id)
+      assert.ok(ai, 'Dobri is on the ballot')
+      assert.ok(v.ai.promises.some((p) => p.kind === 'listen'))
+      const target = v.issues.filter((i) => i.status === 'new').sort((x, y) => y.votes - x.votes).at(-1)
+      await act(a, { type: 'ballot', candidate: ai.id })
+      await act(b, { type: 'ballot', candidate: ai.id })
+      for (let i = 0; i < 40 && !(v = await look(b)).ai.isMayor; i++) await sleep(100)
+      assert.equal(v.mayor.id, v.ai.id)
+      // Residents put a cheap report first: the AI repairs it and says why.
+      await act(b, { type: 'votePriority', issueId: target.id })
+      for (let i = 0; i < 60 && (v = await look(b)).issues.find((x) => x.id === target.id).status === 'new'; i++) await sleep(100)
+      assert.equal(v.issues.find((x) => x.id === target.id).status, 'in_progress')
+      const repair = v.log.find((d) => d.kind === 'mayor.repair' && d.summary.issueId === target.id)
+      assert.ok(repair.reasonI18n.bg && repair.reasonI18n.en.includes('residents put it first'))
+      // It ends the week by itself after its voting time.
+      for (let i = 0; i < 80 && (v = await look(b)).game.week === 1; i++) await sleep(100)
+      assert.equal(v.game.week, 2)
+      assert.ok(v.log.some((d) => d.kind === 'week.advanced' && d.reasonI18n))
+      // A player is not the AI's mayor: governing actions stay refused for humans.
+      assert.equal((await act(a, { type: 'advanceWeek' })).data.error, 'notMayor')
+    } finally {
+      local.server.close()
+    }
+  })
+})
+
+describe('newspaper and voice', () => {
+  test('a front page every week, a cached Gemini edition for everyone, and voice commands checked against the city', async () => {
+    const local = await startLocal({ port: 0, db: localD1(), env: { GEMINI_API_KEY: 'test-gemini-key', MP_ELECTION_SECONDS: '1', MP_MIN_VOTE_SECONDS: '0', MP_MIN_PLAYERS: '1', MP_AI_CANDIDATE: '0' } })
+    const url = `http://127.0.0.1:${local.port}`
+    let n = 0
+    const req = async (method, path, token, body) => {
+      const r = await realFetch(url + path, { method, headers: { 'Content-Type': 'application/json', 'x-test-ip': `10.5.0.${++n % 200}`, ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body && JSON.stringify(body) })
+      return { status: r.status, data: await r.json() }
+    }
+    const act = (p, action) => req('POST', '/api/mp/action', p.token, { opId: `np${Date.now()}${++n}`, action })
+    const look = async (p) => (await req('GET', '/api/mp/state', p.token)).data
+    try {
+      const mayor = (await req('POST', '/api/mp/join', null, { nick: 'Desi' })).data
+      const reader = (await req('POST', '/api/mp/join', null, { nick: 'Stoyan' })).data
+      await act(mayor, { type: 'nominate' })
+      let v
+      for (let i = 0; i < 40 && (v = await look(mayor)).phase !== 'election'; i++) await sleep(100)
+      await act(mayor, { type: 'ballot', candidate: mayor.id })
+      for (let i = 0; i < 40 && (v = await look(mayor)).phase !== 'governing'; i++) await sleep(100)
+      const cheap = v.issues.filter((i) => i.status === 'new').find((i) => i.category === 'trash' || i.category === 'streetlight')
+      if (cheap) await act(mayor, { type: 'repair', issueId: cheap.id, urgent: false })
+      v = (await act(mayor, { type: 'advanceWeek' })).data.view
+      const paper = v.papers[0]
+      assert.equal(paper.id, 'P-1-1')
+      assert.ok(paper.lead.kind && paper.numbers.approvalAfter >= 0)
+      if (cheap) assert.ok(paper.spots.some((s) => Math.abs(s.lat - cheap.lat) < 1e-9))
+
+      assert.equal((await req('GET', `/api/mp/paper?id=${paper.id}&lang=bg`)).data.edition, null)
+      assert.equal((await req('POST', '/api/mp/paper', reader.token, { id: paper.id, lang: 'bg' })).data.error, 'notMayor')
+      gemini = { mode: 'ok', calls: 0, prompts: [] }
+      const written = await req('POST', '/api/mp/paper', mayor.token, { id: paper.id, lang: 'bg' })
+      assert.equal(written.status, 200, JSON.stringify(written.data))
+      assert.equal(written.data.edition.headline, 'Добрич избра пътищата')
+      const again = await req('GET', `/api/mp/paper?id=${paper.id}&lang=bg`)
+      assert.equal(again.data.edition.headline, 'Добрич избра пътищата', 'everyone reads the cached edition')
+      assert.equal(gemini.calls, 1)
+      assert.ok(!gemini.prompts[0].includes(reader.id) && !gemini.prompts[0].includes('Stoyan'))
+
+      const heard = await req('POST', '/api/mp/voice', mayor.token, { text: 'приключи седмицата и оправи нещо', lang: 'bg' })
+      assert.deepEqual(heard.data.actions, [{ type: 'advanceWeek' }], 'only actions that exist in the city')
+      assert.equal((await req('POST', '/api/mp/voice', reader.token, { text: 'end week' })).data.error, 'notMayor')
+    } finally {
+      local.server.close()
+    }
   })
 })

@@ -32,6 +32,8 @@ import type {
   MpAction,
   MpConfig,
   MpErrorCode,
+  Paper,
+  PaperStory,
   Phase,
   PublicDecision,
   PublicIssue,
@@ -44,6 +46,7 @@ import { NOTE_MAX, REASON_MAX, scrub } from './text'
 import {
   areaOf,
   BUDGET_AREAS,
+  debatePrice,
   DEBATE_DISCOUNT,
   DEBATE_WEEKS,
   isBudgetArea,
@@ -67,6 +70,8 @@ export const DEFAULT_CONFIG: MpConfig = {
   handoverSeconds: 90,
   minVoteSeconds: 45,
   reportsPerWeek: 3,
+  aiCandidate: 1,
+  aiWeekSeconds: 60,
 }
 
 /** Players seen within this time count as online. */
@@ -178,7 +183,22 @@ export interface MpState {
   pstats: Record<string, PlayerStats>
   /** The latest real weather in Dobrich, read when a week ends */
   weather: WeatherNow | null
+  /** Dobri, the AI candidate: its platform and its reasons in both languages */
+  ai: { promises: AiPromise[]; reasons: Record<string, { bg: string; en: string }> }
+  /** What the mayor did this week, for the newspaper */
+  weekLog: PaperStory[]
+  /** Front pages, newest first */
+  papers: Paper[]
 }
+
+/** One promise on the AI candidate's platform, built from the city's data. */
+export type AiPromise =
+  | { kind: 'loudest'; issueId: string; category: IssueCategory; district: DistrictId; votes: number }
+  | { kind: 'district'; district: DistrictId; mood: number }
+  | { kind: 'listen' }
+
+export const AI_ID = 'ai-dobri'
+export const AI_NICK = 'Добри (AI)'
 
 export interface PlayerStats {
   badges: BadgeId[]
@@ -196,6 +216,9 @@ export function upgradeState(state: MpState): MpState {
   state.debate ??= { ...newDebate(state.game.term), closed: state.game.week > DEBATE_WEEKS }
   state.pstats ??= {}
   state.weather ??= null
+  state.ai ??= { promises: [], reasons: {} }
+  state.weekLog ??= []
+  state.papers ??= []
   return state
 }
 
@@ -204,6 +227,7 @@ function statsOf(state: MpState, id: string): PlayerStats {
 }
 
 function award(state: MpState, id: string, badge: BadgeId) {
+  if (id === AI_ID) return
   const stats = statsOf(state, id)
   if (!stats.badges.includes(badge)) stats.badges.push(badge)
 }
@@ -279,6 +303,8 @@ export function configOf(state: MpState | null, env: Partial<Record<string, unkn
     handoverSeconds: fromEnv('handoverSeconds', 'MP_HANDOVER_SECONDS'),
     minVoteSeconds: fromEnv('minVoteSeconds', 'MP_MIN_VOTE_SECONDS'),
     reportsPerWeek: fromEnv('reportsPerWeek', 'MP_REPORTS_PER_WEEK'),
+    aiCandidate: fromEnv('aiCandidate', 'MP_AI_CANDIDATE'),
+    aiWeekSeconds: fromEnv('aiWeekSeconds', 'MP_AI_WEEK_SECONDS'),
   }
   return { ...base, ...(state?.config ?? {}) }
 }
@@ -319,6 +345,9 @@ export function initialState(now: number): MpState {
     debate: newDebate(game.term),
     pstats: {},
     weather: null,
+    ai: { promises: [], reasons: {} },
+    weekLog: [],
+    papers: [],
   }
 }
 
@@ -396,14 +425,29 @@ export function tick(state: MpState, ctx: Ctx): Change | null {
           round: 1,
           openedAt: now,
           closesAt: now + config.electionSeconds * 1000,
-          candidates: candidates.map(({ id, nick }) => ({ id, nick })),
+          candidates: [
+            ...candidates.map(({ id, nick }) => ({ id, nick })),
+            // Dobri, the AI, runs against the humans with a platform from the city's data.
+            ...(config.aiCandidate ? [{ id: AI_ID, nick: AI_NICK }] : []),
+          ],
           ballots: {},
         }
+        if (config.aiCandidate) state.ai.promises = aiPlatform(state)
         state.phase = 'election'
         record('election.opened', 'system', { election: state.election.id, round: 1, candidates: candidates.length, players: online.size })
       }
     } else if (state.phase === 'election' && state.election && now >= state.election.closesAt) {
       closeElection(state, ctx, record)
+    } else if (state.phase === 'governing' && state.mayor?.id === AI_ID) {
+      if (!config.aiCandidate) {
+        record('mayor.ai_stepped_down', 'system', {})
+        openNominations(state, record, 'aiTurnedOff')
+      } else {
+        state.mayor.activeAt = now
+        aiGovern(state, ctx, record)
+      }
+      // The AI takes at most one step per tick, so people can follow it.
+      break
     } else if (state.phase === 'governing' && state.mayor && now - state.mayor.activeAt > config.mayorTimeoutSeconds * 1000) {
       record('mayor.inactive', 'system', { timeoutSeconds: config.mayorTimeoutSeconds })
       offerOrReelect(state, ctx, record, state.mayor.id)
@@ -416,7 +460,7 @@ export function tick(state: MpState, ctx: Ctx): Change | null {
     if (decisions.length === before) break
   }
   if (!decisions.length) return null
-  return { decisions, outcome }
+  return { decisions, outcome: state.phase === 'governing' && state.mayor?.id === AI_ID ? measure(state, now) : outcome }
 }
 
 type Record_ = ReturnType<typeof recorder>['record']
@@ -726,6 +770,7 @@ export function apply(state: MpState, action: MpAction, ctx: Ctx): Change {
         : next
       issue.status = 'in_progress'
       const residents = Object.values(state.ballot.priority).filter((v) => v.c === issue.id).length
+      state.weekLog.push({ kind: 'repairStarted', category: issue.category, district: issue.district, issueId: issue.id })
       mayorRecord('mayor.repair', { ...issueRef(issue), urgent: action.urgent, cost: cost - discount, ...(discount ? { debateDiscount: discount } : {}), votes: issue.votes, priorityVotes: residents }, reasonOf(action.reason))
       outcome = measure(state, ctx.now)
       break
@@ -738,6 +783,7 @@ export function apply(state: MpState, action: MpAction, ctx: Ctx): Change {
       if (!next) fail(game.over ? 'termOver' : game.level < policyLevel(action.policy) ? 'locked' : 'noPolicySlot')
       state.game = next!
       const ref = mayorRecord(on ? 'mayor.policy_on' : 'mayor.policy_off', { policy: action.policy }, reasonOf(action.reason), on ? undefined : state.policyRefs[action.policy])
+      state.weekLog.push({ kind: 'policy', policy: action.policy, on })
       if (on) state.policyRefs[action.policy] = ref
       else delete state.policyRefs[action.policy]
       outcome = measure(state, ctx.now)
@@ -762,6 +808,7 @@ export function apply(state: MpState, action: MpAction, ctx: Ctx): Change {
       addReports(state, choice.add, ctx.now, ctx.random)
       const votes = Object.values(state.ballot.event ?? {})
       state.ballot.eventDecided = action.choice
+      state.weekLog.push({ kind: 'event', event: pending.kind, choice: action.choice, a: votes.filter((v) => v.c === 'a').length, b: votes.filter((v) => v.c === 'b').length })
       mayorRecord('mayor.event', {
         event: pending.kind,
         choice: action.choice,
@@ -926,6 +973,8 @@ function advanceWeek(state: MpState, ctx: Ctx, record: Record_, reason?: string)
   const turn = finishWeek(plan, after, created, ctx.random)
   state.game = { ...turn.state, introShown: true }
   state.filed = {}
+  state.papers = [frontPage(state, before, plan, created.length, ctx.now), ...state.papers].slice(0, 12)
+  state.weekLog = []
 
   const ref = record('week.advanced', 'mayor', {
     from: before.week,
@@ -971,6 +1020,7 @@ function seasonAndWeather(state: MpState, plan: ReturnType<typeof planWeek>, ctx
   })
   const cost = Math.min(effect.cost, plan.state.budget)
   if (cost) plan.state = { ...plan.state, budget: plan.state.budget - cost, ledger: { ...plan.state.ledger, events: plan.state.ledger.events - cost } }
+  lastWeather = { season, kind, temperature: weather ? Math.round(weather.temperature) : null, reports: add.length, cost }
   record('weather.week', 'system', {
     season,
     weather: kind,
@@ -979,6 +1029,50 @@ function seasonAndWeather(state: MpState, plan: ReturnType<typeof planWeek>, ctx
     cost,
   }, undefined, { term: before.term, week: before.week })
   return addReports(state, add, ctx.now, ctx.random)
+}
+
+/** The weather of the week being closed, for its front page (set by seasonAndWeather). */
+let lastWeather: Paper['weather'] & { reports: number; cost: number } = { season: 'winter', kind: 'calm', temperature: null, reports: 0, cost: 0 }
+
+/** The week's front page, written from what happened: the biggest story leads. */
+function frontPage(state: MpState, before: MayorState, plan: ReturnType<typeof planWeek>, created: number, now: number): Paper {
+  const after = state.game
+  const approvalAfter = after.history.at(-1) ?? 0
+  const stories: PaperStory[] = []
+  if (after.over) stories.push({ kind: 'termEnd', approval: approvalAfter, grade: grade(approvalAfter), impeached: Boolean(after.impeached) })
+  for (const fallout of plan.fallout) stories.push({ kind: 'fallout', fallout })
+  stories.push(...state.weekLog.filter((s) => s.kind === 'event'))
+  if (lastWeather.kind !== 'calm') stories.push({ kind: 'weather', weather: lastWeather.kind, reports: lastWeather.reports, cost: lastWeather.cost })
+  if (plan.done.length) {
+    const categories = plan.done.map((id) => state.issues.find((i) => i.id === id)?.category).filter((c): c is IssueCategory => Boolean(c))
+    stories.push({ kind: 'repairs', count: plan.done.length, categories: [...new Set(categories)] })
+  }
+  if (Math.abs(approvalAfter - plan.approvalBefore) >= 5) stories.push({ kind: 'approval', from: plan.approvalBefore, to: approvalAfter })
+  if (state.debate.closed && state.debate.term === before.term && before.week === DEBATE_WEEKS) stories.push({ kind: 'debate', area: state.debate.result })
+  if (plan.event && plan.event !== 'petition') stories.push({ kind: 'newEvent', event: plan.event })
+  stories.push(...state.weekLog.filter((s) => s.kind === 'repairStarted' || s.kind === 'policy').slice(0, 3))
+  const [lead = { kind: 'quiet' as const }, ...rest] = stories
+  return {
+    id: `P-${before.term}-${before.week}`,
+    term: before.term,
+    week: before.week,
+    at: now,
+    lead,
+    stories: rest.slice(0, 4),
+    numbers: { approvalBefore: plan.approvalBefore, approvalAfter, budgetBefore: before.budget, budgetAfter: after.budget, repairsFinished: plan.done.length, newReports: created },
+    weather: { season: lastWeather.season, kind: lastWeather.kind, temperature: lastWeather.temperature },
+    mayor: state.mayor ? { nick: state.mayor.nick, ai: state.mayor.id === AI_ID } : null,
+    spots: [
+      ...plan.done.map((id) => ({ id, kind: 'fixed' as const })),
+      ...state.weekLog.flatMap((x) => (x.kind === 'repairStarted' && x.issueId ? [{ id: x.issueId, kind: 'started' as const }] : [])),
+    ]
+      .map(({ id, kind }) => {
+        const issue = state.issues.find((i) => i.id === id)
+        return issue ? { lat: issue.lat, lon: issue.lon, category: issue.category, district: issue.district, kind } : null
+      })
+      .filter((x) => x !== null)
+      .slice(0, 6),
+  }
 }
 
 /** The budget debate closes when the mayor ends week DEBATE_WEEKS; the most chosen area wins. */
@@ -1047,6 +1141,123 @@ function startFreshTerm(state: MpState, ctx: Ctx, record: Record_) {
   state.debate = newDebate(state.game.term)
   state.termStats = { mayors: 0, elections: 0, decisions: 0, started: ctx.now }
   record('term.started', 'resident', { term: state.game.term })
+}
+
+// ---------- Dobri, the AI mayor ----------
+
+/** The AI's platform: the loudest problem, the unhappiest district, and listening to the votes. */
+function aiPlatform(state: MpState): AiPromise[] {
+  const issues = live(state)
+  const loudest = issues.filter((i) => i.status === 'new').sort((a, b) => b.votes - a.votes)[0]
+  const worst = districtMoods(issues)[0]
+  return [
+    ...(loudest ? [{ kind: 'loudest' as const, issueId: loudest.id, category: loudest.category, district: loudest.district, votes: loudest.votes }] : []),
+    ...(worst ? [{ kind: 'district' as const, district: worst.id, mood: worst.mood }] : []),
+    { kind: 'listen' },
+  ]
+}
+
+const CAT_BG: Record<IssueCategory, string> = {
+  streetlight: 'уличното осветление', road: 'пътната настилка', trash: 'отпадъците', greenery: 'зелените площи',
+  playground: 'детската площадка', water: 'ВиК', traffic: 'знаците и светофарите', other: 'проблема',
+}
+const CAT_EN: Record<IssueCategory, string> = {
+  streetlight: 'the street lights', road: 'the road', trash: 'the waste', greenery: 'the green space',
+  playground: 'the playground', water: 'the water and drains', traffic: 'the signs and traffic lights', other: 'the problem',
+}
+
+/**
+ * One step of the AI mayor's week: decide a waiting event the way most residents advised, repair
+ * what residents put first (then the most supported per euro, up to two a week), and end the week
+ * once residents had their voting time. Every step records a reason in both languages.
+ */
+function aiGovern(state: MpState, ctx: Ctx, record: Record_) {
+  const game = state.game
+  if (game.over) return
+  // Residents get the first half of the AI's week to vote; it acts on their votes after that.
+  const wait = Math.max(ctx.config.aiWeekSeconds, ctx.config.minVoteSeconds) * 1000
+  if (ctx.now - state.ballot.openedAt < wait / 2) return
+  const say = (ref: string, bg: string, en: string) => {
+    state.reasons[ref] = bg
+    state.ai.reasons[ref] = { bg, en }
+    state.mayorRefs.push(ref)
+  }
+
+  if (game.pending && !state.ballot.eventDecided) {
+    const kind = game.pending.kind
+    const votes = Object.values(state.ballot.event ?? {})
+    const a = votes.filter((v) => v.c === 'a').length
+    const b = votes.filter((v) => v.c === 'b').length
+    const options = eventOptions(kind)
+    // The residents' majority; on a tie, the cautious option the game uses as its default.
+    const preferred = a > b ? 'a' : b > a ? 'b' : options.includes('b') ? 'b' : 'a'
+    for (const choice of [preferred, ...options.filter((o) => o !== preferred)]) {
+      const result = applyChoice(game, kind, choice, PLACES, ctx.random)
+      if (!result) continue
+      state.game = result.state
+      addReports(state, result.add, ctx.now, ctx.random)
+      state.ballot.eventDecided = choice
+      state.weekLog.push({ kind: 'event', event: kind, choice, a, b })
+      const ref = record('mayor.event', 'mayor', { event: kind, choice, residents: { a, b }, newReports: result.add.length, ai: true })
+      const followed = choice === preferred && a + b > 0
+      say(ref,
+        followed ? `Жителите гласуваха ${a}:${b}, затова избрах ${choice.toUpperCase()}.` : `Избрах предпазливия вариант ${choice.toUpperCase()}: така не рискуваме бъдещето на града.`,
+        followed ? `Residents voted ${a}:${b}, so I chose ${choice.toUpperCase()}.` : `I chose the cautious option ${choice.toUpperCase()}, so the city's future is not put at risk.`)
+      return
+    }
+  }
+
+  const priority = new Map<string, number>()
+  for (const v of Object.values(state.ballot.priority)) priority.set(v.c, (priority.get(v.c) ?? 0) + 1)
+  const promised = new Set(state.ai.promises.flatMap((p) => (p.kind === 'loudest' ? [p.issueId] : [])))
+  const promisedDistrict = state.ai.promises.find((p) => p.kind === 'district')?.district
+  const budgetLeft = game.budget - 500
+  const ballotWeek = `${state.ballot.term}-${state.ballot.week}`
+  const doneThisWeek = state.mayorRefs.filter((ref) => state.ai.reasons[ref]?.en.startsWith(`Repairing (week ${ballotWeek})`)).length
+  if (doneThisWeek < 2) {
+    const candidates = live(state)
+      .filter((i) => i.status === 'new')
+      .map((issue) => {
+        const cost = debatePrice(repairPrice(issue, false, game.policies), issue.category, state.debate.term === game.term ? state.debate.result : null)
+        const score = ((priority.get(issue.id) ?? 0) * 5 + (promised.has(issue.id) ? 6 : 0) + (issue.district === promisedDistrict ? 2 : 0) + 1 + issue.votes / 12) / cost
+        return { issue, cost, score }
+      })
+      .filter((c) => c.cost <= budgetLeft)
+      .sort((x, y) => y.score - x.score)
+    const pick = candidates[0]
+    if (pick) {
+      const discount = repairPrice(pick.issue, false, game.policies) - pick.cost
+      const next = startRepair({ ...game, budget: game.budget + discount }, pick.issue, false, ctx.random)
+      if (next) {
+        state.game = discount
+          ? { ...next, ledger: { ...next.ledger, repairs: next.ledger.repairs + discount }, works: next.works.map((w) => (w.issueId === pick.issue.id ? { ...w, cost: w.cost - discount } : w)) }
+          : next
+        pick.issue.status = 'in_progress'
+        state.weekLog.push({ kind: 'repairStarted', category: pick.issue.category, district: pick.issue.district, issueId: pick.issue.id })
+        const votes = priority.get(pick.issue.id) ?? 0
+        const ref = record('mayor.repair', 'mayor', { ...issueRef(pick.issue), urgent: false, cost: pick.cost, votes: pick.issue.votes, priorityVotes: votes, ai: true })
+        const why = votes
+          ? { bg: `${votes} жители го поставиха на първо място`, en: `${votes} residents put it first` }
+          : promised.has(pick.issue.id)
+            ? { bg: 'това беше обещание от кампанията ми', en: 'it was a campaign promise' }
+            : { bg: `${pick.issue.votes} подкрепи на най-добра цена`, en: `${pick.issue.votes} supporters for the best price` }
+        say(ref, `Ремонтирам ${CAT_BG[pick.issue.category]} (седмица ${ballotWeek}): ${why.bg}.`, `Repairing (week ${ballotWeek}) ${CAT_EN[pick.issue.category]}: ${why.en}.`)
+        return
+      }
+    }
+  }
+
+  if (ctx.now - state.ballot.openedAt >= wait) {
+    const voters = Object.keys(state.ballot.priority).length
+    advanceWeek(state, ctx, record)
+    // advanceWeek records the week as the mayor's last decision
+    const ref = state.mayorRefs.at(-1)
+    if (ref) {
+      const bg = `Седмицата приключи: ${voters} жители гласуваха за приоритети. Следвам гласа на града.`
+      state.reasons[ref] = bg
+      state.ai.reasons[ref] = { bg, en: `The week is over: ${voters} residents voted on priorities. I follow the city's vote.` }
+    }
+  }
 }
 
 // ---------- Moderation (staff) ----------
@@ -1155,6 +1366,8 @@ export function setConfig(state: MpState, patch: Partial<MpConfig>, ctx: Ctx): C
     handoverSeconds: [15, 3600],
     minVoteSeconds: [0, 3600],
     reportsPerWeek: [0, 20],
+    aiCandidate: [0, 1],
+    aiWeekSeconds: [10, 3600],
   }
   for (const [key, [min, max]] of Object.entries(limits) as [keyof MpConfig, [number, number]][]) {
     const value = patch[key]
@@ -1273,7 +1486,9 @@ export function viewFor(state: MpState, ctx: Ctx, players: number, log: PublicDe
       totals: surveyTotals(s),
     })),
     recaps: state.recaps,
-    log: log.map((d) => (state.reasons[d.ref] ? { ...d, reason: state.reasons[d.ref] } : d)),
+    log: log.map((d) => (state.reasons[d.ref] ? { ...d, reason: state.reasons[d.ref], ...(state.ai.reasons[d.ref] ? { reasonI18n: state.ai.reasons[d.ref] } : {}) } : d)),
+    ai: { enabled: Boolean(ctx.config.aiCandidate), id: AI_ID, promises: state.ai.promises, isMayor: state.mayor?.id === AI_ID },
+    papers: state.papers.slice(0, 6),
     config: ctx.config,
     me: me
       ? {
