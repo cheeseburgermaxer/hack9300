@@ -15,7 +15,6 @@ import { nightForMapTime, sunForMapTime, type MapTime } from './mapTime'
 import { IssueBeacons } from './IssueBeacons'
 import { startAmbience, type Ambience } from './ambience'
 import { addGround, redrawGround, setGroundVisible } from './ground'
-import { addFarBuildings, removeFarBuildings } from './farBuildings'
 import { addShadowLayer, SHADOW_LAYER, updateShadows } from './shadows'
 import { graphicsSettings, subscribeGraphics, useGraphicsPreset } from './graphics'
 import { createBaseStyle, createLocalStyle, labelField, landmarkField, roadOpacity, satellitePaint } from './mapStyle'
@@ -848,8 +847,10 @@ export function CityMap(props: CityMapProps) {
       if (!active || failed || !readyRef.current || !preparedLayer) return
       cityRef.current = preparedLayer
       try {
+        // No extra block layer for buildings past the 3D city: MapLibre's `within` filter only
+        // understands points and lines, so it could not keep those blocks out of the city, and they
+        // were drawn as beige boxes through every detailed building.
         map.addLayer(preparedLayer, 'road-labels')
-        addFarBuildings(map, 'night-tint')
       } catch {
         fail()
         preparedLayer.cancelPreparation()
@@ -878,7 +879,6 @@ export function CityMap(props: CityMapProps) {
       if (mapRef.current === map) {
         map.off('load', attachCity)
         if (map.getLayer('city-3d')) map.removeLayer('city-3d')
-        removeFarBuildings(map)
       }
       cityRef.current = null
     }
