@@ -27,6 +27,7 @@ import {
   togglePolicy,
   weeklyIncome,
   withGoal,
+  type EventKind,
   type Ledger,
   type MayorState,
   type Work,
@@ -394,6 +395,22 @@ export function useMayor(
     return null
   }, [update])
 
+  /** Developer mode: change the game directly (budget, mood, week…) and save it. */
+  const devCheat = useCallback((change: (s: MayorState) => MayorState) => {
+    const current = stateRef.current
+    if (current) save(change(current))
+  }, [save])
+
+  /** Developer mode: start a city event now, with its pop-up. */
+  const devEvent = useCallback((kind: EventKind) => {
+    const current = stateRef.current
+    if (!current || current.over) return
+    const district = kind === 'protest' ? 'center' as const : undefined
+    const story = eventNews(kind, null, store.getAll(), district)
+    save({ ...current, pending: { kind, newsId: story.id, ...(district ? { district } : {}) } })
+    push([story])
+  }, [push, save])
+
   const liveApproval = approval(issues, state ? moodOf(state) : 0)
   const approvalNow = state?.over ? state.history.at(-1) ?? liveApproval : liveApproval
   return {
@@ -412,6 +429,8 @@ export function useMayor(
     tutorial,
     skipTutorial,
     replayTutorial,
+    devCheat,
+    devEvent,
     choiceReason: (choice: string, storyId: string) => choiceProblem(state, active, choice, storyId),
     openPending: () => {
       const pending = stateRef.current?.pending

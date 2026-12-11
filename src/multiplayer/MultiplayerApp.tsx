@@ -8,7 +8,9 @@ import type { Issue, IssueCategory } from '../types'
 import { ApiError, joinCity, leaveToMenu, useChat, loadIdentity, requestBriefing, saveIdentity, useCity, type Identity } from './client'
 import type { Briefing, CityView, MpAction, Paper, PublicIssue, SurveyAnswers, SurveyView } from './protocol'
 import { useMpText } from './text'
-import { setMusicScene } from '../game/musicPlayer'
+import { setMusicScene, startGameMusic } from '../game/musicPlayer'
+import { useDevMode } from '../dev/devMode'
+import { DevPanel } from '../dev/DevPanel'
 import { Qr, joinUrl } from './Qr'
 import { Newspaper } from './Newspaper'
 import { VoiceCommand } from './Voice'
@@ -112,6 +114,7 @@ function City({ identity, onSignOut }: { identity: Identity; onSignOut: () => vo
   const [pending, setPending] = useState(false)
   const [invite, setInvite] = useState(false)
   const [cinema, setCinema] = useState<CinematicPlan | null>(null)
+  const devMode = useDevMode()
   const plans = useCinemaPlans()
   const play = (plan: CinematicPlan | null) => {
     if (!plan) return
@@ -133,6 +136,12 @@ function City({ identity, onSignOut }: { identity: Identity; onSignOut: () => vo
   // The shared city's own music; the election countdown uses the vote-count tension.
   const musicScene = view?.phase === 'election' ? 'vote-count' : 'shared-city'
   useEffect(() => setMusicScene(musicScene), [musicScene])
+  // Browsers start sound only after a click: the first one on this screen starts the music.
+  useEffect(() => {
+    const start = () => startGameMusic()
+    window.addEventListener('pointerdown', start, { once: true })
+    return () => window.removeEventListener('pointerdown', start)
+  }, [])
 
   useEffect(() => {
     if (!toast) return
@@ -242,6 +251,11 @@ function City({ identity, onSignOut }: { identity: Identity; onSignOut: () => vo
         </div>
       )}
       {toast && <div className={`mp-toast ${toast.bad ? 'mp-bad' : ''}`} role="status">{toast.text}</div>}
+      {devMode && <DevPanel title="Multiplayer" info={`rev ${view.revision} · ${view.phase} · ${view.online} online · term ${game.term} week ${game.week}`} actions={[
+        { label: 'film: election', run: () => play(plans.electionReveal(view)) },
+        { label: 'film: week', run: () => view.papers[0] && play(plans.weekRecap(view.papers[0])) },
+        { label: 'film: term', run: () => play(plans.termReplay(view)) },
+      ]} />}
     </Shell>
   )
 }

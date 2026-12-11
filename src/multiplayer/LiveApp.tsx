@@ -7,7 +7,9 @@ import { Newspaper } from './Newspaper'
 import { useCinemaPlans } from './cinema'
 import type { CinematicPlan } from './Cinematic'
 import { useMpText } from './text'
-import { setMusicScene } from '../game/musicPlayer'
+import { setMusicScene, startGameMusic } from '../game/musicPlayer'
+import { useDevMode } from '../dev/devMode'
+import { DevPanel } from '../dev/DevPanel'
 import './mp.css'
 
 // The room screen (#live): the shared city on a projector while people play on their phones.
@@ -23,9 +25,16 @@ export default function LiveApp() {
   const chat = useChat(null, view?.chatSeq ?? 0)
   const musicScene = view?.phase === 'election' ? 'vote-count' : 'shared-city'
   useEffect(() => setMusicScene(musicScene), [musicScene])
+  // Browsers start sound only after a click: the first one on this screen starts the music.
+  useEffect(() => {
+    const start = () => startGameMusic()
+    window.addEventListener('pointerdown', start, { once: true })
+    return () => window.removeEventListener('pointerdown', start)
+  }, [])
   // The room screen plays the films by itself: a new mayor, every week, and the whole term.
   const plans = useCinemaPlans()
   const [queue, setQueue] = useState<CinematicPlan[]>([])
+  const devMode = useDevMode()
   const seen = useRef<{ paper?: string; election?: string; term?: number } | null>(null)
   useEffect(() => {
     if (!view) return
@@ -140,6 +149,11 @@ export default function LiveApp() {
           <p className="mp-note">{m('simulationNote')} · {m(`season_${view.season}`)}{view.weather && ` · ${m(`weather_${view.weather.kind}`)} ${view.weather.temperature}°C`}</p>
         </aside>
       </div>
+      {devMode && <DevPanel title="Room screen" info={`rev ${view.revision} · ${view.phase} · films queued ${queue.length}`} actions={[
+        { label: 'film: election', run: () => { const f = plans.electionReveal(view); if (f) setQueue((q) => [...q, f]) } },
+        { label: 'film: week', run: () => view.papers[0] && setQueue((q) => [...q, plans.weekRecap(view.papers[0])]) },
+        { label: 'film: term', run: () => { const f = plans.termReplay(view); if (f) setQueue((q) => [...q, f]) } },
+      ]} />}
     </div>
   )
 }

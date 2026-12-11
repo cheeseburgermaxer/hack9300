@@ -2,7 +2,7 @@ import { Bell, BellOff, CloudRain, Gauge, Languages, Music2, Pause, Presentation
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { levelName } from '../game/progress'
 import { MUSIC_CREDIT } from '../game/musicCatalog'
-import { getMusicState, setMusicStyle, startGameMusic, subscribeMusic, toggleMusicPlayback, tryTitleMusic } from '../game/musicPlayer'
+import { followGameMusic, getMusicState, setMusicStyle, startGameMusic, subscribeMusic, toggleMusicPlayback, tryTitleMusic } from '../game/musicPlayer'
 import { playCinematic, playSound, setMuted, useMuted } from '../game/sound'
 import type { Mayor } from '../game/useMayor'
 import { useLang } from '../i18n'
@@ -15,6 +15,7 @@ import { Starfield } from './Starfield'
 import { MenuSkyline } from './MenuSkyline'
 import { useWeatherFx } from '../fx/weatherEffects'
 import { useGraphicsPreset, type GraphicsPreset } from '../map/graphics'
+import { setDevMode, useDevMode } from '../dev/devMode'
 import './menu.css'
 
 const CollectionSky = lazy(() => import('./CollectionSky').then(({ CollectionSky }) => ({ default: CollectionSky })))
@@ -65,6 +66,7 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
   const motion = useMotion()
   const [weatherFx, setWeatherFx] = useWeatherFx()
   const [graphics, setGraphics] = useGraphicsPreset()
+  const devMode = useDevMode()
   const musicStyle = useSyncExternalStore(subscribeMusic, () => getMusicState().style)
   const still = motion === 'calm'
   // The cold open plays when the app opens; the menu waits behind it ("playing") and starts its own entrance as the title punches through.
@@ -104,6 +106,8 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
   const go = (item: Item, el: HTMLElement) => {
     if (launch) return
     startGameMusic()
+    // Going into a new scene brings back the scene's music, even after a song picked in the jukebox.
+    if (item.leaves && item.id !== 'resume' && !getMusicState().following) followGameMusic()
     if (!item.leaves) {
       playSound('click')
       item.run()
@@ -380,6 +384,14 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
                   value={graphics}
                   onChange={(id) => setGraphics(id as GraphicsPreset)}
                   label={t('settingsGraphics')}
+                />
+              </SettingRow>
+              <SettingRow icon={Gauge} label={t('settingsDev')} hint={t('settingsDevHint')}>
+                <TextToggle
+                  options={[{ id: 'on', label: t('settingsOn') }, { id: 'off', label: t('settingsOff') }]}
+                  value={devMode ? 'on' : 'off'}
+                  onChange={(id) => setDevMode(id === 'on')}
+                  label={t('settingsDev')}
                 />
               </SettingRow>
               <SettingRow icon={CloudRain} label={t('settingsWeatherFx')} hint={t('settingsWeatherFxHint')}>

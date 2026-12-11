@@ -136,8 +136,9 @@ export function setMusicStyle(style: MusicStyle) {
   } catch {
     // The style applies for this session.
   }
-  if (!state.following) return
-  const next = styled(scene)
+  // A song picked in the jukebox switches to its other version too, when it has one.
+  const counterpart = (Object.entries(ROCK_VERSIONS) as [TrackId, TrackId][]).find(([normal, rock]) => state.id === (style === 'rock' ? normal : rock))
+  const next = state.following ? styled(scene) : counterpart ? counterpart[style === 'rock' ? 1 : 0] : state.id
   if (next === state.id) return
   if (wantsPlayback) playTrack(next)
   else update({ id: next, time: 0, duration: 0 })
@@ -146,7 +147,7 @@ export function setMusicStyle(style: MusicStyle) {
 export function tryTitleMusic() {
   if (triedTitleAutoplay || started || muted || state.volume === 0) return
   triedTitleAutoplay = true
-  playTrack('main-menu')
+  playTrack(styled(scene))
 }
 
 // Retry a blocked title start inside a trusted click without restarting an active or paused choice.

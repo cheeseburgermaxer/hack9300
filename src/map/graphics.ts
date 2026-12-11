@@ -19,6 +19,12 @@ export type GraphicsPreset = 'max' | 'high' | 'low'
 const KEY = 'dobrich.graphics'
 const listeners = new Set<() => void>()
 let preset = readPreset()
+markDocument()
+
+/** <html data-graphics="low|high|max">: lets the CSS of the menus drop costly effects on Low. */
+function markDocument() {
+  if (typeof document !== 'undefined') document.documentElement.dataset.graphics = preset
+}
 
 function readPreset(): GraphicsPreset {
   try {
@@ -53,6 +59,7 @@ export function autoPreset(): GraphicsPreset {
 function setPreset(next: GraphicsPreset) {
   if (preset === next) return
   preset = next
+  markDocument()
   try {
     localStorage.setItem(KEY, next)
   } catch {

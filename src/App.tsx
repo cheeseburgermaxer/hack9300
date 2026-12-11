@@ -1,5 +1,6 @@
 import { Building2, Crosshair, LoaderCircle, MapPin, Menu, Search, SlidersHorizontal, TriangleAlert } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useDevMode } from './dev/devMode'
 import { BottomBar } from './components/BottomBar'
 import { MainMenu } from './components/MainMenu'
 import { AchievementToast } from './components/AchievementToast'
@@ -56,6 +57,8 @@ const ELECTION_KEY = 'dobrich.election.seen'
 /** Camera zoom for a district picked in search: wide enough to see the whole neighbourhood. */
 const DISTRICT_ZOOM = 15.5
 
+const DevPanel = lazy(() => import('./dev/DevPanel').then((m) => ({ default: m.DevPanel })))
+
 let mapModule: Promise<typeof import('./map/CityMap')> | undefined
 function loadCityMap() {
   return mapModule ??= import('./map/CityMap').catch((error: unknown) => {
@@ -71,6 +74,7 @@ export default function App() {
   const weather = useWeather()
   const [weatherFxEnabled] = useWeatherFx()
   const [role, setRole] = useState<Role>('resident')
+  const devMode = useDevMode()
   const isMayor = role === 'mayor'
   const store = isMayor ? mayorIssueStore : residentIssueStore
   const { issues, addIssue, vote } = isMayor ? simulation : resident
@@ -160,10 +164,16 @@ export default function App() {
   const election = termOver && termOver.term !== electionSeen && menu === null && !photo ? termOver : null
   const newsOnScreen = news.current && !menu && !reportMode && !helpOpen && !newsOpen && !policiesOpen && !actionsOpen && !assistantOpen &&
     !photo && !election && !(initialReport && selectedId === initialReport.id && !isMayor) ? news.current : null
+  // The tense theme starts when approval drops under 30 % (or a scandal builds) and only ends once
+  // the city recovers past 36 % (and the scandal cools), so the music does not flip back and forth.
+  const pressureRef = useRef(false)
+  const scandal = mayor.state?.scandal ?? 0
+  if (!pressureRef.current && (mayor.approval < 30 || scandal >= 60)) pressureRef.current = true
+  else if (pressureRef.current && mayor.approval >= 36 && scandal < 50) pressureRef.current = false
   const musicTrack = menu === 'start' ? 'main-menu'
     : newsOnScreen?.kind === 'festival' ? 'city-festival'
       // A city in trouble (low approval or a scandal brewing) gets the tense theme.
-      : isMayor && !photo ? (mayor.approval < 30 || (mayor.state?.scandal ?? 0) >= 60 ? 'city-under-pressure' : 'mayor-mode')
+      : isMayor && !photo ? (pressureRef.current ? 'city-under-pressure' : 'mayor-mode')
         : nightForMapTime(photo ? photoTime : mapTime) >= 0.6 ? 'dusk-night' : 'main-menu'
   useEffect(() => {
     if (!election) setMusicScene(musicTrack)
@@ -954,6 +964,21 @@ export default function App() {
         /></Suspense>
       )}
       <AchievementToast hold={modalOpen} />
+      {devMode && <Suspense fallback={null}><DevPanel title={isMayor ? 'Mayor' : 'Resident'} info={mayor.state ? `term ${mayor.state.term} · week ${mayor.state.week} · approval ${mayor.approval}% · scandal ${mayor.state.scandal}` : undefined} actions={[
+        { label: '+5000 €', run: () => mayor.devCheat((s) => ({ ...s, budget: s.budget + 5000 })) },
+        { label: 'mood +20', run: () => mayor.devCheat((s) => ({ ...s, mood: s.mood + 20 })) },
+        { label: 'mood −20', run: () => mayor.devCheat((s) => ({ ...s, mood: s.mood - 20 })) },
+        { label: 'scandal +30', run: () => mayor.devCheat((s) => ({ ...s, scandal: Math.min(99, s.scandal + 30) })) },
+        { label: 'level 5', run: () => mayor.devCheat((s) => ({ ...s, level: 5, repairsDone: Math.max(s.repairsDone, 60) })) },
+        { label: 'agenda 3', run: () => mayor.devCheat((s) => ({ ...s, agenda: 3, used: {} })) },
+        { label: 'week 12', run: () => mayor.devCheat((s) => ({ ...s, week: 12 })) },
+        { label: 'end week', run: () => mayor.endWeek() },
+        { label: 'event: protest', run: () => mayor.devEvent('protest') },
+        { label: 'event: festival', run: () => mayor.devEvent('festival') },
+        { label: 'event: envelope', run: () => mayor.devEvent('envelope') },
+        { label: 'event: storm', run: () => mayor.devEvent('stormDamage') },
+        { label: 'be mayor', run: () => switchRole('mayor') },
+      ]} /></Suspense>}
       {policiesOpen && <PoliciesDialog mayor={mayor} onClose={() => setPoliciesOpen(false)} />}
       {actionsOpen && isMayor && <Suspense fallback={null}><ActionsDialog mayor={mayor} onClose={() => setActionsOpen(false)} /></Suspense>}
     </>

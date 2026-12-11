@@ -615,3 +615,18 @@
   animation-duration: 0.01s !important;
   animation-delay: 0s !important;
 }
+
+/* ---------- Low graphics preset ----------
+   Glass panels blur the live 3D map behind them, which the browser redoes on every frame of the
+   map: on integrated graphics that alone can halve the frame rate. On Low the glass is solid. */
+:root[data-graphics='low'] {
+  --glass: rgba(8, 9, 15, 0.93);
+  --glass-strong: rgba(8, 9, 15, 0.97);
+  --panel: rgba(9, 10, 16, 0.95);
+}
+:root[data-graphics='low'] *,
+:root[data-graphics='low'] *::before,
+:root[data-graphics='low'] *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}

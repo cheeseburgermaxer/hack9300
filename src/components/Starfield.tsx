@@ -58,7 +58,8 @@ export function Starfield({ density = 1, animated = true }: { density?: number; 
     const mouse = { x: 0, y: 0, tx: 0, ty: 0 }
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2)
+      // Sharp but cheap: on the Low graphics preset the stars are drawn at 1×.
+      const dpr = document.documentElement.dataset.graphics === 'low' ? 1 : Math.min(window.devicePixelRatio || 1, 2)
       w = el.clientWidth
       h = el.clientHeight
       el.width = Math.round(w * dpr)
