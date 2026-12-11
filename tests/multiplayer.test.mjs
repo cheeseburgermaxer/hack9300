@@ -1,0 +1,468 @@
+// Multiplayer end to end: the Sites Worker on Node's SQLite (a D1 stand-in), with real HTTP calls.
+// Elections, votes and vote changes, concurrency and retries, the week, surveys, staff access and briefings.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { after, before, describe, test } from 'node:test'
+import { localD1 } from '../scripts/d1-local.mjs'
+import { startLocal } from '../scripts/mp-local.mjs'
+
+const ADMIN_KEY = 'test-owner-key-0123456789'
+let base
+let server
+let db
+const realFetch = globalThis.fetch
+let gemini = { mode: 'ok', calls: 0, prompts: [] }
+
+before(async () => {
+  // Gemini is mocked: the Worker runs in this process, so its fetch is ours.
+  globalThis.fetch = async (url, init) => {
+    if (String(url).startsWith('https://generativelanguage.googleapis.com/')) {
+      gemini.calls += 1
+      gemini.prompts.push(init.body)
+      if (gemini.mode === 'fail') return new Response('{"error":"quota"}', { status: 429 })
+      const text = JSON.stringify({
+        direct: [{ text: 'Approval follows the open reports.', refs: ['O-1', 'D-999999'] }],
+        links: [{ text: 'Possible link.', refs: [] }],
+        uncertainty: [{ text: 'Few weeks of data.', refs: [] }],
+        options: [{ text: 'Consider the top report.', refs: [] }],
+      })
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }), { status: 200 })
+    }
+    return realFetch(url, init)
+  }
+  db = localD1()
+  const started = await startLocal({
+    port: 0,
+    db,
+    env: {
+      ADMIN_KEY,
+      GEMINI_API_KEY: undefined,
+      MP_ELECTION_SECONDS: '3',
+      MP_MIN_VOTE_SECONDS: '1',
+      MP_MAYOR_TIMEOUT_SECONDS: '600',
+      MP_HANDOVER_SECONDS: '600',
+    },
+  })
+  server = started.server
+  base = `http://127.0.0.1:${started.port}`
+})
+
+after(() => {
+  globalThis.fetch = realFetch
+  server?.close()
+})
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+let ipCounter = 0
+async function call(method, path, { token, body, ip } = {}) {
+  const response = await realFetch(base + path, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), 'x-test-ip': ip ?? `10.0.0.${(ipCounter++ % 200) + 1}` },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  const text = await response.text()
+  let data
+  try {
+    data = JSON.parse(text)
+  } catch {
+    data = text
+  }
+  return { status: response.status, data, headers: response.headers }
+}
+const join = async (nick) => {
+  const r = await call('POST', '/api/mp/join', { body: { nick } })
+  assert.equal(r.status, 200, JSON.stringify(r.data))
+  return r.data
+}
+let opSeq = 0
+const act = (player, action, opId = `op${Date.now().toString(36)}${opSeq++}`) => call('POST', '/api/mp/action', { token: player.token, body: { opId, action } })
+const view = async (player) => (await call('GET', '/api/mp/state', { token: player?.token })).data
+
+/** Polls until the city reaches a condition (timers close elections on the next request). */
+async function until(player, check, ms = 6000) {
+  const end = Date.now() + ms
+  for (;;) {
+    const v = await view(player)
+    if (check(v)) return v
+    if (Date.now() > end) assert.fail(`timed out; phase ${v.phase}`)
+    await sleep(150)
+  }
+}
+
+describe('multiplayer', () => {
+  const p = {}
+
+  test('players join with nicknames, names are unique, and a token reconnects', async () => {
+    p.ana = await join('Ana')
+    p.boris = await join('Борис')
+    p.vera = await join('Vera')
+    assert.equal((await call('POST', '/api/mp/join', { body: { nick: 'ana' } })).data.error, 'nickTaken')
+    assert.equal((await call('POST', '/api/mp/join', { body: { nick: 'x' } })).data.error, 'nickInvalid')
+    assert.equal((await call('POST', '/api/mp/join', { body: { nick: 'admin' } })).data.error, 'nickInvalid')
+    const again = await view(p.ana)
+    assert.equal(again.me.nick, 'Ana')
+    assert.equal(again.simulation, true)
+    assert.equal((await call('GET', '/api/mp/state', { token: 'x'.repeat(43) })).status, 401)
+    const guest = await view(null)
+    assert.equal(guest.me, null)
+  })
+
+  test('nominations, a timed election with one ballot per player, a runoff on a tie', async () => {
+    p.dima = await join('Dima')
+    let v = await view(p.ana)
+    assert.equal(v.phase, 'nominating')
+    assert.equal((await act(p.ana, { type: 'nominate' })).status, 200)
+    assert.equal((await act(p.boris, { type: 'nominate' })).status, 200)
+    // Four online players and two candidates: the election opens.
+    v = await until(p.vera, (x) => x.phase === 'election')
+    assert.equal(v.election.round, 1)
+    assert.equal(v.election.candidates.length, 2)
+    await act(p.ana, { type: 'ballot', candidate: p.ana.id })
+    await act(p.boris, { type: 'ballot', candidate: p.boris.id })
+    // Vera votes Ana, then changes her ballot to Boris: still one ballot each.
+    await act(p.vera, { type: 'ballot', candidate: p.ana.id })
+    await act(p.vera, { type: 'ballot', candidate: p.boris.id })
+    await act(p.dima, { type: 'ballot', candidate: p.ana.id })
+    v = await view(p.vera)
+    assert.equal(v.election.ballots, 4)
+    assert.equal(v.election.myBallot, p.boris.id)
+    assert.deepEqual(v.election.candidates.map((c) => c.votes), [2, 2])
+    // 2 : 2 → a runoff between the tied candidates
+    v = await until(p.vera, (x) => x.phase === 'election' && x.election.round === 2)
+    assert.equal(v.election.candidates.length, 2)
+    assert.equal(v.election.myBallot, null)
+    await act(p.ana, { type: 'ballot', candidate: p.ana.id })
+    await act(p.vera, { type: 'ballot', candidate: p.ana.id })
+    await act(p.boris, { type: 'ballot', candidate: p.boris.id })
+    v = await until(p.vera, (x) => x.phase === 'governing')
+    assert.equal(v.mayor.id, p.ana.id)
+    assert.equal(v.lastElection.runnerUp.id, p.boris.id)
+    assert.equal((await view(p.ana)).me.isMayor, true)
+  })
+
+  test('residents vote on priorities, change and withdraw votes, and see totals and their own vote', async () => {
+    const v = await view(p.boris)
+    const open = v.issues.filter((i) => i.status === 'new')
+    const [first, second] = open
+    await act(p.boris, { type: 'votePriority', issueId: first.id })
+    await act(p.vera, { type: 'votePriority', issueId: first.id })
+    await act(p.vera, { type: 'votePriority', issueId: second.id })
+    await act(p.dima, { type: 'votePriority', issueId: second.id })
+    await act(p.dima, { type: 'votePriority', issueId: null })
+    const after = await view(p.vera)
+    assert.equal(after.ballot.myPriority, second.id)
+    assert.deepEqual(after.ballot.priority.map((x) => x.votes).sort(), [1, 1])
+    assert.equal(after.ballot.priorityVoters, 2)
+    // A resident cannot see who voted what: only totals and their own vote.
+    assert.ok(!JSON.stringify(after).includes(p.boris.token))
+    const raw = JSON.stringify(after.ballot)
+    assert.ok(!raw.includes(p.boris.id) && !raw.includes(p.dima.id))
+  })
+
+  test('concurrent supports from 20 players all count, and a retried operation applies once', async () => {
+    const crowd = await Promise.all(Array.from({ length: 20 }, (_, i) => join(`Crowd ${i}`)))
+    const target = (await view(p.vera)).issues.find((i) => i.status === 'new')
+    const results = await Promise.all(crowd.map((c) => act(c, { type: 'support', issueId: target.id, on: true })))
+    assert.ok(results.every((r) => r.status === 200), JSON.stringify(results.find((r) => r.status !== 200)?.data))
+    const v = await view(p.vera)
+    assert.equal(v.issues.find((i) => i.id === target.id).votes, target.votes + 20)
+
+    // The same request sent three times at once (a flaky network retrying): one support, one decision.
+    const retry = 'retry-op-12345'
+    const before = (await view(p.vera)).issues.find((i) => i.id === target.id).votes
+    const same = await Promise.all([1, 2, 3].map(() => act(p.vera, { type: 'support', issueId: target.id, on: true }, retry)))
+    assert.ok(same.every((r) => r.status === 200))
+    assert.equal(same.filter((r) => r.data.replayed).length, 2)
+    const now = (await view(p.vera)).issues.find((i) => i.id === target.id)
+    assert.equal(now.votes, before + 1)
+    assert.equal(now.supported, true)
+    const n = db.sqlite.prepare("SELECT COUNT(*) AS n FROM mp_decisions WHERE kind = 'report.supported' AND payload LIKE ?").get(`%${target.id}%`).n
+    assert.equal(n, 21)
+    // Revisions only move forward one write at a time
+    const rev = db.sqlite.prepare('SELECT revision FROM mp_city').get().revision
+    const distinct = db.sqlite.prepare('SELECT COUNT(DISTINCT revision) AS n FROM mp_decisions').get().n
+    assert.ok(rev >= distinct)
+  })
+
+  test('only the elected mayor governs; repairs record reasons; the week advances after voting', async () => {
+    const v = await view(p.ana)
+    const issue = v.issues.find((i) => i.status === 'new' && i.category === 'trash') ?? v.issues.find((i) => i.status === 'new')
+    assert.equal((await act(p.boris, { type: 'repair', issueId: issue.id, urgent: false })).data.error, 'notMayor')
+    const repaired = await act(p.ana, { type: 'repair', issueId: issue.id, urgent: false, reason: 'Most votes. Call me at +359 888 123 456' })
+    assert.equal(repaired.status, 200, JSON.stringify(repaired.data))
+    const log = repaired.data.view.log.find((d) => d.kind === 'mayor.repair')
+    assert.ok(log.reason.includes('Most votes'))
+    assert.ok(!log.reason.includes('888'), 'phone numbers are removed from reasons')
+    assert.equal(repaired.data.view.issues.find((i) => i.id === issue.id).status, 'in_progress')
+    // Policies need level 3: the game's own rule answers
+    assert.equal((await act(p.ana, { type: 'policy', policy: 'lights' })).data.error, 'locked')
+
+    await sleep(1100)
+    const budget = repaired.data.view.game.budget
+    const advanced = await act(p.ana, { type: 'advanceWeek', reason: 'Votes are in' })
+    assert.equal(advanced.status, 200, JSON.stringify(advanced.data))
+    const w = advanced.data.view
+    assert.equal(w.game.week, 2)
+    assert.notEqual(w.game.budget, budget)
+    assert.equal(w.ballot.week, 2)
+    assert.equal(w.ballot.myPriority, null)
+    // Every player sees the same shared outcome
+    const seen = await view(p.dima)
+    assert.equal(seen.game.week, 2)
+    assert.equal(seen.game.budget, w.game.budget)
+    assert.ok(seen.log.some((d) => d.kind === 'ballot.closed'))
+    // Ending the next week too soon is refused until the residents had time to vote
+    assert.equal((await act(p.ana, { type: 'advanceWeek' })).data.error, 'tooSoon')
+  })
+
+  test('a short survey after the week; answers can change; totals and counts are public', async () => {
+    const v = await view(p.vera)
+    const survey = v.surveys.find((s) => s.kind === 'week')
+    assert.ok(survey)
+    await act(p.vera, { type: 'survey', surveyId: survey.id, answers: { rating: 2 } })
+    await act(p.vera, { type: 'survey', surveyId: survey.id, answers: { rating: 4 } })
+    await act(p.boris, { type: 'survey', surveyId: survey.id, answers: { rating: 5 } })
+    assert.equal((await act(p.boris, { type: 'survey', surveyId: survey.id, answers: { rating: 9 } })).data.error, 'badRequest')
+    const s = (await view(p.vera)).surveys.find((x) => x.id === survey.id)
+    assert.equal(s.responses, 2)
+    assert.deepEqual(s.totals.rating, [0, 0, 0, 1, 1])
+    assert.equal(s.mine.rating, 4)
+  })
+
+  test('residents file reports with scrubbed comments, shown to others only after moderation', async () => {
+    const filed = await act(p.vera, { type: 'fileReport', category: 'streetlight', district: 'center', note: 'Dark street, write to vera@example.com' })
+    assert.equal(filed.status, 200, JSON.stringify(filed.data))
+    const id = filed.data.result.issueId
+    const mine = filed.data.view.issues.find((i) => i.id === id)
+    assert.ok(mine.mine && mine.note.includes('Dark street') && !mine.note.includes('@'))
+    const other = (await view(p.boris)).issues.find((i) => i.id === id)
+    assert.equal(other.note, undefined)
+    p.reportId = id
+  })
+
+  test('admin endpoints refuse requests without a valid staff session', async () => {
+    for (const [method, path] of [
+      ['GET', '/api/admin/overview'], ['GET', '/api/admin/decisions'], ['GET', '/api/admin/decisions/D-1'], ['GET', '/api/admin/outcomes'],
+      ['GET', '/api/admin/moderation'], ['POST', '/api/admin/moderate'], ['GET', '/api/admin/export'], ['POST', '/api/admin/briefing'],
+      ['GET', '/api/admin/staff'], ['POST', '/api/admin/staff'], ['POST', '/api/admin/config'], ['POST', '/api/admin/logout'],
+    ]) {
+      const none = await call(method, path, { body: method === 'POST' ? {} : undefined })
+      assert.equal(none.status, 401, `${method} ${path}`)
+      // A player's token is not a staff session
+      const player = await call(method, path, { token: p.ana.token, body: method === 'POST' ? {} : undefined })
+      assert.equal(player.status, 401, `${method} ${path} with a player token`)
+    }
+  })
+
+  test('unlock attempts are rate-limited per address', async () => {
+    const ip = '172.16.0.9'
+    for (let i = 0; i < 5; i++) assert.equal((await call('POST', '/api/admin/unlock', { ip, body: { key: `wrong-key-number-${i}` } })).status, 401)
+    assert.equal((await call('POST', '/api/admin/unlock', { ip, body: { key: ADMIN_KEY } })).status, 429)
+  })
+
+  test('the anonymous dashboard: priorities, outcomes, surveys, decisions without nicknames, export, moderation', async () => {
+    const unlocked = await call('POST', '/api/admin/unlock', { ip: '172.16.0.10', body: { key: ADMIN_KEY } })
+    assert.equal(unlocked.status, 200)
+    const token = unlocked.data.token
+    assert.ok(unlocked.data.expiresAt > Date.now())
+    const overview = await call('GET', '/api/admin/overview', { token })
+    assert.equal(overview.status, 200)
+    assert.equal(overview.data.simulation, true)
+    assert.ok(overview.data.outcomes.series.length >= 2)
+    assert.ok(overview.data.surveys.open[0].responses >= 2)
+    const decisions = await call('GET', '/api/admin/decisions?limit=200', { token })
+    const text = JSON.stringify(decisions.data)
+    for (const name of ['Ana', 'Борис', 'Vera', 'Dima', 'Crowd']) assert.ok(!text.includes(name), `no nickname ${name} in decisions`)
+    for (const player of [p.ana, p.boris, p.vera]) assert.ok(!text.includes(player.id), 'no player ids in decisions')
+    const changed = decisions.data.decisions.find((d) => d.kind === 'vote.priority_changed')
+    assert.ok(changed.reverses)
+    const detail = await call('GET', `/api/admin/decisions/${changed.ref}`, { token })
+    assert.equal(detail.data.replaces.ref, changed.reverses)
+    const exported = await call('GET', '/api/admin/export', { token })
+    assert.match(exported.headers.get('content-disposition'), /attachment/)
+    const exportText = JSON.stringify(exported.data)
+    for (const name of ['Ana', 'Vera', p.ana.id, p.ana.token, ADMIN_KEY]) assert.ok(!exportText.includes(name))
+    assert.ok(exported.data.totals.decisions > 10)
+
+    // Moderation: approve the comment, mute the author (no more reports), hide a report
+    const queue = await call('GET', '/api/admin/moderation', { token })
+    const report = queue.data.reports.find((r) => r.id === p.reportId)
+    assert.equal(report.author.nick, 'Vera')
+    assert.equal((await call('POST', '/api/admin/moderate', { token, body: { action: 'approveNote', issueId: p.reportId } })).status, 200)
+    assert.ok((await view(p.boris)).issues.find((i) => i.id === p.reportId).note)
+    assert.equal((await call('POST', '/api/admin/moderate', { token, body: { action: 'mute', playerId: p.vera.id, reason: 'spam' } })).status, 200)
+    assert.equal((await act(p.vera, { type: 'fileReport', category: 'trash', district: 'center' })).data.error, 'muted')
+    assert.equal((await call('POST', '/api/admin/moderate', { token, body: { action: 'hideReport', issueId: p.reportId } })).status, 200)
+    assert.ok(!(await view(p.boris)).issues.some((i) => i.id === p.reportId))
+    const modlog = await call('GET', '/api/admin/moderation', { token })
+    assert.ok(modlog.data.log.some((l) => l.action === 'mute') && modlog.data.log.some((l) => l.action === 'hideReport'))
+
+    // Staff keys: the owner creates one, staff can read but not manage staff
+    const staff = await call('POST', '/api/admin/staff', { token, body: { action: 'create', label: 'City hall analyst' } })
+    const staffSession = await call('POST', '/api/admin/unlock', { ip: '172.16.0.11', body: { key: staff.data.key } })
+    assert.equal(staffSession.data.role, 'staff')
+    assert.equal((await call('GET', '/api/admin/overview', { token: staffSession.data.token })).status, 200)
+    assert.equal((await call('GET', '/api/admin/staff', { token: staffSession.data.token })).status, 403)
+    await call('POST', '/api/admin/staff', { token, body: { action: 'disable', id: staff.data.id } })
+    assert.equal((await call('GET', '/api/admin/overview', { token: staffSession.data.token })).status, 401)
+    // Logging out ends the session
+    await call('POST', '/api/admin/logout', { token })
+    assert.equal((await call('GET', '/api/admin/overview', { token })).status, 401)
+    p.adminIp = '172.16.0.12'
+  })
+
+  test('briefings: built-in without a key, Gemini when configured, cached by revision, retry after failure', async () => {
+    assert.equal((await call('POST', '/api/mp/briefing', { token: p.boris.token, body: { lang: 'en' } })).data.error, 'notMayor')
+    const builtin = await call('POST', '/api/mp/briefing', { token: p.ana.token, body: { lang: 'en' } })
+    assert.equal(builtin.data.source, 'builtin')
+    assert.equal(builtin.data.notice, 'noKey')
+    assert.ok(builtin.data.direct.length && builtin.data.options.length)
+  })
+
+  test('removing the mayor offers the office to the runner-up; declining opens a new election', async () => {
+    const unlocked = await call('POST', '/api/admin/unlock', { ip: '172.16.0.13', body: { key: ADMIN_KEY } })
+    const token = unlocked.data.token
+    await view(p.boris)
+    assert.equal((await call('POST', '/api/admin/moderate', { token, body: { action: 'remove', playerId: p.ana.id } })).status, 200)
+    let v = await view(p.boris)
+    assert.equal(v.phase, 'handover')
+    assert.equal(v.handover.to.id, p.boris.id)
+    assert.equal((await call('GET', '/api/mp/state', { token: p.ana.token })).status, 403)
+    assert.equal((await act(p.vera, { type: 'acceptHandover' })).data.error, 'closed')
+    await act(p.boris, { type: 'declineHandover' })
+    v = await view(p.boris)
+    assert.equal(v.phase, 'nominating')
+    assert.equal(v.mayor, null)
+  })
+})
+
+describe('Gemini briefing', () => {
+  test('uses the key server-side, sends no player names, caches, and can be retried after a failure', async () => {
+    const d1 = localD1()
+    const local = await startLocal({ port: 0, db: d1, env: { ADMIN_KEY, GEMINI_API_KEY: 'test-gemini-key', MP_ELECTION_SECONDS: '1', MP_MIN_VOTE_SECONDS: '0', MP_MIN_PLAYERS: '1' } })
+    const url = `http://127.0.0.1:${local.port}`
+    const post = async (path, body, token) => {
+      const r = await realFetch(url + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), 'x-test-ip': '192.168.5.5' }, body: JSON.stringify(body) })
+      return { status: r.status, data: await r.json() }
+    }
+    try {
+      const mayor = (await post('/api/mp/join', { nick: 'Zornitsa' })).data
+      await post('/api/mp/action', { opId: 'nominate-1', action: { type: 'nominate' } }, mayor.token)
+      const get = async () => (await (await realFetch(`${url}/api/mp/state`, { headers: { Authorization: `Bearer ${mayor.token}` } })).json())
+      await get()
+      await post('/api/mp/action', { opId: 'ballot-1', action: { type: 'ballot', candidate: mayor.id } }, mayor.token)
+      for (let i = 0; i < 40 && (await get()).phase !== 'governing'; i++) await sleep(100)
+      gemini = { mode: 'ok', calls: 0, prompts: [] }
+      const first = await post('/api/mp/briefing', { lang: 'bg' }, mayor.token)
+      assert.equal(first.data.source, 'gemini', JSON.stringify(first.data))
+      assert.ok(first.data.direct[0].refs.every((r) => r !== 'D-999999'), 'invented refs are dropped')
+      const again = await post('/api/mp/briefing', { lang: 'bg' }, mayor.token)
+      assert.equal(again.data.cached, true)
+      assert.equal(gemini.calls, 1)
+      for (const sent of gemini.prompts) {
+        assert.ok(!sent.includes('Zornitsa') && !sent.includes(mayor.id) && !sent.includes(mayor.token) && !sent.includes('test-gemini-key'))
+      }
+      // A new revision with Gemini failing: the built-in briefing, flagged, and a retry works once Gemini is back
+      await post('/api/mp/action', { opId: 'support-1', action: { type: 'votePriority', issueId: (await get()).issues.find((i) => i.status === 'new').id } }, mayor.token)
+      gemini.mode = 'fail'
+      const failed = await post('/api/mp/briefing', { lang: 'bg' }, mayor.token)
+      assert.equal(failed.data.source, 'builtin')
+      assert.equal(failed.data.notice, 'failed')
+      gemini.mode = 'ok'
+      const retried = await post('/api/mp/briefing', { lang: 'bg' }, mayor.token)
+      assert.equal(retried.data.source, 'gemini')
+      // Staff get the full anonymous recap
+      const admin = await post('/api/admin/unlock', { key: ADMIN_KEY })
+      const full = await post('/api/admin/briefing', { lang: 'en' }, admin.data.token)
+      assert.equal(full.data.scope, 'full')
+      assert.ok(!gemini.prompts.at(-1).includes('Zornitsa'))
+    } finally {
+      local.server.close()
+    }
+  })
+})
+
+test('the packaged D1 migration matches the schema the Worker creates', async () => {
+  const { SCHEMA } = await import('../worker/schema.ts')
+  const migration = readFileSync(new URL('../drizzle/0000_multiplayer.sql', import.meta.url), 'utf8')
+  const statements = (text) => text.replace(/^--.*$/gm, '').split(';').map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean)
+  assert.deepEqual(statements(migration), statements(SCHEMA))
+})
+
+describe('terms and inactivity', () => {
+  let local
+  let url
+  before(async () => {
+    local = await startLocal({ port: 0, db: localD1(), env: { ADMIN_KEY, MP_ELECTION_SECONDS: '1', MP_MIN_VOTE_SECONDS: '0', MP_MIN_PLAYERS: '2', MP_MAYOR_TIMEOUT_SECONDS: '2', MP_HANDOVER_SECONDS: '30' } })
+    url = `http://127.0.0.1:${local.port}`
+  })
+  after(() => local?.server.close())
+  let n = 0
+  const req = async (method, path, token, body) => {
+    const r = await realFetch(url + path, { method, headers: { 'Content-Type': 'application/json', 'x-test-ip': `10.9.0.${++n % 200}`, ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body && JSON.stringify(body) })
+    return { status: r.status, data: await r.json() }
+  }
+  const doAct = (p, action) => req('POST', '/api/mp/action', p.token, { opId: `t${Date.now()}${++n}`, action })
+  const look = async (p) => (await req('GET', '/api/mp/state', p.token)).data
+  const wait = async (p, check) => {
+    for (let i = 0; i < 60; i++) {
+      const v = await look(p)
+      if (check(v)) return v
+      await sleep(100)
+    }
+    assert.fail('timed out')
+  }
+
+  test('a 12-week term ends with a recap and a term survey, then a fresh term starts in the same city', async () => {
+    const a = (await req('POST', '/api/mp/join', null, { nick: 'Teo' })).data
+    const b = (await req('POST', '/api/mp/join', null, { nick: 'Lia' })).data
+    await doAct(a, { type: 'nominate' })
+    await doAct(b, { type: 'nominate' })
+    await wait(a, (v) => v.phase === 'election')
+    await doAct(a, { type: 'ballot', candidate: a.id })
+    await doAct(b, { type: 'ballot', candidate: a.id })
+    await wait(b, (v) => v.phase === 'governing')
+    let v
+    for (let week = 1; week <= 12; week++) {
+      await look(b)
+      const r = await doAct(a, { type: 'advanceWeek' })
+      assert.equal(r.status, 200, JSON.stringify(r.data))
+      v = r.data.view
+    }
+    assert.equal(v.phase, 'termEnd')
+    assert.equal(v.recaps[0].term, 1)
+    assert.equal(v.recaps[0].weeks, 12)
+    const survey = v.surveys.find((s) => s.kind === 'term')
+    const answered = await doAct(b, { type: 'survey', surveyId: survey.id, answers: { rating: 3, focus: 'road', reelect: 'yes', comment: 'More roads please' } })
+    assert.equal(answered.status, 200)
+    const fresh = await doAct(b, { type: 'freshTerm' })
+    assert.equal(fresh.data.view.game.term, 2)
+    assert.equal(fresh.data.view.game.week, 1)
+    assert.equal(fresh.data.view.phase, 'nominating')
+    // The term survey stays open into the new term
+    assert.ok(fresh.data.view.surveys.some((s) => s.id === survey.id))
+    p2.a = a
+    p2.b = b
+  })
+
+  const p2 = {}
+  test('an inactive mayor: the office is offered to the runner-up, who can accept', async () => {
+    const { a, b } = p2
+    await doAct(a, { type: 'nominate' })
+    await doAct(b, { type: 'nominate' })
+    await wait(a, (v) => v.phase === 'election')
+    await doAct(a, { type: 'ballot', candidate: a.id })
+    await doAct(b, { type: 'ballot', candidate: a.id })
+    let v = await wait(b, (x) => x.phase === 'governing')
+    assert.equal(v.mayor.id, a.id)
+    assert.equal(v.lastElection.runnerUp.id, b.id)
+    // The mayor does nothing for longer than the timeout (2 s); the runner-up keeps polling.
+    v = await wait(b, (x) => x.phase === 'handover')
+    assert.equal(v.handover.to.id, b.id)
+    const accepted = await doAct(b, { type: 'acceptHandover' })
+    assert.equal(accepted.data.view.mayor.id, b.id)
+    assert.equal(accepted.data.view.me.isMayor, true)
+    assert.ok(accepted.data.view.log.some((d) => d.kind === 'mayor.inactive'))
+    assert.ok(accepted.data.view.log.some((d) => d.kind === 'handover.accepted'))
+  })
+})

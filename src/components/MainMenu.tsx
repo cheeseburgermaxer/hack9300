@@ -141,11 +141,13 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
     ...(started && !state?.over
       ? [{ id: 'newTerm', glyph: 'newTerm' as const, label: t('menuNewTerm'), hint: t('menuNewTermHint'), run: () => setScreen('confirmTerm') }]
       : []),
+    { id: 'multiplayer', glyph: 'multiplayer', label: t('menuMultiplayer'), hint: t('menuMultiplayerHint'), leaves: true, accent: 'pale', run: () => window.location.assign('#multiplayer') },
     { id: 'collection', glyph: 'collection', label: t('menuCollection'), hint: tf('menuCollectionHint', { n: earned, total: ACHIEVEMENTS.length }), run: () => setScreen('collection') },
     { id: 'jukebox', glyph: 'jukebox', label: t('menuJukebox'), hint: t('menuJukeboxHint'), run: () => setScreen('jukebox') },
     { id: 'how', glyph: 'how', label: t('menuHowTo'), hint: t('menuHowToHint'), run: () => setScreen('how') },
     { id: 'settings', glyph: 'settings', label: t('menuSettings'), hint: t('menuSettingsHint'), run: () => setScreen('settings') },
     { id: 'about', glyph: 'about', label: t('menuAbout'), hint: t('menuAboutHint'), run: () => setScreen('about') },
+    ...(mode === 'start' ? [{ id: 'admin', glyph: 'admin' as const, label: t('menuAdmin'), hint: t('menuAdminHint'), run: () => window.location.assign('#admin') }] : []),
   ]
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -455,6 +457,10 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
               <span>{t(muted ? 'settingsOff' : 'settingsOn')}</span>
             </button>
             {mode === 'start' && !muted && screen !== 'jukebox' && <TitleMusicButton onOpenJukebox={() => setScreen('jukebox')} />}
+            <a className="nx-sound" href="/presentation/" target="_blank" rel="noopener">
+              <Presentation size={14} aria-hidden />
+              <span>{t('menuPresentation')}</span>
+            </a>
           </div>
           <span className="nx-keys" aria-hidden>{t('menuKeysHint')}</span>
           <span className="nx-credit">{t('menuFooter')}</span>

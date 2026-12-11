@@ -45,6 +45,29 @@ Press **M** (or the role button, or "Play as the mayor" in the welcome pop-up). 
 
 The rules are plain functions in `src/game/mayor.ts` and `src/game/progress.ts` (levels, policies, tutorial), easy to tweak. With steady play (most votes per euro first) a term ends around 50–85 % approval (median about 65 %); the top grade also needs the mayor's actions, policies and good event choices. Doing nothing ends at 0 %. `node tests/sim.mjs` plays 40 terms per strategy and prints the numbers, and `npm test` keeps them in range.
 
+### Multiplayer: one shared Dobrich
+
+**Shared city (multiplayer)** in the main menu opens one permanent public Dobrich that every player joins (built for 5–20 at once). Everything in it is simulation data.
+
+- **Join** with a nickname; the same device reconnects with its own token (kept in that browser). Players can join mid-term.
+- **Residents** file simulated reports (3 a week, with an optional comment that a moderator reviews before others see it), support reports, vote each week on which problem to fix first and advise the mayor on city events. Votes can be changed until the week closes; everyone sees the group totals and their own vote.
+- **Elections**: nominations open while the city has no mayor. Once 3 players are online and someone runs, a short timed election starts (one ballot per player, a runoff on a tie). A new mayor is elected after every 12-week term.
+- **The mayor** repairs, spends, switches policies, takes actions, decides events (with an optional public reason) and ends the week once residents had time to vote. After the inactivity timeout the runner-up is offered the office; if they decline or are away, a new election starts.
+- **Surveys**: one quick rating after every week, a fuller survey at the end of the term. The recap is saved and a fresh term can start in the same city.
+- **Decision record**: every accepted choice, edit and reversal (votes, ballots, mayor actions, surveys, elections) and the measured outcomes (budget, approval, district mood, repairs) go to D1, each with a ref (`D-…`, `O-…`). Writes are atomic and guarded by a revision number; a retried request carries the same operation id and is applied once.
+- **Briefings** (only when someone clicks): the mayor gets one from public totals, staff from the complete anonymous recap. With `GEMINI_API_KEY` set the Worker asks Gemini (cached per data revision, scope and language); otherwise, or if Gemini fails, a built-in briefing is shown and the request can be retried. Prompts carry no nicknames, ids or credentials.
+
+**Municipal dashboard** (Admin in the main menu): unlock with the owner's `ADMIN_KEY` (checked on the server, 5 failed tries per address per 15 minutes, 8-hour session). It shows player preferences and game outcomes side by side, survey findings with response counts, the anonymous decision history (no nicknames, no per-player history), moderation (hide reports, review comments and flags, mute, remove or ban players, all logged), an anonymous JSON export, staff keys for approved municipal staff, and the city's timers. Records are kept for 30 days.
+
+| Setting (ChatGPT Sites) | What it is |
+|---|---|
+| `ADMIN_KEY` (secret) | The owner's dashboard key, at least 12 characters |
+| `GEMINI_API_KEY` (secret, optional) | A Gemini API key from a billing-enabled Google project |
+| `GEMINI_MODEL` (optional) | Default `gemini-flash-latest` |
+| `MP_MIN_PLAYERS`, `MP_ELECTION_SECONDS`, `MP_MAYOR_TIMEOUT_SECONDS`, `MP_HANDOVER_SECONDS`, `MP_MIN_VOTE_SECONDS`, `MP_REPORTS_PER_WEEK` (optional) | Defaults 3, 90, 300, 90, 45, 3; the dashboard can override them |
+
+The server lives in `worker/` (`game.ts` rules on top of `src/game/mayor.ts`, `store.ts` D1 storage, `api.ts` players, `admin.ts` staff, `briefing.ts`), the client in `src/multiplayer/`. The D1 binding is declared in `.openai/hosting.json` and its migration is `drizzle/0000_multiplayer.sql`. Locally, `npm run build` then `npm run mp:local` runs the Worker on Node's SQLite at http://localhost:8787 (local admin key `local-admin-key-9300`); `npm run dev` proxies `/api` to it.
+
 ### Demo tips for the jury
 
 **Repeatable run:** Settings → *Jury demo* → *Start the demo*. It starts a fresh term from the sample reports with a fixed seed, so the same choices bring the same new reports, votes and city events every time you rehearse or present. Your resident reports are kept.
@@ -112,11 +135,11 @@ See [RECOMMENDATIONS.md](RECOMMENDATIONS.md) for a prioritized plan: deploy a pu
 
 ### Good to know
 
-- Resident activity and the Mayor simulation have separate browser saves. Shared snapshots open on other devices. Live reports, votes and moderation would need a shared backend.
+- Resident activity and the solo Mayor simulation have separate browser saves. The shared multiplayer city keeps its state on the server (D1).
 - To reset the demo data and the game, run `localStorage.clear()` in the browser console and reload.
 - Reports added by Mayor mode are simulated and marked **Demo**, like the sample reports.
-- `npm run build` checks types and makes the production version in `dist/`.
-- `npm test` checks report sharing, save isolation, accessibility suggestions and 3D geometry.
+- `npm run build` checks types and builds the app and `/presentation/` in `dist/client/`, plus the ChatGPT Sites transit proxy in `dist/server/`.
+- `npm test` checks report sharing, save isolation, accessibility suggestions, 3D geometry and the multiplayer server (elections, votes, concurrency, retries, staff access, briefings).
 - Map: [MapLibre](https://maplibre.org) + free [OpenFreeMap](https://openfreemap.org) tiles (© OpenStreetMap contributors). Weather: [Open-Meteo](https://open-meteo.com). No API keys needed.
 
 ---
