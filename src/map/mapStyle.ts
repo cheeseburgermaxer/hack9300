@@ -181,6 +181,9 @@ export function createBaseStyle(view: InfoView, lang: Lang, satelliteOn: boolean
         source: 'omt',
         'source-layer': 'transportation_name',
         minzoom: 14,
+        // Names along a line are laid out again on the CPU every frame in a tilted view, the costliest
+        // part of a frame there: small streets get theirs only once they are close enough to read.
+        filter: ['any', ['>=', ['zoom'], 16], ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary']]]],
         layout: {
           'symbol-placement': 'line',
           'symbol-spacing': graphics.streetNameSpacing,
