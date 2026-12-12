@@ -636,3 +636,23 @@
 .send-city a.btn, .send-city a.mp-btn { text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
 .send-city .send-city-site { font-size: 12px; opacity: 0.7; color: inherit; }
 .send-city .send-city-site:hover { opacity: 1; }
+
+/* Live mode: real reports */
+.live-badge { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 60; display: flex; white-space: nowrap; max-width: calc(100vw - 24px); align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-radius: 99px; background: rgba(14, 18, 26, 0.85); color: #f3eee4; font-size: 13px; box-shadow: 0 6px 20px rgba(0,0,0,0.35); }
+.live-badge b { letter-spacing: 0.1em; color: #ff5a4a; }
+.live-badge.is-offline b { color: #aaa; }
+.live-dot { width: 9px; height: 9px; border-radius: 50%; background: #ff3b30; box-shadow: 0 0 0 0 rgba(255, 59, 48, 0.7); animation: live-pulse 1.6s infinite; }
+.live-badge.is-offline .live-dot { background: #888; animation: none; }
+.live-badge button { border: 0; background: none; color: inherit; opacity: 0.6; font-size: 18px; cursor: pointer; padding: 0 4px; }
+.live-badge button:hover { opacity: 1; }
+@keyframes live-pulse { 70% { box-shadow: 0 0 0 8px rgba(255, 59, 48, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 59, 48, 0); } }
+.live-controls { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.live-message { margin: 0; padding: 8px 10px; border-radius: 8px; background: rgba(72, 200, 130, 0.12); border-left: 3px solid #48c882; font-size: 13.5px; }
+.live-hint { margin: 0; font-size: 12px; opacity: 0.7; }
+.live-office { border: 1px solid rgba(232, 178, 58, 0.45); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.live-office h4 { margin: 0; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: #e8b23a; }
+.live-status { display: flex; flex-wrap: wrap; gap: 6px; }
+.live-msg { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.live-msg input { padding: 7px 9px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.25); color: inherit; font: inherit; }
+.live-error { margin: 0; color: #ff8a7a; font-size: 12px; }
+@media (max-width: 640px) { .live-badge { top: auto; bottom: calc(78px + env(safe-area-inset-bottom)); font-size: 11.5px; gap: 6px; padding: 4px 6px 4px 10px; } }

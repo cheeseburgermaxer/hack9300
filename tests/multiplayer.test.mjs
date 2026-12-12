@@ -411,6 +411,54 @@ describe('council report and open data', () => {
   })
 })
 
+describe('the live city: real reports', () => {
+  test('residents report with a photo, everyone sees it, photos wait for approval, staff set the status', async () => {
+    const photo = 'data:image/jpeg;base64,' + Buffer.from('fake-jpeg-bytes').toString('base64')
+    const voterA = 'device-aaaaaaaaaaaa'
+    const voterB = 'device-bbbbbbbbbbbb'
+    // Outside Dobrich, or an unknown category: refused
+    assert.equal((await call('POST', '/api/real/reports', { body: { category: 'road', lat: 42.69, lon: 23.32, voter: voterA } })).status, 400)
+    assert.equal((await call('POST', '/api/real/reports', { body: { category: 'bombs', lat: 43.57, lon: 27.83, voter: voterA } })).status, 400)
+    const sent = await call('POST', '/api/real/reports', { body: { category: 'road', lat: 43.5683, lon: 27.8341, note: 'Дупка, звънни на 0888 123 456', photo, voter: voterA } })
+    assert.equal(sent.status, 200, JSON.stringify(sent.data))
+    const id = sent.data.report.id
+    // The public see the place and category at once; the photo and note after approval
+    let list = (await call('GET', '/api/real/reports')).data
+    let mine = list.reports.find((r) => r.id === id)
+    assert.ok(mine && mine.category === 'road' && mine.district === 'center' && mine.votes === 1)
+    assert.equal(mine.photo, null)
+    assert.equal(mine.note, undefined)
+    assert.equal((await call('GET', `/api/real/photo/${id}`)).status, 403)
+    // One vote per device
+    await call('POST', '/api/real/vote', { body: { id, voter: voterB } })
+    await call('POST', '/api/real/vote', { body: { id, voter: voterB } })
+    await call('POST', '/api/real/vote', { body: { id, voter: voterA } })
+    list = (await call('GET', '/api/real/reports')).data
+    assert.equal(list.reports.find((r) => r.id === id).votes, 2)
+    // Only staff change the status
+    assert.equal((await call('POST', '/api/real/status', { body: { id, status: 'in_progress' } })).status, 401)
+    const admin = await call('POST', '/api/admin/unlock', { body: { key: ADMIN_KEY } })
+    const staff = admin.data.token
+    const forStaff = (await call('GET', '/api/real/reports', { token: staff })).data
+    assert.equal(forStaff.staff, true)
+    const pending = forStaff.reports.find((r) => r.id === id)
+    assert.equal(pending.review, 'pending')
+    assert.ok(pending.note.includes('[…]') && !pending.note.includes('0888'), 'phone numbers are scrubbed')
+    assert.equal((await realFetch(base + pending.photo)).status, 200, 'staff see the photo before approval')
+    assert.equal((await call('POST', '/api/real/status', { token: staff, body: { id, status: 'in_progress', message: 'Ремонтът започва в понеделник', review: 'approved' } })).status, 200)
+    mine = (await call('GET', '/api/real/reports')).data.reports.find((r) => r.id === id)
+    assert.equal(mine.status, 'in_progress')
+    assert.equal(mine.message, 'Ремонтът започва в понеделник')
+    assert.ok(mine.photo)
+    const image = await realFetch(base + mine.photo)
+    assert.equal(image.status, 200)
+    assert.equal(image.headers.get('content-type'), 'image/jpeg')
+    // Hidden reports disappear for the public
+    await call('POST', '/api/real/status', { token: staff, body: { id, hidden: true } })
+    assert.equal((await call('GET', '/api/real/reports')).data.reports.some((r) => r.id === id), false)
+  })
+})
+
 describe('Gemini briefing', () => {
   test('uses the key server-side, sends no player names, caches, and can be retried after a failure', async () => {
     const d1 = localD1()
@@ -459,7 +507,7 @@ describe('Gemini briefing', () => {
 
 test('the packaged D1 migration matches the schema the Worker creates', async () => {
   const { SCHEMA } = await import('../worker/schema.ts')
-  const migration = ['0000_multiplayer.sql', '0001_chat.sql'].map((f) => readFileSync(new URL(`../drizzle/${f}`, import.meta.url), 'utf8')).join('\n')
+  const migration = ['0000_multiplayer.sql', '0001_chat.sql', '0002_real.sql'].map((f) => readFileSync(new URL(`../drizzle/${f}`, import.meta.url), 'utf8')).join('\n')
   const statements = (text) => text.replace(/^--.*$/gm, '').split(';').map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean)
   assert.deepEqual(statements(migration), statements(SCHEMA))
 })

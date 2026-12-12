@@ -19,6 +19,8 @@ import { SearchBox } from './components/SearchBox'
 import { StatsPanel } from './components/StatsPanel'
 import { ViewMenu } from './components/ViewMenu'
 import { IssueStorageError, mayorIssueStore, residentIssueStore, useIssues } from './data/issueStore'
+import { liveIssueStore, setLiveMode, useLiveMode } from './data/liveStore'
+import { LiveBadge } from './components/LiveBadge'
 import { readReportLink } from './data/reportLink'
 import { useWeatherFx, weatherEffectFor } from './fx/weatherEffects'
 import { Advisor } from './game/Advisor'
@@ -72,14 +74,16 @@ function loadCityMap() {
 
 export default function App() {
   const { t } = useLang()
-  const resident = useIssues(residentIssueStore)
+  // Live mode (?real): the same map, but the reports are real ones from residents' phones
+  const liveMode = useLiveMode()
+  const resident = useIssues(liveMode ? liveIssueStore : residentIssueStore)
   const simulation = useIssues(mayorIssueStore)
   const weather = useWeather()
   const [weatherFxEnabled] = useWeatherFx()
   const [role, setRole] = useState<Role>('resident')
   const devMode = useDevMode()
   const isMayor = role === 'mayor'
-  const store = isMayor ? mayorIssueStore : residentIssueStore
+  const store = isMayor ? mayorIssueStore : liveMode ? liveIssueStore : residentIssueStore
   const { issues, addIssue, vote } = isMayor ? simulation : resident
   const residentNews = useNews(resident.issues, weather)
   const mayorNews = useNews(simulation.issues, null, true)
@@ -766,9 +770,11 @@ export default function App() {
               })}
               onRepair={repair}
               actionError={actionError}
+              live={liveMode && !isMayor}
             />
           ))}
         </aside>
+        {liveMode && !isMayor && <LiveBadge onExit={() => setLiveMode(false)} />}
 
         <div className="map-feedback">
           {!mapVisible && <button type="button" className="btn map-launch" onClick={() => openMap(true)}>

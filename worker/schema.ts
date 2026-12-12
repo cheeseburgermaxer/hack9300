@@ -116,5 +116,32 @@ CREATE TABLE IF NOT EXISTS mp_chat_flags (
 );
 `
 
-export const MIGRATIONS = [SCHEMA_0000, SCHEMA_0001]
+/** 0002: the live city: real reports from residents (photo, place, status) and one vote per device. */
+export const SCHEMA_0002 = `
+CREATE TABLE IF NOT EXISTS real_reports (
+  id TEXT PRIMARY KEY,
+  category TEXT NOT NULL,
+  lat REAL NOT NULL,
+  lon REAL NOT NULL,
+  district TEXT NOT NULL,
+  note TEXT,
+  photo TEXT,
+  status TEXT NOT NULL DEFAULT 'new',
+  votes INTEGER NOT NULL DEFAULT 1,
+  review TEXT NOT NULL DEFAULT 'pending',
+  hidden INTEGER NOT NULL DEFAULT 0,
+  message TEXT,
+  ip_hash TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS real_reports_updated ON real_reports (updated_at);
+CREATE TABLE IF NOT EXISTS real_votes (
+  report_id TEXT NOT NULL,
+  voter TEXT NOT NULL,
+  PRIMARY KEY (report_id, voter)
+);
+`
+
+export const MIGRATIONS = [SCHEMA_0000, SCHEMA_0001, SCHEMA_0002]
 export const SCHEMA = MIGRATIONS.join('\n')

@@ -15,6 +15,13 @@
       "when": 1797012000000,
       "tag": "0001_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797120000000,
+      "tag": "0002_real",
+      "breakpoints": true
     }
   ]
 }

@@ -11,6 +11,7 @@ import { CinemaIntro } from './CinemaIntro'
 import type { Role } from '../types'
 import { ACHIEVEMENTS, useAchievements } from '../game/achievements'
 import { Constellation, type GlyphName } from './Constellation'
+import { setLiveMode } from '../data/liveStore'
 import { Starfield } from './Starfield'
 import { MenuSkyline } from './MenuSkyline'
 import { useWeatherFx } from '../fx/weatherEffects'
@@ -117,7 +118,7 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
     }
     const glyph = el.querySelector('.nx-glyph')?.getBoundingClientRect() ?? el.getBoundingClientRect()
     pending.current = item.run
-    if (item.id === 'mayor' || item.id === 'explore') {
+    if (item.id === 'mayor' || item.id === 'explore' || item.id === 'real') {
       onPrepareMap()
       // The big way in gets the full trailer treatment
       playCinematic('braam')
@@ -144,7 +145,8 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
       ? [{ id: 'resume', glyph: 'resume' as const, label: t('menuResume'), hint: `${t('menuResumeHint')} · ${tf('menuNowAs', { role: t(role) })}`, leaves: true, run: onResume }]
       : []),
     { id: 'mayor', glyph: 'mayor', label: t('menuPlay'), hint: playHint, leaves: true, accent: 'gold', run: state?.over ? onNewTerm : onPlay },
-    { id: 'explore', glyph: 'explore', label: t('menuExplore'), hint: t('menuExploreHint'), leaves: true, accent: 'pale', run: onExplore },
+    { id: 'real', glyph: 'explore', label: t('menuReal'), hint: t('menuRealHint'), leaves: true, accent: 'gold', run: () => { setLiveMode(true); onExplore() } },
+    { id: 'explore', glyph: 'explore', label: t('menuExplore'), hint: t('menuExploreHint'), leaves: true, accent: 'pale', run: () => { setLiveMode(false); onExplore() } },
     ...(started && !state?.over
       ? [{ id: 'newTerm', glyph: 'newTerm' as const, label: t('menuNewTerm'), hint: t('menuNewTermHint'), run: () => setScreen('confirmTerm') }]
       : []),

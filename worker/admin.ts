@@ -87,7 +87,7 @@ async function unlock(request: Request, env: Env, db: D1Database) {
   return json({ token, role: session.role, expiresAt })
 }
 
-async function sessionOf(request: Request, db: D1Database): Promise<Session | null> {
+export async function sessionOf(request: Request, db: D1Database): Promise<Session | null> {
   const token = bearer(request)
   if (!token) return null
   const row = await db.prepare('SELECT staff_id, role FROM admin_sessions WHERE token_hash = ? AND expires_at > ?')

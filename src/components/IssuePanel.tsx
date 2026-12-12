@@ -10,10 +10,13 @@ import { goalCounts } from '../game/goals'
 import type { Mayor } from '../game/useMayor'
 import { useLang, type TKey } from '../i18n'
 import { SendToCity } from './SendToCity'
+import { LiveControls } from './LiveControls'
 import type { Issue, IssueCategory, IssueStatus, Place } from '../types'
 import { Panel } from './Panel'
 
 interface Props {
+  /** Live mode: real reports; the mayor's office gets status controls */
+  live?: boolean
   issues: Issue[]
   places: Place[]
   onCopyLink: (issue: Issue) => void
@@ -37,7 +40,7 @@ type Sort = 'newest' | 'votes'
 const PHONE = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 760px)').matches
 
 /** Right window: the list of issues, or the details of the selected one. */
-export function IssuePanel({ issues, places, onCopyLink, selectedId, sharedIssue, hasVoted, mayor, onSelect, onFocus, onVote, onRepair, actionError, suggestedId }: Props) {
+export function IssuePanel({ issues, places, onCopyLink, selectedId, sharedIssue, hasVoted, mayor, onSelect, onFocus, onVote, onRepair, actionError, suggestedId, live = false }: Props) {
   const { t, lang, issueTitle } = useLang()
   const [category, setCategory] = useState<IssueCategory | 'all'>('all')
   const [status, setStatus] = useState<IssueStatus | 'all'>('all')
@@ -86,6 +89,7 @@ export function IssuePanel({ issues, places, onCopyLink, selectedId, sharedIssue
           onRepair={onRepair}
           actionError={actionError}
         />
+        {live && <LiveControls issue={selected} />}
       </Panel>
     )
   }
