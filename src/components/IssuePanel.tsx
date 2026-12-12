@@ -11,6 +11,7 @@ import type { Mayor } from '../game/useMayor'
 import { useLang, type TKey } from '../i18n'
 import type { Issue, IssueCategory, IssueStatus, Place } from '../types'
 import { Panel } from './Panel'
+import { SendToCityBox } from './SendToCity'
 
 interface Props {
   issues: Issue[]
@@ -293,6 +294,7 @@ function IssueDetails({
         </label>
       )}
 
+      {!mayor && <SendToCityBox issue={issue} places={places} />}
     </div>
   )
 }

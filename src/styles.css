@@ -4473,3 +4473,149 @@ body:is([data-tutorial='goal'], [data-tutorial='select'], [data-tutorial='repair
   border-color: color-mix(in srgb, var(--accent) 40%, transparent);
   background: color-mix(in srgb, var(--accent) 13%, transparent);
 }
+
+/* Send a report to the Municipality of Dobrich (SendToCity.tsx) */
+.send-city {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.send-city h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.send-city p {
+  margin: 0;
+}
+
+.send-city.is-sent {
+  border-color: color-mix(in srgb, var(--ok) 40%, transparent);
+  background: color-mix(in srgb, var(--ok) 7%, transparent);
+}
+
+.send-city-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  color: var(--ok);
+  font-size: 13px;
+}
+
+.send-city-follow {
+  color: var(--accent);
+}
+
+.send-city-demo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.send-city-dialog {
+  width: min(560px, 100%);
+}
+
+.send-city-dialog .panel-body {
+  display: grid;
+  gap: 10px;
+  overflow-y: auto;
+}
+
+.send-city-dialog p {
+  margin: 0;
+}
+
+.send-city-label {
+  font-weight: 600;
+}
+
+.send-city-text {
+  width: 100%;
+  min-height: 220px;
+  padding: 8px 10px;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.send-city-ways {
+  display: grid;
+  gap: 10px;
+}
+
+.send-city-ways > div:not(.btn-row) {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+
+.send-city-ways a.btn {
+  text-decoration: none;
+  color: inherit;
+}
+
+.send-city-mark {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.send-city-mark h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.send-city-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.send-city-fields label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+.send-city-fields input,
+.send-city-fields select {
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.send-city-source a {
+  color: inherit;
+}
+
+@media (max-width: 760px) {
+  .send-city-text,
+  .send-city-fields input,
+  .send-city-fields select {
+    font-size: 16px;
+  }
+}

@@ -34,6 +34,8 @@
 
 ## Done since the last review
 
+- **Reports now reach the city.** Each resident report can be sent to the Municipality of Dobrich through its own official signals portal (signals.dobrich.bg), by email or at the registry desk, as a ready Bulgarian complaint. The app remembers the reference number and suggests a reminder after 30 days. Next step: once reports are shared (Supabase), show "sent to the city" and the reference number to every resident who supports the report, so one person sends it and everyone follows it.
+
 - Search finds the eight districts by their neighbourhood names ("Дружба 3", "izgrev", "Христо Ботев"), shows how many problems wait there and flies the map to it.
 - Level 5 unlocks the bold **Smart city** policy: half of the street light, water and traffic reports never happen and those repairs are a week shorter, for 900 € a week. The level lock message now names the level each policy needs.
 - Election night has a **Copy recap** button: result, approval by week, repairs finished and council goals met, as plain text to paste. It falls back to an older copy method where the browser blocks the clipboard.

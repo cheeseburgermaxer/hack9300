@@ -660,8 +660,8 @@ export const GUIDES: Guide[] = [
       ],
     },
     tip: {
-      bg: 'Официален сигнал можеш да подадеш и в деловодството или на сайта на Община град Добрич — тогава получаваш входящ номер.',
-      en: 'You can also file an official report at the reception desk or on the website of the Municipality of Dobrich, and you get a reference number.',
+      bg: 'Общината не вижда сигналите в това приложение. Отвори сигнала и натисни **Изпрати на Община Добрич**: получаваш готов текст за официалния портал signals.dobrich.bg или за имейл, а после можеш да запишеш входящия номер и да напомниш след месец.',
+      en: 'The municipality can’t see reports in this app. Open a report and press **Send to the Municipality of Dobrich**: you get a ready text for the official portal signals.dobrich.bg or for email, then you can note the reference number and send a reminder after a month.',
     },
   },
   {
