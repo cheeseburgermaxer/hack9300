@@ -11,6 +11,9 @@ import {
 import { textIn, useLang } from '../i18n'
 import type { Issue, Place } from '../types'
 
+// The short e-mail / copy button, for places with no room for the full flow (the multiplayer map).
+export { SendToCity, type SendableReport } from './SendToCityDraft'
+
 /** Addresses in OpenStreetMap are sparse, so only a building this close names the spot. */
 const ADDRESS_METERS = 60
 

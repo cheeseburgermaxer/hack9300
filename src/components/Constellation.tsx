@@ -4,7 +4,7 @@ import type { CSSProperties } from 'react'
 // stars joined by thin lines on a 48 × 48 grid. The menu's CSS draws the lines on hover
 // (stroke-dashoffset), makes the stars pop, and on click blows them outward.
 
-export type GlyphName = 'resume' | 'explore' | 'mayor' | 'newTerm' | 'how' | 'settings' | 'about' | 'back' | 'collection' | 'jukebox'
+export type GlyphName = 'resume' | 'explore' | 'mayor' | 'newTerm' | 'how' | 'settings' | 'about' | 'back' | 'collection' | 'jukebox' | 'multiplayer' | 'admin'
 
 type Pt = [number, number]
 
@@ -26,6 +26,10 @@ const GLYPHS: Record<GlyphName, { stars: Pt[]; lines: [number, number][] }> = {
   // The Big Dipper: the Collection is a sky of stars
   collection: { stars: [[6, 16], [14, 12], [22, 16], [28, 22], [30, 34], [42, 34], [42, 22]], lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 3]] },
   jukebox: { stars: [[11, 40], [20, 36], [20, 12], [38, 7], [38, 29], [29, 33]], lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]] },
+  // Three people joined in a circle: the shared city
+  multiplayer: { stars: [[24, 8], [40, 34], [8, 34], [24, 24]], lines: [[0, 1], [1, 2], [2, 0], [0, 3], [1, 3], [2, 3]] },
+  // A shield: the staff dashboard
+  admin: { stars: [[24, 6], [40, 12], [38, 30], [24, 42], [10, 30], [8, 12]], lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0]] },
   // An arrow pointing left
   back: { stars: [[8, 24], [22, 12], [22, 36], [40, 24]], lines: [[0, 1], [0, 2], [0, 3]] },
 }

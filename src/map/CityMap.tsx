@@ -16,7 +16,6 @@ import { IssueBeacons } from './IssueBeacons'
 import { startAmbience, type Ambience } from './ambience'
 import { addGround, redrawGround, setGroundLight, setGroundVisible } from './ground'
 import { startFrameGovernor } from './frameGovernor'
-import { addFarBuildings, removeFarBuildings } from './farBuildings'
 import { addShadowLayer, SHADOW_LAYER, updateShadows } from './shadows'
 import { graphicsSettings, subscribeGraphics, useGraphicsPreset } from './graphics'
 import { createBaseStyle, createLocalStyle, labelField, landmarkField, roadOpacity, satellitePaint } from './mapStyle'
@@ -57,6 +56,16 @@ export interface CityMapProps {
   mapHandle: RefObject<MapLibreMap | null>
   /** Something covers the map (a menu): stop the animations that redraw it */
   paused?: boolean
+  /** Repairs underway (and the week now): each shows as a working site on the map */
+  works?: { issueId: string; due: number }[]
+  week?: number
+}
+
+/** How far along a repair is, from the weeks it still has (it finishes at the end of week `due`). */
+function workProgress(due: number | undefined, week: number | undefined) {
+  if (due === undefined || week === undefined) return 0.5
+  const left = due - week
+  return left <= 0 ? 0.85 : left === 1 ? 0.55 : left === 2 ? 0.3 : 0.12
 }
 
 const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] }
@@ -76,7 +85,9 @@ const BEACON_VIEWS: InfoView[] = ['overview', 'issues', 'buildings']
 /** Layers shown in each info view. */
 const VISIBLE: Record<string, InfoView[]> = {
   'issues-heat': ['issues'],
-  'issues-columns': ['issues'],
+  // The old vote columns: MapLibre draws them apart from the 3D city, so they cut through
+  // buildings. The beacons' beams show the votes instead.
+  'issues-columns': [],
   // Reports stand on the map as beacons (IssueBeacons); the flat dots stay as a hidden fallback.
   'issues-glow': [],
   'issues-dot': [],
@@ -256,13 +267,17 @@ export function CityMap(props: CityMapProps) {
       return
     }
     mapRef.current = map
+    // For the developer panel and debugging in the console
+    if (/[?&]dev\b/.test(location.search) || localStorage.getItem('dobrich.dev') === '1') (window as unknown as { dobrichMap?: MapLibreMap }).dobrichMap = map
     mapHandle.current = map
-    // Keeps the map near 45+ frames a second by trading canvas resolution when the chip struggles.
+    // Dynamic resolution (frameGovernor.ts): while the map animates under ~45 fps the canvas
+    // resolution drops in steps, and climbs back once frames are fast again.
     const governor = startFrameGovernor(map)
     // A new graphics preset applies at once: canvas resolution, street names, ground relief and
     // satellite photos. The building textures are repainted by the 3D city effect below.
     const applyGraphics = () => {
       const graphics = graphicsSettings()
+      // A new preset starts again from its own full resolution.
       governor.reset()
       if (!readyRef.current) return
       if (map.getLayer('road-labels')) map.setLayoutProperty('road-labels', 'symbol-spacing', graphics.streetNameSpacing)
@@ -825,8 +840,10 @@ export function CityMap(props: CityMapProps) {
       if (!active || failed || !readyRef.current || !preparedLayer) return
       cityRef.current = preparedLayer
       try {
+        // No extra block layer for buildings past the 3D city: MapLibre's `within` filter only
+        // understands points and lines, so it could not keep those blocks out of the city, and they
+        // were drawn as beige boxes through every detailed building.
         map.addLayer(preparedLayer, 'road-labels')
-        addFarBuildings(map, 'night-tint')
       } catch {
         fail()
         preparedLayer.cancelPreparation()
@@ -855,13 +872,45 @@ export function CityMap(props: CityMapProps) {
       if (mapRef.current === map) {
         map.off('load', attachCity)
         if (map.getLayer('city-3d')) map.removeLayer('city-3d')
-        removeFarBuildings(map)
       }
       cityRef.current = null
     }
     // syncAll reads the latest values from refs; CityLayer reads the texture scale from the graphics settings.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [props.detailed, textureScale])
+
+  // Repairs underway work live on the map: a site with a crane and a crew at each one, and a ring
+  // that fills up week after week. Drawn only with the 3D city.
+  const sitesRef = useRef<{ set: (list: import('../cinema/three/mapProps').WorkSite[]) => void; remove: () => void; restore: () => void } | null>(null)
+  const working = props.issues.filter((i) => i.status === 'in_progress')
+  const sitesKey = working.map((i) => `${i.id}:${workProgress(props.works?.find((w) => w.issueId === i.id)?.due, props.week)}`).join('|')
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || detailStatus !== 'ready' || !props.detailed) return
+    let active = true
+    const list = working.map((i) => ({ id: i.id, lng: i.lon, lat: i.lat, progress: workProgress(props.works?.find((w) => w.issueId === i.id)?.due, props.week), big: i.category === 'road' || i.category === 'water' }))
+    void import('../cinema/three/mapProps').then(({ workSites }) => {
+      if (!active || mapRef.current !== map) return
+      if (!sitesRef.current) sitesRef.current = workSites(map, { animate: graphicsPreset !== 'low' })
+      else sitesRef.current.restore()
+      sitesRef.current.set(list)
+    }, () => {})
+    return () => {
+      active = false
+    }
+    // `working` and the works are summed up in sitesKey.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [sitesKey, detailStatus, props.detailed, graphicsPreset])
+  useEffect(() => () => {
+    sitesRef.current?.remove()
+    sitesRef.current = null
+  }, [])
+  useEffect(() => {
+    if (!props.detailed) {
+      sitesRef.current?.remove()
+      sitesRef.current = null
+    }
+  }, [props.detailed])
 
   useEffect(() => {
     satelliteRef.current = satellite
