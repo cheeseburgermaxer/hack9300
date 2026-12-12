@@ -68,7 +68,7 @@ export function Cinematic({ plan, map, onDone, skipLabel }: { plan: CinematicPla
     // Film props are real 3D objects on the map, at the shot's place (loaded with Three.js on first use).
     const PROP: Partial<Record<EffectKind, import('../cinema/three/mapProps').PropKind>> = {
       protest: 'protest', construction: 'construction', done: 'done', confetti: 'done', fireworks: 'fireworks',
-      snow: 'snow', lightning: 'lightning', money: 'money', flashes: 'flashes', stamp: 'flashes',
+      lightning: 'lightning', money: 'money', flashes: 'flashes', stamp: 'flashes',
     }
     let removeProps: (() => void) | null = null
     const run = async () => {

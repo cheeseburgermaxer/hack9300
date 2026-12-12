@@ -13,7 +13,7 @@ import './live.css'
 
 const FROM_EFFECT: Record<string, PropKind> = {
   protest: 'protest', construction: 'construction', done: 'done', confetti: 'done', fireworks: 'fireworks',
-  snow: 'snow', lightning: 'lightning', money: 'money', flashes: 'flashes', stamp: 'flashes',
+  lightning: 'lightning', money: 'money', flashes: 'flashes', stamp: 'flashes',
 }
 
 /** How long each kind stays on the map (ms). */
@@ -83,9 +83,10 @@ export function GameCinema({ map, enabled }: { map: RefObject<MapLibreMap | null
   )
 }
 
-/** The real weather in Dobrich, in 3D on the map for as long as it lasts: snow that settles, rain, storms. */
+/** The real weather in Dobrich, in 3D on the map for as long as it lasts: rain and storms. */
 export function MapWeather({ map, kind }: { map: RefObject<MapLibreMap | null>; kind: string | null }) {
-  const prop: PropKind | null = kind === 'snow' ? 'snow' : kind === 'rain' ? 'rain' : kind === 'storm' ? 'lightning' : null
+  // No snow: it did not look right. Rain and storms only.
+  const prop: PropKind | null = kind === 'rain' ? 'rain' : kind === 'storm' ? 'lightning' : null
   useEffect(() => {
     const m = map.current
     if (!m || !prop) return
