@@ -14,7 +14,8 @@ import type { CityLayer, CityBuildingInfo } from './city3d/CityLayer'
 import { nightForMapTime, sunForMapTime, type MapTime } from './mapTime'
 import { IssueBeacons } from './IssueBeacons'
 import { startAmbience, type Ambience } from './ambience'
-import { addGround, redrawGround, setGroundVisible } from './ground'
+import { addGround, redrawGround, setGroundLight, setGroundVisible } from './ground'
+import { startFrameGovernor } from './frameGovernor'
 import { addFarBuildings, removeFarBuildings } from './farBuildings'
 import { addShadowLayer, SHADOW_LAYER, updateShadows } from './shadows'
 import { graphicsSettings, subscribeGraphics, useGraphicsPreset } from './graphics'
@@ -59,6 +60,10 @@ export interface CityMapProps {
 }
 
 const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] }
+/** Base map fills that the aerial photo hides completely */
+const UNDER_PHOTO = ['landcover', 'park', 'landuse', 'water', 'waterway']
+/** Degrees per second the camera circles the city in orbit mode */
+const ORBIT_SPEED = 4.5
 const CLICKABLE_LAYERS = ['issues-dot', 'issues-columns', 'places-dot', 'places-label']
 
 function toSelected(b: CityBuildingInfo): SelectedBuilding {
@@ -252,11 +257,13 @@ export function CityMap(props: CityMapProps) {
     }
     mapRef.current = map
     mapHandle.current = map
-    // A new graphics preset applies at once: canvas resolution, street names, ground patterns and
+    // Keeps the map near 45+ frames a second by trading canvas resolution when the chip struggles.
+    const governor = startFrameGovernor(map)
+    // A new graphics preset applies at once: canvas resolution, street names, ground relief and
     // satellite photos. The building textures are repainted by the 3D city effect below.
     const applyGraphics = () => {
       const graphics = graphicsSettings()
-      if (map.getPixelRatio() !== graphics.pixelRatio) map.setPixelRatio(graphics.pixelRatio)
+      governor.reset()
       if (!readyRef.current) return
       if (map.getLayer('road-labels')) map.setLayoutProperty('road-labels', 'symbol-spacing', graphics.streetNameSpacing)
       redrawGround(map)
@@ -679,6 +686,7 @@ export function CityMap(props: CityMapProps) {
     return () => {
       disposed = true
       unsubscribeGraphics()
+      governor.stop()
       ambienceRef.current?.stop()
       ambienceRef.current = null
       clearTimeout(loadTimeout)
@@ -742,6 +750,7 @@ export function CityMap(props: CityMapProps) {
     cityRef.current?.setNight(night)
     const sun = sunRef.current
     cityRef.current?.setSun(sun.azimuth, sun.altitude)
+    setGroundLight(map, sun.azimuth, sun.altitude, night)
     ambienceRef.current?.setLook(night)
     const real = p.view === 'overview' && p.detailed
     const sat = Boolean(p.detailed && satelliteRef.current)
@@ -756,6 +765,8 @@ export function CityMap(props: CityMapProps) {
     cityRef.current?.setSelected(p.selectedBuilding ? Number(p.selectedBuilding.id) : null)
     if (previous?.satellite !== sat) {
       map.setLayoutProperty('satellite', 'visibility', sat ? 'visible' : 'none')
+      // The photo covers the drawn land, parks and water completely: skip drawing them under it.
+      for (const layer of UNDER_PHOTO) map.setLayoutProperty(layer, 'visibility', sat ? 'none' : 'visible')
       for (const layer of ['roads-minor', 'roads-major-casing', 'roads-major', 'road-centre']) map.setPaintProperty(layer, 'line-opacity', roadOpacity(sat))
     }
     if (previous?.lang !== lang) {
@@ -782,10 +793,18 @@ export function CityMap(props: CityMapProps) {
   useEffect(() => {
     const map = mapRef.current
     if (!map || !props.orbit || motion === 'calm' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const timer = setInterval(() => {
-      if (!document.hidden && readyRef.current && !map.isMoving()) map.setBearing(map.getBearing() + 0.18)
-    }, 40)
-    return () => clearInterval(timer)
+    // Turned a little every display frame, by the time that passed, so the circling is smooth at any
+    // frame rate (a fixed 25 steps a second looked like stutter on a 60 Hz screen).
+    let frame = 0
+    let last = 0
+    const turn = (now: number) => {
+      const dt = last ? Math.min(0.1, (now - last) / 1000) : 0
+      last = now
+      if (dt && readyRef.current && !map.isMoving() && !latest.current.paused) map.setBearing(map.getBearing() + ORBIT_SPEED * dt)
+      frame = requestAnimationFrame(turn)
+    }
+    frame = requestAnimationFrame(turn)
+    return () => cancelAnimationFrame(frame)
   }, [props.orbit, motion])
 
   useEffect(() => {

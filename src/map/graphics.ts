@@ -11,7 +11,9 @@ import { useSyncExternalStore } from 'react'
 //    smooths the edges of the 3D buildings and the shimmer of their windows;
 //  · building textures are painted at twice the resolution (1024 px), with 16× anisotropic filtering;
 //  · satellite photos are treated as 192 px, so the sharper zoom level loads a little sooner;
-//  · grass, asphalt and paving are drawn at twice the resolution.
+//  · the lit ground relief goes one octave finer.
+// On every preset, dynamic resolution (frameGovernor.ts) lowers the canvas resolution step by step
+// while the map runs under ~45 frames a second, and raises it again once there is room.
 
 export type GraphicsPreset = 'max' | 'high' | 'low'
 
@@ -59,13 +61,24 @@ export interface GraphicsSettings {
   textureScale: number
   /** Most anisotropic filtering samples for the building textures */
   anisotropy: number
-  /** Resolution of the grass, asphalt and paving patterns */
-  groundScale: number
+  /** How fine the lit ground relief goes (groundDetail.ts) */
+  groundQuality: 'low' | 'high' | 'max'
+  /**
+   * The lowest pixel ratio dynamic resolution (frameGovernor.ts) may drop the map to, when the
+   * graphics chip cannot keep ~45 frames a second at `pixelRatio`.
+   */
+  minPixelRatio: number
 }
 
 export function graphicsSettings(of: GraphicsPreset = preset): GraphicsSettings {
   const screen = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1
-  if (of === 'low') return { pixelRatio: Math.min(screen, 1) * 0.8, satelliteTileSize: 320, streetNameSpacing: 420, textureScale: 1, anisotropy: 8, groundScale: 1 }
-  if (of === 'max') return { pixelRatio: Math.min(3, Math.max(2, screen * 1.5)), satelliteTileSize: 192, streetNameSpacing: 250, textureScale: 2, anisotropy: 16, groundScale: 2 }
-  return { pixelRatio: screen, satelliteTileSize: 256, streetNameSpacing: 250, textureScale: 1, anisotropy: 8, groundScale: 1 }
+  if (of === 'low') {
+    const pixelRatio = Math.min(screen, 1) * 0.8
+    return { pixelRatio, satelliteTileSize: 320, streetNameSpacing: 420, textureScale: 1, anisotropy: 8, groundQuality: 'low', minPixelRatio: Math.min(pixelRatio, 0.55) }
+  }
+  if (of === 'max') {
+    const pixelRatio = Math.min(3, Math.max(2, screen * 1.5))
+    return { pixelRatio, satelliteTileSize: 192, streetNameSpacing: 250, textureScale: 2, anisotropy: 16, groundQuality: 'max', minPixelRatio: Math.min(pixelRatio, Math.max(0.75, screen * 0.75)) }
+  }
+  return { pixelRatio: screen, satelliteTileSize: 256, streetNameSpacing: 250, textureScale: 1, anisotropy: 8, groundQuality: 'high', minPixelRatio: Math.min(screen, Math.max(0.6, screen * 0.6)) }
 }
