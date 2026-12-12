@@ -143,5 +143,19 @@ CREATE TABLE IF NOT EXISTS real_votes (
 );
 `
 
-export const MIGRATIONS = [SCHEMA_0000, SCHEMA_0001, SCHEMA_0002]
+export const SCHEMA_0003 = `
+CREATE TABLE IF NOT EXISTS gemini_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  model TEXT NOT NULL
+);
+`
+
+export const SCHEMA_0004 = `
+CREATE TABLE IF NOT EXISTS dobri_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  provider TEXT NOT NULL CHECK (provider IN ('auto', 'haiku', 'deepseek'))
+);
+`
+
+export const MIGRATIONS = [SCHEMA_0000, SCHEMA_0001, SCHEMA_0002, SCHEMA_0003, SCHEMA_0004]
 export const SCHEMA = MIGRATIONS.join('\n')

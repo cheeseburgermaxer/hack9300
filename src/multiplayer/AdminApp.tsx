@@ -155,7 +155,8 @@ interface OverviewData {
   decisionCounts: { kind: string; n: number }[]
   edits: number
   moderation: { flaggedReports: number; hiddenReports: number; pendingComments: number }
-  gemini: { configured: boolean; model: string }
+  gemini: { configured: boolean; model: string; override: string; models: string[] }
+  dobri: { provider: string; openRouterConfigured: boolean }
 }
 
 const average = (rating: number[]) => {
@@ -498,9 +499,15 @@ function Staff({ call }: { call: Call }) {
 
 function Settings({ call }: { call: Call }) {
   const { m, errorText } = useMpText()
-  const { data, reload } = useLoad(() => call<{ config: MpConfig }>('GET', '/overview'), [call])
+  const { data, reload } = useLoad(() => call<{ config: MpConfig } & Pick<OverviewData, 'gemini' | 'dobri'>>('GET', '/overview'), [call])
   const [draft, setDraft] = useState<Partial<MpConfig>>({})
   const [note, setNote] = useState<string | null>(null)
+  const [model, setModel] = useState<string>()
+  const [modelNote, setModelNote] = useState<string | null>(null)
+  const [savingModel, setSavingModel] = useState(false)
+  const [provider, setProvider] = useState<string>()
+  const [providerNote, setProviderNote] = useState<string | null>(null)
+  const [savingProvider, setSavingProvider] = useState(false)
   if (!data) return null
   const keys: (keyof MpConfig)[] = ['minPlayers', 'electionSeconds', 'mayorTimeoutSeconds', 'handoverSeconds', 'minVoteSeconds', 'reportsPerWeek', 'aiCandidate', 'aiWeekSeconds']
   const save = async (e: FormEvent) => {
@@ -514,7 +521,61 @@ function Settings({ call }: { call: Call }) {
       setNote(errorText(err instanceof ApiError ? err.code : 'server'))
     }
   }
+  const saveModel = async (e: FormEvent) => {
+    e.preventDefault()
+    setSavingModel(true)
+    setModelNote(null)
+    try {
+      await call('POST', '/gemini-model', { model: model ?? data.gemini.override })
+      setModelNote('✓')
+      reload()
+    } catch (err) {
+      setModelNote(errorText(err instanceof ApiError ? err.code : 'server'))
+    } finally {
+      setSavingModel(false)
+    }
+  }
+  const saveProvider = async (e: FormEvent) => {
+    e.preventDefault()
+    setSavingProvider(true)
+    setProviderNote(null)
+    try {
+      await call('POST', '/dobri-provider', { provider: provider ?? data.dobri.provider })
+      setProviderNote('✓')
+      reload()
+    } catch (err) {
+      setProviderNote(errorText(err instanceof ApiError ? err.code : 'server'))
+    } finally {
+      setSavingProvider(false)
+    }
+  }
   return (
+    <>
+    <form className="mp-card" onSubmit={saveProvider}>
+      <h2>{m('dobriProvider')}</h2>
+      <label className="mp-field">
+        <span>{m('dobriProvider')}</span>
+        <select value={provider ?? data.dobri.provider} disabled={savingProvider} onChange={(e) => setProvider(e.target.value)}>
+          <option value="auto">{m('dobriProviderAuto')}</option>
+          <option value="haiku" disabled={!data.dobri.openRouterConfigured}>Claude Haiku</option>
+          <option value="deepseek" disabled={!data.dobri.openRouterConfigured}>DeepSeek</option>
+        </select>
+      </label>
+      <p className="mp-dim">{m(data.dobri.openRouterConfigured ? 'dobriProviderHint' : 'dobriProviderMissing')}</p>
+      {providerNote && <p className="mp-note" role="status">{providerNote}</p>}
+      <button type="submit" className="mp-btn mp-primary" disabled={savingProvider}>{m('save')}</button>
+    </form>
+    <form className="mp-card" onSubmit={saveModel}>
+      <h2>{m('geminiModel')}</h2>
+      <label className="mp-field">
+        <span>{m('geminiPreferredModel')}</span>
+        <input value={model ?? data.gemini.override} placeholder={data.gemini.model} maxLength={86} spellCheck={false} autoComplete="off" disabled={savingModel} onChange={(e) => setModel(e.target.value)} />
+        <small>{m('geminiModelHint')}</small>
+      </label>
+      <p className="mp-dim">{m('geminiModelOrder', { models: data.gemini.models.join(' → ') })}</p>
+      {modelNote && <p className="mp-note" role="status">{modelNote}</p>}
+      <button type="submit" className="mp-btn mp-primary" disabled={savingModel}>{m('save')}</button>
+    </form>
     <form className="mp-card" onSubmit={save}>
       <h2>{m('adminSettings')}</h2>
       <p className="mp-dim">{m('settingsNote')}</p>
@@ -527,5 +588,6 @@ function Settings({ call }: { call: Call }) {
       {note && <p className="mp-note">{note}</p>}
       <button type="submit" className="mp-btn mp-primary">{m('save')}</button>
     </form>
+    </>
   )
 }

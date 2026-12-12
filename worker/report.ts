@@ -4,8 +4,9 @@
 // the mayor or staff click, cached per city revision. Nothing sent to Gemini names a player.
 
 import type { CityReport, ReportItem } from '../src/multiplayer/protocol'
-import { buildSummary, DEFAULT_MODEL, FALLBACK_MODEL, knownRefs, nameOf, type Summary } from './briefing'
+import { buildSummary, knownRefs, nameOf, type Summary } from './briefing'
 import type { MpState } from './game'
+import { generateGemini } from './gemini'
 import { ensureSchema, loadCity, rateLimited, type D1Database, type Env } from './store'
 
 type Lang = CityReport['lang']
@@ -124,25 +125,6 @@ const SCHEMA = {
   required: ['headline', 'situation', 'problems', 'residents', 'trend', 'risks', 'actions', 'caveats'],
 }
 
-async function callGemini(env: Env, model: string, text: string) {
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY! },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text }] }],
-      generationConfig: { temperature: 0.3, maxOutputTokens: 4096, responseMimeType: 'application/json', responseSchema: SCHEMA },
-    }),
-    signal: AbortSignal.timeout(40_000),
-  })
-  if (!response.ok) {
-    console.warn('gemini report http', response.status, (await response.text()).slice(0, 300))
-    return { status: response.status, data: null }
-  }
-  const payload = (await response.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] }
-  const out = payload.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? ''
-  return { status: 200, data: JSON.parse(out) as Record<string, unknown> }
-}
-
 function clean(raw: Record<string, unknown>, refs: Set<string>, fallback: CityReport['text']): CityReport['text'] {
   const str = (v: unknown, max: number, alt: string) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : alt)
   const items = (v: unknown, max: number): ReportItem[] => (Array.isArray(v) ? v : [])
@@ -181,24 +163,20 @@ export async function getReport(env: Env, db: D1Database, state: MpState, revisi
   if (!env.GEMINI_API_KEY) return plain('noKey')
   if (await rateLimited(db, `gemini:report:${scope}`, 6, 60_000, Date.now())) return plain('rateLimited')
 
-  const refs = knownRefs(summary)
-  const configured = typeof env.GEMINI_MODEL === 'string' && env.GEMINI_MODEL ? env.GEMINI_MODEL : DEFAULT_MODEL
-  for (const model of configured === DEFAULT_MODEL ? [DEFAULT_MODEL, FALLBACK_MODEL] : [configured]) {
-    try {
-      const { status, data: raw } = await callGemini(env, model, prompt(data, summary, lang))
-      if (status === 404 && model === DEFAULT_MODEL) continue
-      if (!raw) break
-      const report: CityReport = { ...base, source: 'gemini', model, text: clean(raw, refs, fallback) }
-      await db.prepare('INSERT OR REPLACE INTO mp_briefings (key, scope, lang, revision, body, at) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind(key, scope, lang, revision, JSON.stringify(report), Date.now())
-        .run()
-      return report
-    } catch (e) {
-      console.warn('gemini report failed', e instanceof Error ? e.message : e)
-      break
-    }
+  try {
+    const result = await generateGemini(env, db, {
+      contents: [{ role: 'user', parts: [{ text: prompt(data, summary, lang) }] }],
+      generationConfig: { temperature: 0.3, maxOutputTokens: 4096, responseMimeType: 'application/json', responseSchema: SCHEMA },
+    }, 40_000)
+    if ('error' in result) return plain('failed')
+    const report: CityReport = { ...base, source: 'gemini', model: result.model, text: clean(JSON.parse(result.text), knownRefs(summary), fallback) }
+    await db.prepare('INSERT OR REPLACE INTO mp_briefings (key, scope, lang, revision, body, at) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(key, scope, lang, revision, JSON.stringify(report), Date.now())
+      .run()
+    return report
+  } catch {
+    return plain('failed')
   }
-  return plain('failed')
 }
 
 /** Open data: every visible report, anonymous (no author, no comment text, no supporters). */

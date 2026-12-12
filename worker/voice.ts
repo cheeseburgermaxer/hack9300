@@ -5,14 +5,14 @@ import { ACTION_IDS } from '../src/game/actions'
 import { POLICY_IDS } from '../src/game/progress'
 import { eventOptions } from '../src/game/mayor'
 import type { MpAction } from '../src/multiplayer/protocol'
-import { DEFAULT_MODEL } from './briefing'
 import type { MpState } from './game'
+import { generateGemini } from './gemini'
 import type { Env } from './store'
 import { scrub } from './text'
 
 export async function understandCommand(env: Env, state: MpState, raw: string, lang: 'bg' | 'en'): Promise<MpAction[]> {
   const text = scrub(raw, 300)
-  if (!text || !env.GEMINI_API_KEY) return []
+  if (!text || !env.GEMINI_API_KEY || !env.DB) return []
   const open = state.issues
     .filter((i) => !i.hidden && i.status === 'new')
     .sort((a, b) => b.votes - a.votes)
@@ -28,17 +28,13 @@ export async function understandCommand(env: Env, state: MpState, raw: string, l
     '',
     JSON.stringify({ command: text, openReports: open, policies: POLICY_IDS, actions: ACTION_IDS, pendingEvent: pending }),
   ].join('\n')
-  const model = typeof env.GEMINI_MODEL === 'string' && env.GEMINI_MODEL ? env.GEMINI_MODEL : DEFAULT_MODEL
   try {
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0, maxOutputTokens: 400, responseMimeType: 'application/json' } }),
-      signal: AbortSignal.timeout(15_000),
-    })
-    if (!response.ok) return []
-    const payload = (await response.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] }
-    const parsed = JSON.parse(payload.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '{}') as { actions?: unknown[] }
+    const result = await generateGemini(env, env.DB, {
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0, maxOutputTokens: 400, responseMimeType: 'application/json' },
+    }, 15_000)
+    if ('error' in result) return []
+    const parsed = JSON.parse(result.text) as { actions?: unknown[] }
     const ids = new Set(open.map((i) => i.id))
     // Keep only well-formed actions that point at things that exist.
     return (Array.isArray(parsed.actions) ? parsed.actions : []).flatMap((a): MpAction[] => {

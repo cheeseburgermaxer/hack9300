@@ -22,6 +22,20 @@
       "when": 1797120000000,
       "tag": "0002_real",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797123600000,
+      "tag": "0003_gemini_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797127200000,
+      "tag": "0004_dobri_provider",
+      "breakpoints": true
     }
   ]
 }

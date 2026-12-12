@@ -12,16 +12,32 @@ let server
 let db
 const realFetch = globalThis.fetch
 let gemini = { mode: 'ok', calls: 0, prompts: [] }
+let gateway = { requests: [], useAlternate: false }
 // Open-Meteo is mocked too: calm by default, snow when a test asks for it.
 const weatherNow = { temperature: 8, code: 1 }
 
 before(async () => {
   // Gemini is mocked: the Worker runs in this process, so its fetch is ours.
   globalThis.fetch = async (url, init) => {
+    if (String(url) === 'https://openrouter.ai/api/v1/chat/completions') {
+      const request = JSON.parse(init.body)
+      assert.equal(init.headers.Authorization, 'Bearer test-openrouter-key')
+      assert.equal(init.redirect, 'error')
+      gateway.requests.push(request)
+      return Response.json({
+        model: request.models[gateway.useAlternate ? 1 : 0],
+        choices: [{ message: { content: 'Pick a district and support a local report.' } }],
+      })
+    }
     if (String(url).startsWith('https://generativelanguage.googleapis.com/')) {
       gemini.calls += 1
       gemini.prompts.push(init.body)
       if (gemini.mode === 'fail') return new Response('{"error":"quota"}', { status: 429 })
+      const model = new URL(url).pathname.split('/').at(-1).split(':')[0]
+      gemini.models?.push(model)
+      const failure = gemini.failures?.[model]
+      if (failure === 'timeout') throw new DOMException('Timed out', 'TimeoutError')
+      if (failure) return new Response(null, { status: failure })
       const asked = String(init.body)
       const reply = (value) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(value) }] } }] }), { status: 200 })
       if (asked.includes('The Dobrich Pulse')) {
@@ -507,7 +523,7 @@ describe('Gemini briefing', () => {
 
 test('the packaged D1 migration matches the schema the Worker creates', async () => {
   const { SCHEMA } = await import('../worker/schema.ts')
-  const migration = ['0000_multiplayer.sql', '0001_chat.sql', '0002_real.sql'].map((f) => readFileSync(new URL(`../drizzle/${f}`, import.meta.url), 'utf8')).join('\n')
+  const migration = ['0000_multiplayer.sql', '0001_chat.sql', '0002_real.sql', '0003_gemini_settings.sql', '0004_dobri_provider.sql'].map((f) => readFileSync(new URL(`../drizzle/${f}`, import.meta.url), 'utf8')).join('\n')
   const statements = (text) => text.replace(/^--.*$/gm, '').split(';').map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean)
   assert.deepEqual(statements(migration), statements(SCHEMA))
 })
@@ -591,6 +607,95 @@ describe('terms and inactivity', () => {
 })
 
 describe('Dobri on Gemini', () => {
+  test('Dobri falls back from Gemini to OpenRouter and lets only the owner choose Haiku first', async () => {
+    const local = await startLocal({
+      port: 0, db: localD1(),
+      env: { ADMIN_KEY, GEMINI_API_KEY: 'test-gemini-key', HACKATHON_AI_API_KEY: 'test-openrouter-key' },
+    })
+    const url = `http://127.0.0.1:${local.port}`
+    const post = (path, body, token) => realFetch(url + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-ip': '10.7.2.1', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify(body),
+    })
+    const ask = () => post('/api/assistant/chat', { history: [{ role: 'user', text: 'Help with a report? Contact me at amy@example.com.' }] })
+    try {
+      gemini = { mode: 'fail', calls: 0, prompts: [] }
+      gateway = { requests: [], useAlternate: false }
+      assert.deepEqual(await (await realFetch(url + '/api/assistant/status')).json(), { gemini: true, openRouter: true })
+      assert.equal((await post('/api/admin/dobri-provider', { provider: 'haiku' })).status, 401)
+      const fallback = await ask()
+      assert.equal(fallback.status, 200)
+      assert.equal((await fallback.json()).model, 'deepseek/deepseek-v4.1-flash-1017')
+      assert.ok(gemini.calls > 0)
+      assert.deepEqual(gateway.requests[0].models, ['deepseek/deepseek-v4.1-flash-1017', 'anthropic/claude-haiku-4.5'])
+      assert.ok(!JSON.stringify(gateway.requests[0]).includes('amy@example.com'))
+
+      const owner = await (await post('/api/admin/unlock', { key: ADMIN_KEY })).json()
+      const staff = await (await post('/api/admin/staff', { action: 'create', label: 'Analyst' }, owner.token)).json()
+      const staffSession = await (await post('/api/admin/unlock', { key: staff.key })).json()
+      assert.equal((await post('/api/admin/dobri-provider', { provider: 'haiku' }, staffSession.token)).status, 403)
+      assert.equal((await post('/api/admin/dobri-provider', { provider: 'arbitrary' }, owner.token)).status, 400)
+      assert.equal((await post('/api/admin/dobri-provider', { provider: 'haiku' }, owner.token)).status, 200)
+
+      gemini.calls = 0
+      const selected = await ask()
+      assert.equal(selected.status, 200)
+      assert.equal((await selected.json()).model, 'anthropic/claude-haiku-4.5')
+      assert.equal(gemini.calls, 0)
+      assert.deepEqual(gateway.requests.at(-1).models, ['anthropic/claude-haiku-4.5', 'deepseek/deepseek-v4.1-flash-1017'])
+      gateway.useAlternate = true
+      assert.equal((await (await ask()).json()).model, 'deepseek/deepseek-v4.1-flash-1017')
+    } finally {
+      gemini = { mode: 'ok', calls: 0, prompts: [] }
+      gateway = { requests: [], useAlternate: false }
+      local.server.close()
+    }
+  })
+
+  test('the owner can change the model and Dobri tries alternatives after quota and timeout failures', async () => {
+    const local = await startLocal({ port: 0, db: localD1(), env: { ADMIN_KEY, GEMINI_API_KEY: 'test-gemini-key', GEMINI_MODEL: 'gemini-3.6-flash' } })
+    const url = `http://127.0.0.1:${local.port}`
+    const post = (path, body, token) => realFetch(url + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-ip': '10.7.1.1', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify(body),
+    })
+    const ask = () => post('/api/assistant/chat', { history: [{ role: 'user', text: 'Ideas for parks?' }] })
+    try {
+      assert.equal((await post('/api/admin/gemini-model', { model: 'gemini-3.5-flash-lite' })).status, 401)
+      const { token } = await (await post('/api/admin/unlock', { key: ADMIN_KEY })).json()
+      assert.equal((await post('/api/admin/gemini-model', { model: 'https://example.com' }, token)).status, 400)
+      const staff = await (await post('/api/admin/staff', { action: 'create', label: 'Analyst' }, token)).json()
+      const staffSession = await (await post('/api/admin/unlock', { key: staff.key })).json()
+      assert.equal((await post('/api/admin/gemini-model', { model: 'gemini-3.5-flash-lite' }, staffSession.token)).status, 403)
+
+      gemini = { mode: 'ok', calls: 0, prompts: [], models: [], failures: { 'gemini-3.6-flash': 429, 'gemini-3.1-flash-lite': 'timeout' } }
+      const reply = await ask()
+      assert.equal(reply.status, 200)
+      assert.equal((await reply.json()).model, 'gemini-3.5-flash-lite')
+      assert.deepEqual(gemini.models, ['gemini-3.6-flash', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'])
+      assert.equal(JSON.parse(gemini.prompts.at(-1)).generationConfig.thinkingConfig.thinkingLevel, 'MINIMAL')
+      gemini.models.length = 0
+      assert.equal((await ask()).status, 200)
+      assert.deepEqual(gemini.models, ['gemini-3.5-flash-lite'])
+
+      const saved = await post('/api/admin/gemini-model', { model: 'models/gemini-3.5-flash-lite' }, token)
+      assert.equal(saved.status, 200)
+      assert.deepEqual(await saved.json(), { override: 'gemini-3.5-flash-lite', models: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'] })
+      gemini.models.length = 0
+      gemini.failures = { 'gemini-3.5-flash-lite': 403 }
+      assert.equal((await ask()).status, 502)
+      assert.deepEqual(gemini.models, ['gemini-3.5-flash-lite'])
+
+      const reset = await post('/api/admin/gemini-model', { model: '' }, token)
+      assert.equal((await reset.json()).models[0], 'gemini-3.6-flash')
+    } finally {
+      gemini = { mode: 'ok', calls: 0, prompts: [] }
+      local.server.close()
+    }
+  })
+
   test('answers through the server with the Site key, rate-limited, and says when Gemini is not set up', async () => {
     const withKey = await startLocal({ port: 0, db: localD1(), env: { GEMINI_API_KEY: 'test-gemini-key' } })
     const without = await startLocal({ port: 0, db: localD1(), env: { GEMINI_API_KEY: undefined } })

@@ -1,21 +1,19 @@
 import type { CityContext, CitySnapshot } from './brain'
 import { AssistantError, describeCity, type ChatTurn } from './claude'
 
-// Dobri online without a personal key: the Site's server asks Gemini (worker/assistant.ts).
-// The key stays on the server; when it is not set, Dobri answers offline.
+// The Site asks its configured providers. Their credentials remain on the server.
 
 let available: Promise<boolean> | null = null
 
-/** Whether the Site has Gemini set up (asked once per page load). */
-export function geminiAvailable() {
+export function hostedAssistantAvailable() {
   available ??= fetch('/api/assistant/status', { cache: 'no-store' })
     .then((r) => (r.ok ? r.json() : { gemini: false }))
-    .then((data: { gemini?: boolean }) => Boolean(data.gemini))
+    .then((data: { gemini?: boolean; openRouter?: boolean }) => Boolean(data.gemini || data.openRouter))
     .catch(() => false)
   return available
 }
 
-export async function askGemini(history: ChatTurn[], ctx: CityContext, snap: CitySnapshot, signal: AbortSignal): Promise<string> {
+export async function askHostedAssistant(history: ChatTurn[], ctx: CityContext, snap: CitySnapshot, signal: AbortSignal): Promise<{ text: string; model?: string }> {
   let response: Response
   try {
     response = await fetch('/api/assistant/chat', {
@@ -28,8 +26,8 @@ export async function askGemini(history: ChatTurn[], ctx: CityContext, snap: Cit
     if (signal.aborted) throw error
     throw new AssistantError('network')
   }
-  const data = (await response.json().catch(() => ({}))) as { text?: string; error?: string }
-  if (response.ok && data.text) return data.text
+  const data = (await response.json().catch(() => ({}))) as { text?: string; model?: string; error?: string }
+  if (response.ok && data.text) return { text: data.text, model: data.model }
   if (data.error === 'notConfigured') available = Promise.resolve(false)
   if (response.status === 429) throw new AssistantError('rate')
   if (data.error === 'refusal') throw new AssistantError('refusal')

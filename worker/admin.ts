@@ -6,7 +6,9 @@
 
 import type { MpConfig } from '../src/multiplayer/protocol'
 import { ctxFor, merge, onlinePlayers } from './api'
-import { DEFAULT_MODEL, getBriefing } from './briefing'
+import { getBriefing } from './briefing'
+import { dobriProvider } from './dobri-provider'
+import { geminiModels, parseGeminiModel } from './gemini'
 import { getReport } from './report'
 import { approvedNotes, moderate, moderationQueue, publicSurveyTotals, setConfig, tick, type ModAction } from './game'
 import { bearer, body, error, guarded, json } from './http'
@@ -47,6 +49,23 @@ export async function handleAdmin(request: Request, env: Env, path: string): Pro
     if (path === '/report' && request.method === 'POST') return report(request, env, db)
     if (path === '/staff' && request.method === 'GET') return session.role === 'owner' ? listStaff(db) : error('forbidden')
     if (path === '/staff' && request.method === 'POST') return session.role === 'owner' ? changeStaff(request, db, session) : error('forbidden')
+    if (path === '/gemini-model' && request.method === 'POST') {
+      if (session.role !== 'owner') return error('forbidden')
+      const input = await body<{ model?: unknown }>(request, 1024)
+      const model = parseGeminiModel(input.model)
+      if (model === null) return error('badRequest')
+      await db.prepare('INSERT INTO gemini_settings (id, model) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET model = excluded.model').bind(model).run()
+      return json(await geminiModels(env, db))
+    }
+    if (path === '/dobri-provider' && request.method === 'POST') {
+      if (session.role !== 'owner') return error('forbidden')
+      const input = await body<{ provider?: unknown }>(request, 1024)
+      const { provider } = input
+      if (provider !== 'auto' && provider !== 'haiku' && provider !== 'deepseek') return error('badRequest')
+      if (provider !== 'auto' && !env.HACKATHON_AI_API_KEY) return error('notConfigured')
+      await db.prepare('INSERT INTO dobri_settings (id, provider) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET provider = excluded.provider').bind(provider).run()
+      return json({ provider })
+    }
     if (path === '/config' && request.method === 'POST') return session.role === 'owner' ? config(request, env, db, session) : error('forbidden')
     return error('notFound')
   })
@@ -126,6 +145,7 @@ async function overview(env: Env, db: D1Database, session: Session) {
   for (const v of Object.values(state.ballot.priority)) priority.set(v.c, (priority.get(v.c) ?? 0) + 1)
   const queue = moderationQueue(state)
   const live = state.issues.filter((i) => !i.hidden)
+  const [{ override, models }, provider] = await Promise.all([geminiModels(env, db), dobriProvider(db)])
   return json({
     ...LABEL,
     role: session.role,
@@ -160,7 +180,8 @@ async function overview(env: Env, db: D1Database, session: Session) {
     decisionCounts: counts.results,
     edits: edits?.n ?? 0,
     moderation: { flaggedReports: queue.reports.filter((r) => r.flags > 0).length, hiddenReports: queue.reports.filter((r) => r.hidden).length, pendingComments: queue.reports.filter((r) => r.noteReview === 'pending').length + queue.comments.filter((c) => c.review === 'pending').length },
-    gemini: { configured: Boolean(env.GEMINI_API_KEY), model: (typeof env.GEMINI_MODEL === 'string' && env.GEMINI_MODEL) || DEFAULT_MODEL },
+    gemini: { configured: Boolean(env.GEMINI_API_KEY), model: models[0], override, models },
+    dobri: { provider, openRouterConfigured: Boolean(env.HACKATHON_AI_API_KEY) },
     config: ctxFor(state, env, null, online, t).config,
     retentionDays: 30,
   })

@@ -6,6 +6,7 @@
 import type { Briefing, BriefingItem } from '../src/multiplayer/protocol'
 import { districtMoods } from '../src/game/districts'
 import { approvedNotes, currentApproval, type MpState } from './game'
+import { generateGemini } from './gemini'
 import { rateLimited, type D1Database, type Env } from './store'
 
 type Scope = Briefing['scope']
@@ -280,30 +281,6 @@ function prompt(summary: Summary, lang: Lang) {
 
 const ITEM_SCHEMA = { type: 'ARRAY', items: { type: 'OBJECT', properties: { text: { type: 'STRING' }, refs: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['text', 'refs'] } }
 
-async function callGemini(env: Env, model: string, summary: Summary, lang: Lang) {
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY! },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: prompt(summary, lang) }] }],
-      generationConfig: {
-        temperature: 0.3,
-        maxOutputTokens: 2048,
-        responseMimeType: 'application/json',
-        responseSchema: { type: 'OBJECT', properties: Object.fromEntries(SECTIONS.map((s) => [s, ITEM_SCHEMA])), required: [...SECTIONS] },
-      },
-    }),
-    signal: AbortSignal.timeout(25_000),
-  })
-  if (!response.ok) {
-    console.warn('gemini http', response.status, (await response.text()).slice(0, 300))
-    return { status: response.status, data: null }
-  }
-  const payload = (await response.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] }
-  const text = payload.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? ''
-  return { status: 200, data: JSON.parse(text) as Record<string, unknown> }
-}
-
 function cleanSections(raw: Record<string, unknown>, refs: Set<string>) {
   const out = {} as Pick<Briefing, 'direct' | 'links' | 'uncertainty' | 'options'>
   for (const section of SECTIONS) {
@@ -320,9 +297,6 @@ function cleanSections(raw: Record<string, unknown>, refs: Set<string>) {
   return out
 }
 
-export const DEFAULT_MODEL = 'gemini-flash-latest'
-export const FALLBACK_MODEL = 'gemini-2.5-flash'
-
 export async function getBriefing(env: Env, db: D1Database, state: MpState, revision: number, scope: Scope, lang: Lang): Promise<Briefing> {
   const key = `${scope}:${revision}:${lang}`
   const cached = await db.prepare('SELECT body FROM mp_briefings WHERE key = ?').bind(key).first<{ body: string }>()
@@ -334,22 +308,23 @@ export async function getBriefing(env: Env, db: D1Database, state: MpState, revi
   if (!env.GEMINI_API_KEY) return builtin('noKey')
   if (await rateLimited(db, `gemini:${scope}`, 8, 60_000, Date.now())) return builtin('rateLimited')
 
-  const refs = knownRefs(summary)
-  const configured = typeof env.GEMINI_MODEL === 'string' && env.GEMINI_MODEL ? env.GEMINI_MODEL : DEFAULT_MODEL
-  for (const model of configured === DEFAULT_MODEL ? [DEFAULT_MODEL, FALLBACK_MODEL] : [configured]) {
-    try {
-      const { status, data } = await callGemini(env, model, summary, lang)
-      if (status === 404 && model === DEFAULT_MODEL) continue
-      if (!data) break
-      const briefing: Briefing = { ...base, source: 'gemini', model, ...cleanSections(data, refs) }
-      await db.prepare('INSERT OR REPLACE INTO mp_briefings (key, scope, lang, revision, body, at) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind(key, scope, lang, revision, JSON.stringify(briefing), Date.now())
-        .run()
-      return briefing
-    } catch (e) {
-      console.warn('gemini failed', e instanceof Error ? e.message : e)
-      break
-    }
+  try {
+    const result = await generateGemini(env, db, {
+      contents: [{ role: 'user', parts: [{ text: prompt(summary, lang) }] }],
+      generationConfig: {
+        temperature: 0.3,
+        maxOutputTokens: 2048,
+        responseMimeType: 'application/json',
+        responseSchema: { type: 'OBJECT', properties: Object.fromEntries(SECTIONS.map((s) => [s, ITEM_SCHEMA])), required: [...SECTIONS] },
+      },
+    }, 25_000)
+    if ('error' in result) return builtin('failed')
+    const briefing: Briefing = { ...base, source: 'gemini', model: result.model, ...cleanSections(JSON.parse(result.text), knownRefs(summary)) }
+    await db.prepare('INSERT OR REPLACE INTO mp_briefings (key, scope, lang, revision, body, at) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(key, scope, lang, revision, JSON.stringify(briefing), Date.now())
+      .run()
+    return briefing
+  } catch {
+    return builtin('failed')
   }
-  return builtin('failed')
 }

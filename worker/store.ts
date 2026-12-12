@@ -32,6 +32,7 @@ export interface Env {
   /** Hosted secret: a Gemini API key from a billing-enabled Google project */
   GEMINI_API_KEY?: string
   GEMINI_MODEL?: string
+  HACKATHON_AI_API_KEY?: string
   /** Optional secret salt for hashing IP addresses */
   HASH_SALT?: string
   [key: string]: unknown
