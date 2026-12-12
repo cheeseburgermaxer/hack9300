@@ -7,7 +7,7 @@ import { makePerson, makeSign, mat, type Person, type Pose } from './people'
 // One custom layer shares the map's depth, so the city's buildings hide what stands behind them.
 
 export type PropKind =
-  | 'protest' | 'construction' | 'done' | 'fireworks' | 'snow' | 'lightning' | 'money' | 'flashes'
+  | 'protest' | 'construction' | 'done' | 'fireworks' | 'snow' | 'rain' | 'lightning' | 'money' | 'flashes'
   | 'volunteers' | 'ribbon' | 'lamps' | 'sensors' | 'voting' | 'cleanup' | 'speech' | 'bulldozer' | 'statue' | 'visitors'
 
 interface Built {
@@ -406,7 +406,7 @@ function groundCover(radius: number, color: string, opacity: number) {
   return { disc, show: (k: number) => { material.opacity = Math.min(1, k) * opacity } }
 }
 
-function falling(kind: 'snow' | 'rain' | 'money'): Built {
+function falling(kind: 'snow' | 'rain' | 'money', strikes = true): Built {
   const group = new THREE.Group()
   const lights: THREE.Light[] = []
   const m = new THREE.Matrix4()
@@ -503,7 +503,7 @@ function falling(kind: 'snow' | 'rain' | 'money'): Built {
         drops.instanceMatrix.needsUpdate = true
         wet.show(Math.min(1, t / 2))
         splash.update(dt)
-        const strike = Math.sin(t * 1.9) > 0.97 || Math.sin(t * 3.7 + 1) > 0.985
+        const strike = strikes && (Math.sin(t * 1.9) > 0.97 || Math.sin(t * 3.7 + 1) > 0.985)
         flash = strike ? 1 : flash * 0.8
         lightning.intensity = flash * 9
         ;(bolt.material as THREE.LineBasicMaterial).opacity = flash > 0.5 ? flash : 0
@@ -1005,6 +1005,7 @@ function build(kind: PropKind, chants: string[]): Built {
     case 'done':
     case 'fireworks': return bursts(kind === 'done' ? 4 : 8, kind === 'done')
     case 'snow': return falling('snow')
+    case 'rain': return falling('rain', false)
     case 'lightning': return falling('rain')
     case 'money': return falling('money')
     case 'flashes': return reporters()
@@ -1027,7 +1028,7 @@ function build(kind: PropKind, chants: string[]): Built {
  */
 /** How much open ground each prop needs around it, in metres. */
 const ROOM: Record<PropKind, number> = {
-  protest: 10, construction: 8, done: 4, fireworks: 0, snow: 0, lightning: 0, money: 6, flashes: 8,
+  protest: 10, construction: 8, done: 4, fireworks: 0, snow: 0, rain: 0, lightning: 0, money: 6, flashes: 8,
   volunteers: 9, ribbon: 8, lamps: 8, sensors: 12, voting: 8, cleanup: 8, speech: 10, bulldozer: 10, statue: 9, visitors: 6,
 }
 
@@ -1180,7 +1181,7 @@ let nextId = 0
  * Snow lying on the city: the 3D roofs and the foot of every wall turn white, and the streets and
  * yards disappear under a white layer, all building up slowly while it snows and melting after.
  */
-const snowState = { level: 0, target: 0, timer: 0 }
+const snowState = { level: 0, target: 0, timer: 0, holders: 0 }
 function setSnowCover(map: MapLibreMap, level: number) {
   const city = (map.getLayer('city-3d') as unknown as { implementation?: { setSnow?: (k: number) => void } } | undefined)?.implementation
   city?.setSnow?.(level)
@@ -1222,7 +1223,7 @@ export function liveProp(map: MapLibreMap, kind: PropKind, center: [number, numb
   const id = opts.id ?? `live-prop-${++nextId}`
   const built = build(kind, opts.chants ?? [])
   const size = SIZE[kind] ?? 1
-  const follow = kind === 'snow' || kind === 'lightning'
+  const follow = kind === 'snow' || kind === 'rain' || kind === 'lightning'
   const scene = new THREE.Scene()
   scene.add(new THREE.HemisphereLight(0xbfd2ff, 0x3a2a1a, 1.1))
   const sun = new THREE.DirectionalLight(0xffe0b0, 1.6)
@@ -1244,6 +1245,8 @@ export function liveProp(map: MapLibreMap, kind: PropKind, center: [number, numb
   let transform = placed(origin, scale)
   let removed = false
   if (kind === 'snow') {
+    // The real weather and a frost event can both be snowing: it melts when neither is
+    snowState.holders++
     snowState.target = 1
     driftSnow(map)
   }
@@ -1251,7 +1254,8 @@ export function liveProp(map: MapLibreMap, kind: PropKind, center: [number, numb
     if (removed) return
     removed = true
     if (kind === 'snow') {
-      snowState.target = 0
+      snowState.holders = Math.max(0, snowState.holders - 1)
+      snowState.target = snowState.holders ? 1 : 0
       driftSnow(map)
     }
     window.clearTimeout(timer)

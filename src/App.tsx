@@ -49,6 +49,7 @@ const MayorStrip = lazy(() => import('./game/MayorPanel').then(({ MayorStrip }) 
 const ElectionNight = lazy(() => import('./game/ElectionNight').then(({ ElectionNight }) => ({ default: ElectionNight })))
 const ActionsDialog = lazy(() => import('./game/ActionsDialog').then(({ ActionsDialog }) => ({ default: ActionsDialog })))
 const WeatherFx = lazy(() => import('./fx/WeatherFx').then(({ WeatherFx }) => ({ default: WeatherFx })))
+const MapWeather = lazy(() => import('./cinema/GameCinema').then(({ MapWeather }) => ({ default: MapWeather })))
 const AssistantDialog = lazy(() => import('./assistant/AssistantDialog').then(({ AssistantDialog }) => ({ default: AssistantDialog })))
 
 const places = placesData as Place[]
@@ -646,7 +647,7 @@ export default function App() {
           works={mayor.state?.works}
           week={mayor.state?.week}
         />}
-        {weatherEffect && (
+        {weatherEffect === 'fog' && (
           <Suspense fallback={null}><WeatherFx kind={weatherEffect} /></Suspense>
         )}
 
@@ -969,6 +970,8 @@ export default function App() {
       )}
       <AchievementToast hold={modalOpen} />
       {mapVisible && mapStatus === 'ready' && <Suspense fallback={null}><GameCinema map={mapHandle} enabled={!photo && menu === null} /></Suspense>}
+      {/* Snow, rain and storms are 3D on the map, in the city itself (fog stays a soft veil on screen) */}
+      {mapVisible && mapStatus === 'ready' && weatherFxEnabled && <Suspense fallback={null}><MapWeather map={mapHandle} kind={weatherEffectFor(weather)} /></Suspense>}
       {devMode && <Suspense fallback={null}><DevPanel title={isMayor ? 'Mayor' : 'Resident'} info={mayor.state ? `term ${mayor.state.term} · week ${mayor.state.week} · approval ${mayor.approval}% · scandal ${mayor.state.scandal}` : undefined} actions={[
         { label: '+5000 €', run: () => mayor.devCheat((s) => ({ ...s, budget: s.budget + 5000 })) },
         { label: 'mood +20', run: () => mayor.devCheat((s) => ({ ...s, mood: s.mood + 20 })) },

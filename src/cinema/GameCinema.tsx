@@ -82,3 +82,22 @@ export function GameCinema({ map, enabled }: { map: RefObject<MapLibreMap | null
     </div>
   )
 }
+
+/** The real weather in Dobrich, in 3D on the map for as long as it lasts: snow that settles, rain, storms. */
+export function MapWeather({ map, kind }: { map: RefObject<MapLibreMap | null>; kind: string | null }) {
+  const prop: PropKind | null = kind === 'snow' ? 'snow' : kind === 'rain' ? 'rain' : kind === 'storm' ? 'lightning' : null
+  useEffect(() => {
+    const m = map.current
+    if (!m || !prop) return
+    let remove: (() => void) | null = null
+    let active = true
+    void import('./three/mapProps').then(({ liveProp }) => {
+      if (active && map.current === m) remove = liveProp(m, prop, [m.getCenter().lng, m.getCenter().lat], { id: 'map-weather' })
+    }, () => {})
+    return () => {
+      active = false
+      remove?.()
+    }
+  }, [map, prop])
+  return null
+}
