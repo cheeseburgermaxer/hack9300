@@ -204,17 +204,3 @@
 @media (prefers-reduced-motion: reduce) {
   .juke .juke-disc { animation: none; }
 }
-
-/* Normal / Rock soundtrack switch */
-.juke-style { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 0.85rem; color: var(--juke-dim, var(--text-dim)); }
-.juke-style button {
-  min-height: 32px;
-  padding: 3px 12px;
-  border: 1px solid var(--juke-edge, rgba(239, 225, 196, 0.2));
-  border-radius: 999px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-.juke-style button.is-on { border-color: var(--accent); color: #fff; background: rgba(255, 179, 92, 0.18); }

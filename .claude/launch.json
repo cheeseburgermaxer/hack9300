@@ -4,37 +4,14 @@
     {
       "name": "dev",
       "runtimeExecutable": "npm",
-      "runtimeArgs": [
-        "run",
-        "dev",
-        "--",
-        "--port",
-        "5173",
-        "--strictPort"
-      ],
+      "runtimeArgs": ["run", "dev", "--", "--port", "5173", "--strictPort"],
       "port": 5173
     },
     {
       "name": "dev-alt",
       "runtimeExecutable": "npm",
-      "runtimeArgs": [
-        "run",
-        "dev",
-        "--",
-        "--port",
-        "5175",
-        "--strictPort",
-        "--bypass-lock"
-      ],
+      "runtimeArgs": ["run", "dev", "--", "--port", "5175", "--strictPort", "--bypass-lock"],
       "port": 5175
-    },
-    {
-      "name": "mp-api",
-      "runtimeExecutable": "node",
-      "runtimeArgs": [
-        "scripts/mp-local.mjs"
-      ],
-      "port": 8787
     }
   ]
 }

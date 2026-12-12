@@ -2,7 +2,7 @@ import { Disc3, ListMusic, Music2, Pause, Play, SkipBack, SkipForward, Volume1 }
 import { useId, useSyncExternalStore } from 'react'
 import { MUSIC_CREDIT, TRACKS, type TrackGroup } from '../game/musicCatalog'
 import {
-  chooseTrack, followGameMusic, getMusicState, seekMusic, setMusicStyle, setMusicVolume,
+  chooseTrack, followGameMusic, getMusicState, seekMusic, setMusicVolume,
   skipMusic, subscribeMusic, toggleMusicPlayback,
 } from '../game/musicPlayer'
 import { useLang, type TKey } from '../i18n'
@@ -72,14 +72,6 @@ export function Jukebox() {
         <button type="button" className="juke-follow" aria-pressed={music.following} disabled={music.following} onClick={followGameMusic}>
           <ListMusic size={16} aria-hidden /> {t('musicFollow')}
         </button>
-        <div className="juke-style" role="group" aria-label={t('musicStyle')}>
-          <span>{t('musicStyle')}</span>
-          {(['normal', 'rock'] as const).map((style) => (
-            <button key={style} type="button" aria-pressed={music.style === style} className={music.style === style ? 'is-on' : ''} onClick={() => setMusicStyle(style)}>
-              {t(style === 'rock' ? 'musicStyleRock' : 'musicStyleNormal')}
-            </button>
-          ))}
-        </div>
       </div>
 
       <div className="juke-library">

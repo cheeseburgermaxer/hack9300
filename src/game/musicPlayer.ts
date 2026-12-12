@@ -1,19 +1,7 @@
-import { ROCK_VERSIONS, TRACKS, type MusicStyle, type TrackId } from './musicCatalog'
+import { TRACKS, type TrackId } from './musicCatalog'
 
 const VOLUME_KEY = 'dobrich.music.volume'
-const STYLE_KEY = 'dobrich.music.style'
-// Scene music that repeats until the scene changes (results and montages play once).
-const AMBIENT_TRACKS = new Set<TrackId>([
-  'main-menu', 'mayor-mode', 'mayor-mode-rock', 'dusk-night', 'shared-city', 'city-under-pressure', 'city-under-pressure-rock', 'vote-count',
-])
-
-function savedStyle(): MusicStyle {
-  try {
-    return localStorage.getItem(STYLE_KEY) === 'rock' ? 'rock' : 'normal'
-  } catch {
-    return 'normal'
-  }
-}
+const AMBIENT_TRACKS = new Set<TrackId>(['main-menu', 'mayor-mode', 'dusk-night'])
 
 function savedVolume() {
   try {
@@ -32,12 +20,10 @@ interface MusicState {
   time: number
   duration: number
   volume: number
-  /** Normal or Rock: which version of a scene's music plays */
-  style: MusicStyle
 }
 
 let state: MusicState = {
-  id: 'main-menu', status: 'paused', following: true, time: 0, duration: 0, volume: savedVolume(), style: savedStyle(),
+  id: 'main-menu', status: 'paused', following: true, time: 0, duration: 0, volume: savedVolume(),
 }
 let scene: TrackId = 'main-menu'
 let audio: HTMLAudioElement | undefined
@@ -115,44 +101,24 @@ function playTrack(id: TrackId) {
   })
 }
 
-/** The track a scene plays in the chosen style. */
-const styled = (id: TrackId) => (state.style === 'rock' ? ROCK_VERSIONS[id] ?? id : id)
-
 // App-level scene changes share one player with the jukebox and respect manual selections.
 export function setMusicScene(id: TrackId) {
   if (scene === id) return
   scene = id
   if (!state.following) return
-  if (wantsPlayback) playTrack(styled(id))
-  else update({ id: styled(id), time: 0, duration: 0, status: 'paused' })
-}
-
-/** Switches between the normal and the rock soundtrack; a playing scene changes at once. */
-export function setMusicStyle(style: MusicStyle) {
-  if (state.style === style) return
-  update({ style })
-  try {
-    localStorage.setItem(STYLE_KEY, style)
-  } catch {
-    // The style applies for this session.
-  }
-  // A song picked in the jukebox switches to its other version too, when it has one.
-  const counterpart = (Object.entries(ROCK_VERSIONS) as [TrackId, TrackId][]).find(([normal, rock]) => state.id === (style === 'rock' ? normal : rock))
-  const next = state.following ? styled(scene) : counterpart ? counterpart[style === 'rock' ? 1 : 0] : state.id
-  if (next === state.id) return
-  if (wantsPlayback) playTrack(next)
-  else update({ id: next, time: 0, duration: 0 })
+  if (wantsPlayback) playTrack(id)
+  else update({ id, time: 0, duration: 0, status: 'paused' })
 }
 
 export function tryTitleMusic() {
   if (triedTitleAutoplay || started || muted || state.volume === 0) return
   triedTitleAutoplay = true
-  playTrack(styled(scene))
+  playTrack('main-menu')
 }
 
 // Retry a blocked title start inside a trusted click without restarting an active or paused choice.
 export function startGameMusic() {
-  if (!started && !muted && state.volume > 0) playTrack(styled(scene))
+  if (!started && !muted && state.volume > 0) playTrack(scene)
 }
 
 export function setMusicMuted(value: boolean) {
@@ -169,7 +135,7 @@ export function chooseTrack(id: TrackId) {
 export function followGameMusic() {
   started = true
   update({ following: true })
-  playTrack(styled(scene))
+  playTrack(scene)
 }
 
 export function toggleMusicPlayback() {

@@ -9,7 +9,6 @@ import type { InfoView, Issue, IssueCategory, Place, Role } from '../types'
 import type { DistrictId } from '../game/districts'
 import { answer, snapshotOf, starterQuestions, TOPICS, type AssistantAction, type CityContext } from './brain'
 import { AssistantError, askClaude, loadApiKey, saveApiKey, type ChatTurn } from './claude'
-import { askGemini, geminiAvailable } from './gemini'
 import './assistant.css'
 
 interface Message {
@@ -91,15 +90,7 @@ export function AssistantDialog({ issues, places, weather, role, onClose, onPick
   const [keyNotice, setKeyNotice] = useState<TKey | null>(null)
   const [copied, setCopied] = useState<string | null>(null)
   const abort = useRef<AbortController | null>(null)
-  // Who answers: the resident's own Claude key first, then the Site's Gemini, else the offline brain.
-  const [gemini, setGemini] = useState(false)
-  useEffect(() => {
-    let active = true
-    void geminiAvailable().then((on) => { if (active) setGemini(on) })
-    return () => { active = false }
-  }, [])
-  const mode: 'claude' | 'gemini' | 'offline' = apiKey ? 'claude' : gemini ? 'gemini' : 'offline'
-  const online = mode !== 'offline'
+  const online = Boolean(apiKey)
 
   useLayoutEffect(() => {
     inputRef.current?.focus({ preventScroll: true })
@@ -145,9 +136,7 @@ export function AssistantDialog({ issues, places, weather, role, onClose, onPick
       const controller = new AbortController()
       abort.current = controller
       try {
-        const text = mode === 'claude'
-          ? await askClaude(apiKey, history, ctx, snapshotOf(issues, places), (partial) => update(replyId, { text: partial }), controller.signal)
-          : await askGemini(history, ctx, snapshotOf(issues, places), controller.signal)
+        const text = await askClaude(apiKey, history, ctx, snapshotOf(issues, places), (partial) => update(replyId, { text: partial }), controller.signal)
         update(replyId, { text, actions: reply.actions, followUps: reply.followUps, pending: false })
       } catch (error) {
         if (controller.signal.aborted) {
@@ -155,11 +144,7 @@ export function AssistantDialog({ issues, places, weather, role, onClose, onPick
           return
         }
         const reason = error instanceof AssistantError ? error.reason : 'other'
-        if (mode === 'gemini') {
-          update(replyId, { ...offline, notice: `assistantGeminiErr_${reason === 'auth' ? 'other' : reason}` as TKey })
-          // The Site may have just lost its key: check again before the next question.
-          void geminiAvailable().then(setGemini)
-        } else update(replyId, { ...offline, notice: `assistantErr_${reason}` as TKey })
+        update(replyId, { ...offline, notice: `assistantErr_${reason}` as TKey })
       }
     } finally {
       abort.current = null
@@ -237,8 +222,8 @@ export function AssistantDialog({ issues, places, weather, role, onClose, onPick
             <h2 id={titleId}>{t('assistantName')}</h2>
             <span>{t('assistantSubtitle')}</span>
           </div>
-          <span className={`assistant-mode ${online ? 'is-online' : ''}`} title={t(mode === 'claude' ? 'assistantModeClaudeHint' : mode === 'gemini' ? 'assistantModeGeminiHint' : 'assistantModeOfflineHint')}>
-            <i aria-hidden /> {t(mode === 'claude' ? 'assistantModeClaude' : mode === 'gemini' ? 'assistantModeGemini' : 'assistantModeOffline')}
+          <span className={`assistant-mode ${online ? 'is-online' : ''}`} title={t(online ? 'assistantModeClaudeHint' : 'assistantModeOfflineHint')}>
+            <i aria-hidden /> {t(online ? 'assistantModeClaude' : 'assistantModeOffline')}
           </span>
           <button type="button" className="icon-btn" onClick={clear} disabled={!messages.length} aria-label={t('assistantClear')} title={t('assistantClear')}>
             <RotateCcw size={16} aria-hidden />

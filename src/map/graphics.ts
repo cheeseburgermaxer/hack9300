@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-// Graphics preset, chosen in Settings. The first visit picks Low on integrated graphics and High
-// elsewhere (autoPreset). High draws the map at full quality.
+// Graphics preset, chosen in Settings. High (the default) draws the map at full quality.
 // Low is for weak graphics chips: at 1080p on an Intel UHD chip it makes camera moves ~45% faster.
 //  · the map canvas is drawn at 0.8× the screen resolution and scaled up by the browser;
 //  · the 256 px satellite photos are treated as 320 px, so a zoomed-out, tilted view loads the next
@@ -19,38 +18,11 @@ export type GraphicsPreset = 'max' | 'high' | 'low'
 const KEY = 'dobrich.graphics'
 const listeners = new Set<() => void>()
 let preset = readPreset()
-markDocument()
-
-/** <html data-graphics="low|high|max">: lets the CSS of the menus drop costly effects on Low. */
-function markDocument() {
-  if (typeof document !== 'undefined') document.documentElement.dataset.graphics = preset
-}
 
 function readPreset(): GraphicsPreset {
   try {
     const stored = localStorage.getItem(KEY)
-    if (stored === 'low' || stored === 'max' || stored === 'high') return stored
-  } catch {
-    // No storage: pick from the hardware below.
-  }
-  return autoPreset()
-}
-
-/**
- * The first visit picks a preset from the hardware: integrated and mobile graphics chips start on
- * Low, everything else on High. A choice made in Settings always wins.
- */
-export function autoPreset(): GraphicsPreset {
-  if (typeof document === 'undefined') return 'high'
-  try {
-    const gl = document.createElement('canvas').getContext('webgl2') ?? document.createElement('canvas').getContext('webgl')
-    if (!gl) return 'low'
-    const info = gl.getExtension('WEBGL_debug_renderer_info')
-    const renderer = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER))
-    gl.getExtension('WEBGL_lose_context')?.loseContext()
-    const weakChip = /Intel|UHD|Iris|Mali|Adreno|PowerVR|Apple GPU|Microsoft Basic|SwiftShader|llvmpipe|Software/i.test(renderer)
-    const fewCores = (navigator.hardwareConcurrency || 8) <= 4
-    return weakChip || fewCores ? 'low' : 'high'
+    return stored === 'low' || stored === 'max' ? stored : 'high'
   } catch {
     return 'high'
   }
@@ -59,7 +31,6 @@ export function autoPreset(): GraphicsPreset {
 function setPreset(next: GraphicsPreset) {
   if (preset === next) return
   preset = next
-  markDocument()
   try {
     localStorage.setItem(KEY, next)
   } catch {
@@ -74,7 +45,7 @@ export function subscribeGraphics(listener: () => void) {
 }
 
 export function useGraphicsPreset(): [GraphicsPreset, (preset: GraphicsPreset) => void] {
-  return [useSyncExternalStore(subscribeGraphics, () => preset, () => 'high' as GraphicsPreset), setPreset]
+  return [useSyncExternalStore(subscribeGraphics, () => preset, () => 'high'), setPreset]
 }
 
 export interface GraphicsSettings {

@@ -2,7 +2,7 @@ import { Bell, BellOff, CloudRain, Gauge, Languages, Music2, Pause, Presentation
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { levelName } from '../game/progress'
 import { MUSIC_CREDIT } from '../game/musicCatalog'
-import { followGameMusic, getMusicState, setMusicStyle, startGameMusic, subscribeMusic, toggleMusicPlayback, tryTitleMusic } from '../game/musicPlayer'
+import { getMusicState, startGameMusic, subscribeMusic, toggleMusicPlayback, tryTitleMusic } from '../game/musicPlayer'
 import { playCinematic, playSound, setMuted, useMuted } from '../game/sound'
 import type { Mayor } from '../game/useMayor'
 import { useLang } from '../i18n'
@@ -11,13 +11,10 @@ import { CinemaIntro } from './CinemaIntro'
 import type { Role } from '../types'
 import { ACHIEVEMENTS, useAchievements } from '../game/achievements'
 import { Constellation, type GlyphName } from './Constellation'
-import { setLiveMode } from '../data/liveStore'
 import { Starfield } from './Starfield'
 import { MenuSkyline } from './MenuSkyline'
 import { useWeatherFx } from '../fx/weatherEffects'
 import { useGraphicsPreset, type GraphicsPreset } from '../map/graphics'
-import { setDevMode, useDevMode } from '../dev/devMode'
-import { setCinemaLevel, useCinemaLevel, type CinemaLevel } from '../cinema/cues'
 import './menu.css'
 
 const CollectionSky = lazy(() => import('./CollectionSky').then(({ CollectionSky }) => ({ default: CollectionSky })))
@@ -68,9 +65,6 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
   const motion = useMotion()
   const [weatherFx, setWeatherFx] = useWeatherFx()
   const [graphics, setGraphics] = useGraphicsPreset()
-  const devMode = useDevMode()
-  const cinemaLevel = useCinemaLevel()
-  const musicStyle = useSyncExternalStore(subscribeMusic, () => getMusicState().style)
   const still = motion === 'calm'
   // The cold open plays when the app opens; the menu waits behind it ("playing") and starts its own entrance as the title punches through.
   const [intro, setIntro] = useState<'playing' | 'revealing' | 'off'>(() => (mode === 'start' && !isCalm() ? 'playing' : 'off'))
@@ -109,8 +103,6 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
   const go = (item: Item, el: HTMLElement) => {
     if (launch) return
     startGameMusic()
-    // Going into a new scene brings back the scene's music, even after a song picked in the jukebox.
-    if (item.leaves && item.id !== 'resume' && !getMusicState().following) followGameMusic()
     if (!item.leaves) {
       playSound('click')
       item.run()
@@ -118,7 +110,7 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
     }
     const glyph = el.querySelector('.nx-glyph')?.getBoundingClientRect() ?? el.getBoundingClientRect()
     pending.current = item.run
-    if (item.id === 'mayor' || item.id === 'explore' || item.id === 'real') {
+    if (item.id === 'mayor' || item.id === 'explore') {
       onPrepareMap()
       // The big way in gets the full trailer treatment
       playCinematic('braam')
@@ -145,18 +137,15 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
       ? [{ id: 'resume', glyph: 'resume' as const, label: t('menuResume'), hint: `${t('menuResumeHint')} · ${tf('menuNowAs', { role: t(role) })}`, leaves: true, run: onResume }]
       : []),
     { id: 'mayor', glyph: 'mayor', label: t('menuPlay'), hint: playHint, leaves: true, accent: 'gold', run: state?.over ? onNewTerm : onPlay },
-    { id: 'real', glyph: 'explore', label: t('menuReal'), hint: t('menuRealHint'), leaves: true, accent: 'gold', run: () => { setLiveMode(true); onExplore() } },
-    { id: 'explore', glyph: 'explore', label: t('menuExplore'), hint: t('menuExploreHint'), leaves: true, accent: 'pale', run: () => { setLiveMode(false); onExplore() } },
+    { id: 'explore', glyph: 'explore', label: t('menuExplore'), hint: t('menuExploreHint'), leaves: true, accent: 'pale', run: onExplore },
     ...(started && !state?.over
       ? [{ id: 'newTerm', glyph: 'newTerm' as const, label: t('menuNewTerm'), hint: t('menuNewTermHint'), run: () => setScreen('confirmTerm') }]
       : []),
-    { id: 'multiplayer', glyph: 'multiplayer', label: t('menuMultiplayer'), hint: t('menuMultiplayerHint'), leaves: true, accent: 'pale', run: () => window.location.assign('#multiplayer') },
     { id: 'collection', glyph: 'collection', label: t('menuCollection'), hint: tf('menuCollectionHint', { n: earned, total: ACHIEVEMENTS.length }), run: () => setScreen('collection') },
     { id: 'jukebox', glyph: 'jukebox', label: t('menuJukebox'), hint: t('menuJukeboxHint'), run: () => setScreen('jukebox') },
     { id: 'how', glyph: 'how', label: t('menuHowTo'), hint: t('menuHowToHint'), run: () => setScreen('how') },
     { id: 'settings', glyph: 'settings', label: t('menuSettings'), hint: t('menuSettingsHint'), run: () => setScreen('settings') },
     { id: 'about', glyph: 'about', label: t('menuAbout'), hint: t('menuAboutHint'), run: () => setScreen('about') },
-    ...(mode === 'start' ? [{ id: 'admin', glyph: 'admin' as const, label: t('menuAdmin'), hint: t('menuAdminHint'), run: () => window.location.assign('#admin') }] : []),
   ]
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -362,14 +351,6 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
                   label={t('settingsSound')}
                 />
               </SettingRow>
-              <SettingRow icon={Music2} label={t('musicStyle')} hint={t('musicStyleHint')}>
-                <TextToggle
-                  options={[{ id: 'normal', label: t('musicStyleNormal') }, { id: 'rock', label: t('musicStyleRock') }]}
-                  value={musicStyle}
-                  onChange={(id) => setMusicStyle(id === 'rock' ? 'rock' : 'normal')}
-                  label={t('musicStyle')}
-                />
-              </SettingRow>
               <SettingRow icon={Sparkles} label={t('settingsMotion')} hint={t('settingsMotionHint')}>
                 <TextToggle
                   options={[{ id: 'full', label: t('settingsMotionFull') }, { id: 'calm', label: t('settingsMotionCalm') }]}
@@ -388,22 +369,6 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
                   value={graphics}
                   onChange={(id) => setGraphics(id as GraphicsPreset)}
                   label={t('settingsGraphics')}
-                />
-              </SettingRow>
-              <SettingRow icon={Sparkles} label={t('settingsCinema')} hint={t('settingsCinemaHint')}>
-                <TextToggle
-                  options={[{ id: 'all', label: t('settingsCinemaAll') }, { id: 'major', label: t('settingsCinemaMajor') }, { id: 'off', label: t('settingsOff') }]}
-                  value={cinemaLevel}
-                  onChange={(id) => setCinemaLevel(id as CinemaLevel)}
-                  label={t('settingsCinema')}
-                />
-              </SettingRow>
-              <SettingRow icon={Gauge} label={t('settingsDev')} hint={t('settingsDevHint')}>
-                <TextToggle
-                  options={[{ id: 'on', label: t('settingsOn') }, { id: 'off', label: t('settingsOff') }]}
-                  value={devMode ? 'on' : 'off'}
-                  onChange={(id) => setDevMode(id === 'on')}
-                  label={t('settingsDev')}
                 />
               </SettingRow>
               <SettingRow icon={CloudRain} label={t('settingsWeatherFx')} hint={t('settingsWeatherFxHint')}>
@@ -490,10 +455,6 @@ export function MainMenu({ mode, role, mayor, popupsEnabled, onTogglePopups, onP
               <span>{t(muted ? 'settingsOff' : 'settingsOn')}</span>
             </button>
             {mode === 'start' && !muted && screen !== 'jukebox' && <TitleMusicButton onOpenJukebox={() => setScreen('jukebox')} />}
-            <a className="nx-sound" href="/presentation/" target="_blank" rel="noopener">
-              <Presentation size={14} aria-hidden />
-              <span>{t('menuPresentation')}</span>
-            </a>
           </div>
           <span className="nx-keys" aria-hidden>{t('menuKeysHint')}</span>
           <span className="nx-credit">{t('menuFooter')}</span>
