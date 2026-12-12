@@ -150,7 +150,7 @@ export async function buildSummary(db: D1Database, state: MpState, scope: Scope)
 }
 
 /** Every ref the summary mentions: the only ones a briefing may cite. */
-function knownRefs(summary: Summary) {
+export function knownRefs(summary: Summary) {
   const refs = new Set<string>()
   for (const o of summary.outcomes) refs.add(o.ref)
   for (const d of summary.mayorDecisions) refs.add(d.ref)
@@ -170,7 +170,7 @@ const NAMES: Record<Lang, Record<string, string>> = {
     streetlight: 'street lighting', road: 'road surface', trash: 'waste', greenery: 'greenery', playground: 'playground', water: 'water and drains', traffic: 'signs and traffic lights', other: 'other',
   },
 }
-const nameOf = (lang: Lang, id: string) => NAMES[lang][id] ?? id
+export const nameOf = (lang: Lang, id: string) => NAMES[lang][id] ?? id
 
 // ---------- Built-in briefing (no AI) ----------
 
@@ -321,7 +321,7 @@ function cleanSections(raw: Record<string, unknown>, refs: Set<string>) {
 }
 
 export const DEFAULT_MODEL = 'gemini-flash-latest'
-const FALLBACK_MODEL = 'gemini-2.5-flash'
+export const FALLBACK_MODEL = 'gemini-2.5-flash'
 
 export async function getBriefing(env: Env, db: D1Database, state: MpState, revision: number, scope: Scope, lang: Lang): Promise<Briefing> {
   const key = `${scope}:${revision}:${lang}`

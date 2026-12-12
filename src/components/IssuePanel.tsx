@@ -9,6 +9,7 @@ import { districtName, districtOf } from '../game/districts'
 import { goalCounts } from '../game/goals'
 import type { Mayor } from '../game/useMayor'
 import { useLang, type TKey } from '../i18n'
+import { SendToCity } from './SendToCity'
 import type { Issue, IssueCategory, IssueStatus, Place } from '../types'
 import { Panel } from './Panel'
 
@@ -278,6 +279,9 @@ function IssueDetails({
           <Link size={15} aria-hidden /> {t('copyLink')}
         </button>}
       </div>
+
+      {/* The report can go to the real municipality, filled in and ready */}
+      <SendToCity report={{ ...issue, place: landmark ? placeName(landmark.place, lang) : null }} />
 
       {manualLink && (
         <label className="copy-link-field">

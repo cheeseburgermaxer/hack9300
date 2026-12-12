@@ -3,6 +3,7 @@
 import type { ChatMessage, MpAction, PublicDecision } from '../src/multiplayer/protocol'
 import type { WeatherNow } from '../src/multiplayer/rules'
 import { getBriefing } from './briefing'
+import { getReport } from './report'
 import { cachedEdition, writeEdition } from './paper'
 import { understandCommand } from './voice'
 import { AI_ID, apply, configOf, GameError, ONLINE_MS, tick, viewFor, type Change, type Ctx, type MpState } from './game'
@@ -33,6 +34,7 @@ export async function handlePlayer(request: Request, env: Env, path: string): Pr
     if (path === '/state' && request.method === 'GET') return state(request, env, db)
     if (path === '/action' && request.method === 'POST') return action(request, env, db)
     if (path === '/briefing' && request.method === 'POST') return briefing(request, env, db)
+    if (path === '/report' && request.method === 'POST') return report(request, env, db)
     if (path === '/stream' && request.method === 'GET') return stream(request, env, db)
     if (path === '/paper' && request.method === 'GET') return paperGet(request, db)
     if (path === '/paper' && request.method === 'POST') return paperWrite(request, env, db)
@@ -179,6 +181,15 @@ async function briefing(request: Request, env: Env, db: D1Database) {
   const city = await loadCity(db, now())
   if (city.state.phase !== 'governing' || city.state.mayor?.id !== player.id) return error('notMayor')
   return json(await getBriefing(env, db, city.state, city.revision, 'public', lang))
+}
+
+/** The council report on the shared city: for the elected mayor only (the public, anonymous totals). */
+async function report(request: Request, env: Env, db: D1Database) {
+  const player = await playerOf(request, db, true)
+  const input = await body<{ lang?: string }>(request)
+  const city = await loadCity(db, now())
+  if (city.state.phase !== 'governing' || city.state.mayor?.id !== player.id) return error('notMayor')
+  return json(await getReport(env, db, city.state, city.revision, 'public', input.lang === 'en' ? 'en' : 'bg'))
 }
 
 /** Current weather in Dobrich from Open-Meteo (free, no key), or null when it does not answer. */

@@ -5,7 +5,8 @@ import { euro, eventNews, eventOptions, repairPrice } from '../game/mayor'
 import { POLICY_IDS, policyLevel, policySlots, urgentUnlocked } from '../game/progress'
 import type { TKey } from '../i18n'
 import type { Issue, IssueCategory } from '../types'
-import { ApiError, joinCity, leaveToMenu, useChat, loadIdentity, requestBriefing, saveIdentity, useCity, type Identity } from './client'
+import { ApiError, joinCity, leaveToMenu, useChat, loadIdentity, requestBriefing, requestReport, saveIdentity, useCity, type Identity } from './client'
+import { ReportCard } from '../report/CityReport'
 import type { Briefing, CityView, MpAction, Paper, PublicIssue, SurveyAnswers, SurveyView } from './protocol'
 import { useMpText } from './text'
 import { setMusicScene, startGameMusic } from '../game/musicPlayer'
@@ -743,6 +744,7 @@ function OfficeTab({ view, pending, run, left, identity }: { view: CityView; pen
             })}
           </ul>
         </section>
+        {isMayor && <ReportCard request={() => requestReport(identity.token, lang)} />}
         {isMayor && <BriefingCard request={() => requestBriefing(identity.token, lang)} title={m('briefing')} />}
       </div>
     </div>

@@ -5,7 +5,8 @@ import type { TKey } from '../i18n'
 import type { IssueCategory } from '../types'
 import { api, ApiError, leaveToMenu, loadAdmin, saveAdmin, type AdminSession } from './client'
 import { BriefingCard } from './MultiplayerApp'
-import type { Briefing, MpConfig, SurveyTotals } from './protocol'
+import type { Briefing, CityReport, MpConfig, SurveyTotals } from './protocol'
+import { ReportCard } from '../report/CityReport'
 import { useMpText } from './text'
 import './mp.css'
 
@@ -428,7 +429,7 @@ function Moderation({ call }: { call: Call }) {
 
 function FullBriefing({ call }: { call: Call }) {
   const { m, lang } = useMpText()
-  return <div className="mp-grid"><BriefingCard title={m('briefingFull')} request={() => call<Briefing>('POST', '/briefing', { lang })} /></div>
+  return <div className="mp-grid"><ReportCard request={() => call<CityReport>('POST', '/report', { lang })} /><BriefingCard title={m('briefingFull')} request={() => call<Briefing>('POST', '/briefing', { lang })} /></div>
 }
 
 function Export({ session }: { session: AdminSession }) {

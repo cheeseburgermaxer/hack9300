@@ -27,6 +27,15 @@ before(async () => {
       if (asked.includes('The Dobrich Pulse')) {
         return reply({ headline: 'Добрич избра пътищата', subhead: 'Седмица на ремонти', stories: [{ title: 'Ремонти', text: 'Екипите работиха.' }, { title: 'Време', text: 'Слънчево.' }, { title: 'Бюджет', text: 'Стабилен.' }], quote: { text: 'Най-сетне!', who: 'пенсионерка от Дружба' } })
       }
+      if (asked.includes('municipal analyst for the town of Dobrich')) {
+        return reply({
+          headline: 'Градът чака ремонти в Център.', situation: 'Жителите подкрепят най-много ВиК сигналите.',
+          problems: [{ text: 'ВиК в Център', refs: ['O-1', 'D-999999'] }], residents: [{ text: 'Искат пътища.', refs: [] }],
+          trend: [{ text: 'Одобрението пада.', refs: [] }], risks: [{ text: 'Протест.', refs: [] }],
+          actions: [{ text: 'Започнете ремонт.', when: 'now', refs: [] }, { text: 'Говорете с хората.', when: 'whenever', refs: [] }],
+          caveats: 'Малка извадка.',
+        })
+      }
       if (asked.includes('spoken command')) return reply({ actions: [{ type: 'advanceWeek' }, { type: 'repair', issueId: 'does-not-exist' }] })
       const text = JSON.stringify({
         direct: [{ text: 'Approval follows the open reports.', refs: ['O-1', 'D-999999'] }],
@@ -345,6 +354,60 @@ describe('multiplayer', () => {
     v = await view(p.boris)
     assert.equal(v.phase, 'nominating')
     assert.equal(v.mayor, null)
+  })
+})
+
+describe('council report and open data', () => {
+  test('the mayor and staff get a Gemini report with measured numbers; residents cannot; open data is anonymous', async () => {
+    const d1 = localD1()
+    const local = await startLocal({ port: 0, db: d1, env: { ADMIN_KEY, GEMINI_API_KEY: 'test-gemini-key', MP_ELECTION_SECONDS: '1', MP_MIN_VOTE_SECONDS: '0', MP_MIN_PLAYERS: '1', MP_AI_CANDIDATE: '0' } })
+    const url = `http://127.0.0.1:${local.port}`
+    const post = async (path, body, token) => {
+      const r = await realFetch(url + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), 'x-test-ip': '192.168.7.7' }, body: JSON.stringify(body) })
+      return { status: r.status, data: await r.json() }
+    }
+    try {
+      const mayor = (await post('/api/mp/join', { nick: 'Radostina' })).data
+      const resident = (await post('/api/mp/join', { nick: 'Kaloyan' })).data
+      await post('/api/mp/action', { opId: 'nominate-r', action: { type: 'nominate' } }, mayor.token)
+      const get = async () => (await (await realFetch(`${url}/api/mp/state`, { headers: { Authorization: `Bearer ${mayor.token}` } })).json())
+      await get()
+      await post('/api/mp/action', { opId: 'ballot-r', action: { type: 'ballot', candidate: mayor.id } }, mayor.token)
+      for (let i = 0; i < 40 && (await get()).phase !== 'governing'; i++) await sleep(100)
+
+      assert.equal((await post('/api/mp/report', { lang: 'bg' }, resident.token)).status, 403, 'only the mayor')
+      gemini = { mode: 'ok', calls: 0, prompts: [] }
+      const report = await post('/api/mp/report', { lang: 'bg' }, mayor.token)
+      assert.equal(report.status, 200, JSON.stringify(report.data))
+      assert.equal(report.data.source, 'gemini')
+      assert.equal(report.data.text.headline, 'Градът чака ремонти в Център.')
+      assert.ok(report.data.text.problems[0].refs.every((r) => r !== 'D-999999'), 'invented refs are dropped')
+      assert.equal(report.data.text.actions[1].when, 'soon', 'an unknown timing falls back to soon')
+      // The numbers are measured, not written by the AI
+      const city = await get()
+      assert.equal(report.data.data.open, city.issues.filter((i) => i.status === 'new').length)
+      assert.equal(report.data.data.districts.length > 0, true)
+      assert.equal((await post('/api/mp/report', { lang: 'bg' }, mayor.token)).data.cached, true)
+      assert.equal(gemini.calls, 1)
+      for (const sent of gemini.prompts) assert.ok(!sent.includes('Radostina') && !sent.includes('Kaloyan') && !sent.includes(mayor.id) && !sent.includes('test-gemini-key'))
+
+      // Staff: the full report; without a session, refused
+      assert.equal((await post('/api/admin/report', { lang: 'en' })).status, 401)
+      const admin = await post('/api/admin/unlock', { key: ADMIN_KEY })
+      const full = await post('/api/admin/report', { lang: 'en' }, admin.data.token)
+      assert.equal(full.data.scope, 'full')
+
+      // Open data: every visible report, no authors, supporters or comments
+      const geo = await (await realFetch(`${url}/api/open/reports.geojson`)).json()
+      assert.equal(geo.type, 'FeatureCollection')
+      assert.equal(geo.features.length, city.issues.length)
+      const text = JSON.stringify(geo)
+      assert.ok(!text.includes('Radostina') && !text.includes(mayor.id) && !text.includes('supporters') && !text.includes('authorId'))
+      const csv = await (await realFetch(`${url}/api/open/reports.csv`)).text()
+      assert.ok(csv.includes('id,category,district,status,votes,createdAt,lat,lon'))
+    } finally {
+      local.server.close()
+    }
   })
 })
 

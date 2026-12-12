@@ -319,3 +319,48 @@ export interface PaperEdition {
   stories: { title: string; text: string }[]
   quote: { text: string; who: string } | null
 }
+
+/** One finding in the council report, with the decision and outcome refs it rests on. */
+export interface ReportItem { text: string; refs: string[] }
+
+/**
+ * A report on the shared city for the mayor and the council: the measured numbers (computed, not
+ * written by AI) and a plain-language explanation (Gemini, or the built-in one without a key).
+ * Anonymous: no nicknames, no player ids, only group totals and moderated comments.
+ */
+export interface CityReport {
+  scope: 'public' | 'full'
+  lang: 'bg' | 'en'
+  revision: number
+  term: number
+  week: number
+  createdAt: number
+  cached: boolean
+  source: 'gemini' | 'builtin'
+  model?: string
+  notice?: 'noKey' | 'rateLimited' | 'failed'
+  data: {
+    weeks: number
+    approvalNow: number
+    approvalByWeek: number[]
+    budget: number
+    open: number
+    working: number
+    fixed: number
+    priorityVoters: number
+    survey: { responses: number; average: number | null } | null
+    districts: { id: string; name: string; mood: number; open: number; working: number }[]
+    categories: { id: string; name: string; open: number; working: number; fixed: number; votes: number }[]
+    topReports: { id: string; category: string; district: string; votes: number; priority: number }[]
+  }
+  text: {
+    headline: string
+    situation: string
+    problems: ReportItem[]
+    residents: ReportItem[]
+    trend: ReportItem[]
+    risks: ReportItem[]
+    actions: (ReportItem & { when: 'now' | 'soon' | 'later' })[]
+    caveats: string
+  }
+}

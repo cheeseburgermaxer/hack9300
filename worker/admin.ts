@@ -7,6 +7,7 @@
 import type { MpConfig } from '../src/multiplayer/protocol'
 import { ctxFor, merge, onlinePlayers } from './api'
 import { DEFAULT_MODEL, getBriefing } from './briefing'
+import { getReport } from './report'
 import { approvedNotes, moderate, moderationQueue, publicSurveyTotals, setConfig, tick, type ModAction } from './game'
 import { bearer, body, error, guarded, json } from './http'
 import { ensureSchema, ipHash, loadCity, mutate, prune, randomToken, rateLimited, RETENTION_MS, sameText, sha256, type D1Database, type Env } from './store'
@@ -43,6 +44,7 @@ export async function handleAdmin(request: Request, env: Env, path: string): Pro
     if (path === '/moderate' && request.method === 'POST') return moderateStep(request, env, db, session)
     if (path === '/export' && request.method === 'GET') return exportRecap(request, db)
     if (path === '/briefing' && request.method === 'POST') return briefing(request, env, db)
+    if (path === '/report' && request.method === 'POST') return report(request, env, db)
     if (path === '/staff' && request.method === 'GET') return session.role === 'owner' ? listStaff(db) : error('forbidden')
     if (path === '/staff' && request.method === 'POST') return session.role === 'owner' ? changeStaff(request, db, session) : error('forbidden')
     if (path === '/config' && request.method === 'POST') return session.role === 'owner' ? config(request, env, db, session) : error('forbidden')
@@ -347,6 +349,13 @@ async function briefing(request: Request, env: Env, db: D1Database) {
   const input = await body<{ lang?: string }>(request)
   const { state, revision } = await loadCity(db, now())
   return json(await getBriefing(env, db, state, revision, 'full', input.lang === 'en' ? 'en' : 'bg'))
+}
+
+/** The council report with the complete anonymous recap (moderated comments, all activity). */
+async function report(request: Request, env: Env, db: D1Database) {
+  const input = await body<{ lang?: string }>(request)
+  const { state, revision } = await loadCity(db, now())
+  return json(await getReport(env, db, state, revision, 'full', input.lang === 'en' ? 'en' : 'bg'))
 }
 
 async function listStaff(db: D1Database) {

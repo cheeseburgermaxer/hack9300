@@ -8,6 +8,7 @@ import type { TKey } from '../i18n'
 import type { CameraFocus, MapStatus } from '../map/CityMap'
 import type { InfoView, Issue, Place } from '../types'
 import type { CityView, MpAction } from './protocol'
+import { SendToCity } from '../components/SendToCity'
 
 const GameCinema = lazy(() => import('../cinema/GameCinema').then((x) => ({ default: x.GameCinema })))
 import { useMpText } from './text'
@@ -129,6 +130,7 @@ export default function MpMap({ view, pending, run, cinema = null, onCinemaDone 
             </div>
           )}
           <button type="button" className="mp-link" onClick={() => setCamera((c) => ({ token: c.token + 1, focus: { lat: issue.lat, lon: issue.lon } }))}>{m('flyTo')}</button>
+          <SendToCity report={{ ...issue, place: t(districtName(issue.district) as TKey) }} className="mp-btn" compact />
         </div>
       )}
     </section>

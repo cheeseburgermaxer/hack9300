@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Briefing, ChatMessage, CityView, MpAction, MpErrorCode } from './protocol'
+import type { Briefing, ChatMessage, CityReport, CityView, MpAction, MpErrorCode } from './protocol'
 
 // The multiplayer client: the player's device token (kept in this browser so the same device
 // reconnects), polling of the shared city, and actions with an operation id so a retry never
@@ -191,6 +191,10 @@ export async function joinCity(nick: string): Promise<Identity> {
 
 export async function requestBriefing(token: string, lang: 'bg' | 'en') {
   return api<Briefing>('POST', '/api/mp/briefing', { token, body: { lang } })
+}
+
+export async function requestReport(token: string, lang: 'bg' | 'en') {
+  return api<CityReport>('POST', '/api/mp/report', { token, body: { lang } })
 }
 
 // ---------- Staff ----------
