@@ -39,6 +39,7 @@ uniform float uMode;
 uniform float uHover;
 uniform float uSelected;
 uniform float uNight;
+uniform float uSnow;
 
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -139,6 +140,9 @@ void main() {
   albedo *= mix(1.0, 0.78 + 0.44 * h, glassW);
   // Grime collects near the ground.
   float ao = mix(0.58, 1.0, smoothstep(0.0, 3.2, vPos.z));
+  // Snow piles along the foot of the walls and on the cornices as it builds up
+  float drift = (1.0 - smoothstep(0.0, 0.35 + uSnow * 0.5, vPos.z)) + step(0.0, above) * step(above, 0.09);
+  albedo = mix(albedo, vec3(0.93, 0.95, 0.99), clamp(drift, 0.0, 1.0) * uSnow * 0.85);
   if (uMode > 0.5) {
     vec3 data = dataColor(vTop, dot(tex.rgb, vec3(0.3, 0.59, 0.11)));
     // The muted Issues view keeps a fifth of the real brick and plaster, and half the windows, so blocks read apart.
@@ -202,6 +206,12 @@ void main() {
   vec4 tex = texture(uTex, vec3(vUV, floor(vTint.a * 255.0 + 0.5)));
   float big = vnoise(vPos.xy / 7.0) * 0.6 + vnoise(vPos.xy / 1.9) * 0.4;
   vec3 albedo = tex.rgb * vTint.rgb * (255.0 / 160.0) * (0.86 + 0.26 * big);
+  // Snow settles on the roofs layer by layer: first in patches, then a full white cover,
+  // thinnest on steep slopes.
+  float upward = smoothstep(0.25, 0.75, n.z);
+  float patches = vnoise(vPos.xy / 3.3) * 0.55 + vnoise(vPos.xy / 0.9) * 0.45;
+  float cover = smoothstep(patches * 0.75, patches * 0.75 + 0.22, uSnow * 1.25) * upward;
+  albedo = mix(albedo, vec3(0.94, 0.96, 1.0) * (0.93 + 0.07 * big), cover);
   if (uMode > 0.5) {
     vec3 data = dataColor(vTop, dot(tex.rgb, vec3(0.3, 0.59, 0.11))) * 1.18;
     albedo = uMode > 1.5 ? mix(data, albedo, 0.22) : data;
@@ -451,6 +461,7 @@ export class CityLayer implements CustomLayerInterface {
   private scale = 1
   private mode = 0
   private night = 0
+  private snow = 0
   /** Direction towards the sun (x east, y north, z up) and how golden its light is, 0–1 */
   private sun: [number, number, number] = [-0.24, -0.62, 0.75]
   private golden = 0
@@ -554,6 +565,15 @@ export class CityLayer implements CustomLayerInterface {
     if (sun.every((v, i) => Math.abs(v - this.sun[i]) < 1e-3) && Math.abs(golden - this.golden) < 1e-3) return
     this.sun = sun
     this.golden = golden
+    this.styleRevision++
+    this.map?.triggerRepaint()
+  }
+
+  /** How much snow lies on the roofs and at the walls, 0 (none) to 1 (a full white cover). */
+  setSnow(snow: number) {
+    const next = Math.round(Math.max(0, Math.min(1, snow)) * 200) / 200
+    if (next === this.snow) return
+    this.snow = next
     this.styleRevision++
     this.map?.triggerRepaint()
   }
@@ -802,6 +822,7 @@ export class CityLayer implements CustomLayerInterface {
       gl.uniform1f(u.uHover, this.hover)
       gl.uniform1f(u.uSelected, this.selected)
       gl.uniform1f(u.uNight, night)
+      gl.uniform1f(u.uSnow, this.snow)
     }
 
     gl.enable(gl.DEPTH_TEST)
@@ -931,6 +952,108 @@ export class CityLayer implements CustomLayerInterface {
       if (t <= 0 || t >= best || s < 0 || s > 1) continue
       const z = oz + dz * t
       if (z >= base && z <= top) best = t
+    }
+    return best
+  }
+
+  /**
+   * The nearest open ground to a place (a street, a square, a yard) with at least `clear` metres to
+   * every building, for film props; the place itself when the city is not loaded yet.
+   */
+  openSpot(lngLat: [number, number], clear = 10): [number, number] {
+    const mesh = this.mesh
+    if (!mesh) return lngLat
+    const m = MercatorCoordinate.fromLngLat(lngLat)
+    const px = (m.x - this.origin.x) / this.scale, py = (this.origin.y - m.y) / this.scale
+    const pts = mesh.rings
+    // Only the buildings within reach matter
+    const near: number[] = []
+    for (let i = 0; i < mesh.ids.length; i++) {
+      const s = mesh.ringStart[i] * 2
+      if (Math.abs(pts[s] - px) < 220 && Math.abs(pts[s + 1] - py) < 220) near.push(i)
+    }
+    const clearance = (x: number, y: number) => {
+      let best = Infinity
+      for (const i of near) {
+        const start = mesh.ringStart[i] * 2, count = mesh.ringCount[i]
+        let inside = false
+        for (let a = 0, b = count - 1; a < count; b = a++) {
+          const xa = pts[start + a * 2], ya = pts[start + a * 2 + 1], xb = pts[start + b * 2], yb = pts[start + b * 2 + 1]
+          if (ya > y !== yb > y && x < ((xb - xa) * (y - ya)) / (yb - ya) + xa) inside = !inside
+          const ex = xb - xa, ey = yb - ya
+          const k = Math.max(0, Math.min(1, ((x - xa) * ex + (y - ya) * ey) / (ex * ex + ey * ey || 1)))
+          best = Math.min(best, Math.hypot(x - xa - ex * k, y - ya - ey * k))
+        }
+        if (inside) return -1
+      }
+      return best
+    }
+    let found: [number, number] = [px, py]
+    let bestClear = clearance(px, py)
+    // Outwards in rings until a spot is clear enough
+    for (let r = 4; r <= 140 && bestClear < clear; r += 4) {
+      const steps = Math.max(8, Math.round(r / 3))
+      for (let k = 0; k < steps; k++) {
+        const a = (k / steps) * Math.PI * 2
+        const x = px + Math.cos(a) * r, y = py + Math.sin(a) * r
+        const c = clearance(x, y)
+        if (c > bestClear) {
+          bestClear = c
+          found = [x, y]
+        }
+      }
+    }
+    return this.toLngLat(found[0], found[1])
+  }
+
+  /**
+   * A camera heading (degrees) that sees a place over the roofs: no building stands in the line of
+   * sight at this pitch, across the whole slow orbit. The nearest such heading to `bearing`.
+   */
+  viewBearing(lngLat: [number, number], pitch: number, bearing: number, orbit = 0): number {
+    const mesh = this.mesh
+    if (!mesh) return bearing
+    const m = MercatorCoordinate.fromLngLat(lngLat)
+    const px = (m.x - this.origin.x) / this.scale, py = (this.origin.y - m.y) / this.scale
+    const pts = mesh.rings
+    const near: number[] = []
+    for (let i = 0; i < mesh.ids.length; i++) {
+      const s = mesh.ringStart[i] * 2
+      if (Math.abs(pts[s] - px) < 200 && Math.abs(pts[s + 1] - py) < 200) near.push(i)
+    }
+    const heightAt = (x: number, y: number) => {
+      for (const i of near) {
+        const start = mesh.ringStart[i] * 2, count = mesh.ringCount[i]
+        let inside = false
+        for (let a = 0, b = count - 1; a < count; b = a++) {
+          const xa = pts[start + a * 2], ya = pts[start + a * 2 + 1], xb = pts[start + b * 2], yb = pts[start + b * 2 + 1]
+          if (ya > y !== yb > y && x < ((xb - xa) * (y - ya)) / (yb - ya) + xa) inside = !inside
+        }
+        if (inside) return mesh.meta[i * 8 + 5]
+      }
+      return 0
+    }
+    const slope = 1 / Math.tan((Math.min(pitch, 85) * Math.PI) / 180)
+    // How much of the line of sight is under roofs, looking from the camera along heading b
+    const blocked = (b: number) => {
+      const r = (b * Math.PI) / 180, dx = -Math.sin(r), dy = -Math.cos(r)
+      let worst = 0
+      for (let d = 6; d <= 150; d += 4) {
+        const over = heightAt(px + dx * d, py + dy * d) + 3 - d * slope
+        if (over > worst) worst = over
+      }
+      return worst
+    }
+    let best = bearing, bestScore = Infinity
+    for (let k = 0; k < 24; k++) {
+      const step = Math.ceil(k / 2) * 15 * (k % 2 ? 1 : -1)
+      const b = bearing + step
+      const score = Math.max(blocked(b), blocked(b + orbit / 2), blocked(b + orbit)) + Math.abs(step) * 0.01
+      if (score < bestScore) {
+        bestScore = score
+        best = b
+      }
+      if (score < 0.5) break
     }
     return best
   }

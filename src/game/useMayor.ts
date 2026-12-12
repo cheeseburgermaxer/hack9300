@@ -27,11 +27,13 @@ import {
   togglePolicy,
   weeklyIncome,
   withGoal,
+  type EventKind,
   type Ledger,
   type MayorState,
   type Work,
 } from './mayor'
-import { isDistrictId } from './districts'
+import { districtOf, isDistrictId } from './districts'
+import { emitCinema } from '../cinema/cues'
 import { isGoalKind, type Goal } from './goals'
 import { CATEGORIES } from '../config'
 import { isPolicyId, levelFor, loadTutorialStep, MAX_LEVEL, policyLevel, policySlots, TUTORIAL_VERSION, urgentUnlocked, type PolicyId, type TutorialEvent } from './progress'
@@ -238,6 +240,8 @@ export function useMayor(
     update(next)
     const goalReached = next.goal?.done && !current.goal?.done
     playSound(next.tutorial !== current.tutorial || goalReached ? 'success' : 'coin')
+    emitCinema({ kind: 'repair', category: liveIssue.category, lat: liveIssue.lat, lon: liveIssue.lon, district: districtOf(liveIssue), urgent })
+    if (goalReached) emitCinema({ kind: 'goal' })
     return goalReached ? 'goalReachedToast' : 'repairStarted'
   }, [update])
 
@@ -250,6 +254,7 @@ export function useMayor(
         const next = newTerm(store.getAll(), current)
         stage(next)
         update(next)
+        emitCinema({ kind: 'term', term: next.term })
         return true
       }
       const random = randomFor(current, 'week')
@@ -270,6 +275,16 @@ export function useMayor(
       const caught = [...kinds].some((kind) => kind.startsWith('fallout') || kind === 'impeached')
       playSound(caught ? 'scandal' : kinds.has('levelUp') || kinds.has('term') ? 'level' : stories.length > 1 ? 'event' : next.tutorial !== current.tutorial ? 'success' : 'week')
       if (current.tutorial !== null && next.tutorial === null) onError('tutorialDone')
+      // Film moments of the week: finished repairs, a new event, a scandal coming back, a new level.
+      const all = store.getAll()
+      const done = plan.done.map((id) => all.find((i) => i.id === id)).filter((i): i is Issue => Boolean(i))
+      if (done.length) emitCinema({ kind: 'repairsDone', count: done.length, spots: done.map((i) => ({ lat: i.lat, lon: i.lon, category: i.category })) })
+      for (const kind of plan.fallout) emitCinema({ kind: 'scandal', fallout: kind })
+      if (next.pending && next.pending.kind !== current.pending?.kind) emitCinema({ kind: 'event', event: next.pending.kind, district: next.pending.district })
+      if (next.level > current.level) emitCinema({ kind: 'levelUp', level: next.level })
+      // A quiet week the mayor ended by hand still gets its moment: the city from above, the numbers.
+      const filmed = done.length || plan.fallout.length || (next.pending && next.pending.kind !== current.pending?.kind) || next.level > current.level
+      if (!filmed && !auto) emitCinema({ kind: 'week', week: current.week, approval: approval(all, moodOf(next)), budget: next.budget })
       return true
     } catch (error) {
       onError(storageMessage(error))
@@ -294,7 +309,9 @@ export function useMayor(
     const next = togglePolicy(current, id)
     if (!next) return current.over ? 'termOver' : current.level < policyLevel(id) ? 'policyLevelLocked' : 'noPolicySlot'
     playSound('click')
-    return save(next)
+    const saved = save(next)
+    if (!saved) emitCinema({ kind: 'policy', policy: id, on: next.policies.includes(id) })
+    return saved
   }, [save])
 
   /** A mayor action (press conference, lobbying…): it moves the meters and takes one meeting. */
@@ -310,6 +327,8 @@ export function useMayor(
     const { money = 0 } = ACTIONS[id].effect
     const goalReached = next.goal?.done && !current.goal?.done
     playSound(money > 0 && !goalReached ? 'coin' : 'success')
+    emitCinema({ kind: 'action', action: id })
+    if (goalReached) emitCinema({ kind: 'goal' })
     return goalReached ? 'goalReachedToast' : 'actionDone'
   }, [active, save])
 
@@ -346,6 +365,7 @@ export function useMayor(
         const next = newTerm(store.getAll(), current)
         stage(next)
         update(next)
+        emitCinema({ kind: 'term', term: next.term })
         return null
       }
       const [kind, option] = choice.split(':')
@@ -358,6 +378,7 @@ export function useMayor(
         stage(result.state)
       }
       update(result.state)
+      emitCinema({ kind: 'choice', event: kind, option, district: current.pending?.district })
       return null
     } catch (error) {
       return storageMessage(error)
@@ -372,6 +393,7 @@ export function useMayor(
       const next = newTerm(store.getAll(), current)
       stage(next)
       update(next)
+      emitCinema({ kind: 'term', term: next.term })
       return null
     } catch (error) {
       return storageMessage(error)
@@ -394,6 +416,23 @@ export function useMayor(
     return null
   }, [update])
 
+  /** Developer mode: change the game directly (budget, mood, week…) and save it. */
+  const devCheat = useCallback((change: (s: MayorState) => MayorState) => {
+    const current = stateRef.current
+    if (current) save(change(current))
+  }, [save])
+
+  /** Developer mode: start a city event now, with its pop-up. */
+  const devEvent = useCallback((kind: EventKind) => {
+    const current = stateRef.current
+    if (!current || current.over) return
+    const district = kind === 'protest' ? 'center' as const : undefined
+    const story = eventNews(kind, null, store.getAll(), district)
+    save({ ...current, pending: { kind, newsId: story.id, ...(district ? { district } : {}) } })
+    push([story])
+    emitCinema({ kind: 'event', event: kind, district })
+  }, [push, save])
+
   const liveApproval = approval(issues, state ? moodOf(state) : 0)
   const approvalNow = state?.over ? state.history.at(-1) ?? liveApproval : liveApproval
   return {
@@ -412,6 +451,8 @@ export function useMayor(
     tutorial,
     skipTutorial,
     replayTutorial,
+    devCheat,
+    devEvent,
     choiceReason: (choice: string, storyId: string) => choiceProblem(state, active, choice, storyId),
     openPending: () => {
       const pending = stateRef.current?.pending

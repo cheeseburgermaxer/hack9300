@@ -274,7 +274,9 @@ export function MenuSkyline() {
 
           <Street />
         </svg>
-        <svg viewBox={VIEW} preserveAspectRatio="xMaxYMax slice" focusable="false" className="nx-sky-layer">
+        {/* What changes every frame (smoke, beacons) has no blur filter and a layer of its own, so
+            the glowing neon signs below are only redrawn when they themselves flick. */}
+        <svg viewBox={VIEW} preserveAspectRatio="xMaxYMax slice" focusable="false" className="nx-sky-layer nx-sky-live">
           {t.puffs.map((p, i) => (
             <g key={i}>
               {[0, 1, 2].map((k) => (
@@ -282,11 +284,13 @@ export function MenuSkyline() {
               ))}
             </g>
           ))}
-          <PharmacyCross />
-          <HotelSign />
           {[...t.beacons, ...LANDMARK_BEACONS].map((b, i) => (
             <Beacon key={i} {...b} />
           ))}
+        </svg>
+        <svg viewBox={VIEW} preserveAspectRatio="xMaxYMax slice" focusable="false" className="nx-sky-layer nx-sky-signs">
+          <PharmacyCross />
+          <HotelSign />
           <circle cx={MAST} cy={MAST_TOP - 34} r="1.6" className="nx-strobe" />
         </svg>
         <svg viewBox={VIEW} preserveAspectRatio="xMaxYMax slice" focusable="false" className="nx-sky-layer">

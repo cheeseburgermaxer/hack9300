@@ -1,5 +1,7 @@
 import { Building2, Crosshair, LoaderCircle, MapPin, Menu, Search, SlidersHorizontal, TriangleAlert } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useDevMode } from './dev/devMode'
+import { emitCinema } from './cinema/cues'
 import { BottomBar } from './components/BottomBar'
 import { MainMenu } from './components/MainMenu'
 import { AchievementToast } from './components/AchievementToast'
@@ -17,6 +19,8 @@ import { SearchBox } from './components/SearchBox'
 import { StatsPanel } from './components/StatsPanel'
 import { ViewMenu } from './components/ViewMenu'
 import { IssueStorageError, mayorIssueStore, residentIssueStore, useIssues } from './data/issueStore'
+import { liveIssueStore, setLiveMode, useLiveMode } from './data/liveStore'
+import { LiveBadge } from './components/LiveBadge'
 import { readReportLink } from './data/reportLink'
 import { useWeatherFx, weatherEffectFor } from './fx/weatherEffects'
 import { Advisor } from './game/Advisor'
@@ -47,6 +51,7 @@ const MayorStrip = lazy(() => import('./game/MayorPanel').then(({ MayorStrip }) 
 const ElectionNight = lazy(() => import('./game/ElectionNight').then(({ ElectionNight }) => ({ default: ElectionNight })))
 const ActionsDialog = lazy(() => import('./game/ActionsDialog').then(({ ActionsDialog }) => ({ default: ActionsDialog })))
 const WeatherFx = lazy(() => import('./fx/WeatherFx').then(({ WeatherFx }) => ({ default: WeatherFx })))
+const MapWeather = lazy(() => import('./cinema/GameCinema').then(({ MapWeather }) => ({ default: MapWeather })))
 const AssistantDialog = lazy(() => import('./assistant/AssistantDialog').then(({ AssistantDialog }) => ({ default: AssistantDialog })))
 
 const places = placesData as Place[]
@@ -55,6 +60,9 @@ const ISSUE_HASH = '#issue='
 const ELECTION_KEY = 'dobrich.election.seen'
 /** Camera zoom for a district picked in search: wide enough to see the whole neighbourhood. */
 const DISTRICT_ZOOM = 15.5
+
+const DevPanel = lazy(() => import('./dev/DevPanel').then((m) => ({ default: m.DevPanel })))
+const GameCinema = lazy(() => import('./cinema/GameCinema').then((m) => ({ default: m.GameCinema })))
 
 let mapModule: Promise<typeof import('./map/CityMap')> | undefined
 function loadCityMap() {
@@ -66,13 +74,16 @@ function loadCityMap() {
 
 export default function App() {
   const { t } = useLang()
-  const resident = useIssues(residentIssueStore)
+  // Live mode (?real): the same map, but the reports are real ones from residents' phones
+  const liveMode = useLiveMode()
+  const resident = useIssues(liveMode ? liveIssueStore : residentIssueStore)
   const simulation = useIssues(mayorIssueStore)
   const weather = useWeather()
   const [weatherFxEnabled] = useWeatherFx()
   const [role, setRole] = useState<Role>('resident')
+  const devMode = useDevMode()
   const isMayor = role === 'mayor'
-  const store = isMayor ? mayorIssueStore : residentIssueStore
+  const store = isMayor ? mayorIssueStore : liveMode ? liveIssueStore : residentIssueStore
   const { issues, addIssue, vote } = isMayor ? simulation : resident
   const residentNews = useNews(resident.issues, weather)
   const mayorNews = useNews(simulation.issues, null, true)
@@ -160,9 +171,16 @@ export default function App() {
   const election = termOver && termOver.term !== electionSeen && menu === null && !photo ? termOver : null
   const newsOnScreen = news.current && !menu && !reportMode && !helpOpen && !newsOpen && !policiesOpen && !actionsOpen && !assistantOpen &&
     !photo && !election && !(initialReport && selectedId === initialReport.id && !isMayor) ? news.current : null
+  // The tense theme starts when approval drops under 30 % (or a scandal builds) and only ends once
+  // the city recovers past 36 % (and the scandal cools), so the music does not flip back and forth.
+  const pressureRef = useRef(false)
+  const scandal = mayor.state?.scandal ?? 0
+  if (!pressureRef.current && (mayor.approval < 30 || scandal >= 60)) pressureRef.current = true
+  else if (pressureRef.current && mayor.approval >= 36 && scandal < 50) pressureRef.current = false
   const musicTrack = menu === 'start' ? 'main-menu'
     : newsOnScreen?.kind === 'festival' ? 'city-festival'
-      : isMayor && !photo ? 'mayor-mode'
+      // A city in trouble (low approval or a scandal brewing) gets the tense theme.
+      : isMayor && !photo ? (pressureRef.current ? 'city-under-pressure' : 'mayor-mode')
         : nightForMapTime(photo ? photoTime : mapTime) >= 0.6 ? 'dusk-night' : 'main-menu'
   useEffect(() => {
     if (!election) setMusicScene(musicTrack)
@@ -630,8 +648,10 @@ export default function App() {
           orbit={photo && orbit}
           mapHandle={mapHandle}
           paused={menu !== null}
+          works={mayor.state?.works}
+          week={mayor.state?.week}
         />}
-        {weatherEffect && (
+        {weatherEffect === 'fog' && (
           <Suspense fallback={null}><WeatherFx kind={weatherEffect} /></Suspense>
         )}
 
@@ -750,9 +770,11 @@ export default function App() {
               })}
               onRepair={repair}
               actionError={actionError}
+              live={liveMode && !isMayor}
             />
           ))}
         </aside>
+        {liveMode && !isMayor && <LiveBadge onExit={() => setLiveMode(false)} />}
 
         <div className="map-feedback">
           {!mapVisible && <button type="button" className="btn map-launch" onClick={() => openMap(true)}>
@@ -953,6 +975,46 @@ export default function App() {
         /></Suspense>
       )}
       <AchievementToast hold={modalOpen} />
+      {mapVisible && mapStatus === 'ready' && <Suspense fallback={null}><GameCinema map={mapHandle} enabled={!photo && menu === null} /></Suspense>}
+      {/* Snow, rain and storms are 3D on the map, in the city itself (fog stays a soft veil on screen) */}
+      {mapVisible && mapStatus === 'ready' && weatherFxEnabled && <Suspense fallback={null}><MapWeather map={mapHandle} kind={weatherEffectFor(weather)} /></Suspense>}
+      {devMode && <Suspense fallback={null}><DevPanel title={isMayor ? 'Mayor' : 'Resident'} info={mayor.state ? `term ${mayor.state.term} · week ${mayor.state.week} · approval ${mayor.approval}% · scandal ${mayor.state.scandal}` : undefined} actions={[
+        { label: '+5000 €', run: () => mayor.devCheat((s) => ({ ...s, budget: s.budget + 5000 })) },
+        { label: 'mood +20', run: () => mayor.devCheat((s) => ({ ...s, mood: s.mood + 20 })) },
+        { label: 'mood −20', run: () => mayor.devCheat((s) => ({ ...s, mood: s.mood - 20 })) },
+        { label: 'scandal +30', run: () => mayor.devCheat((s) => ({ ...s, scandal: Math.min(99, s.scandal + 30) })) },
+        { label: 'level 5', run: () => mayor.devCheat((s) => ({ ...s, level: 5, repairsDone: Math.max(s.repairsDone, 60) })) },
+        { label: 'agenda 3', run: () => mayor.devCheat((s) => ({ ...s, agenda: 3, used: {} })) },
+        { label: 'week 12', run: () => mayor.devCheat((s) => ({ ...s, week: 12 })) },
+        { label: 'end week', run: () => mayor.endWeek() },
+        { label: 'event: protest', run: () => mayor.devEvent('protest') },
+        { label: 'event: festival', run: () => mayor.devEvent('festival') },
+        { label: 'event: envelope', run: () => mayor.devEvent('envelope') },
+        { label: 'event: storm', run: () => mayor.devEvent('stormDamage') },
+        { label: 'be mayor', run: () => switchRole('mayor') },
+        { label: 'film: protest', run: () => emitCinema({ kind: 'event', event: 'protest', district: 'druzhba' }) },
+        { label: 'film: storm', run: () => emitCinema({ kind: 'event', event: 'stormDamage' }) },
+        { label: 'film: frost', run: () => emitCinema({ kind: 'event', event: 'frost' }) },
+        { label: 'film: festival', run: () => emitCinema({ kind: 'event', event: 'festival' }) },
+        { label: 'film: press', run: () => emitCinema({ kind: 'action', action: 'press' }) },
+        { label: 'film: fire deputy', run: () => emitCinema({ kind: 'action', action: 'fireDeputy' }) },
+        { label: 'film: repair', run: () => emitCinema({ kind: 'repair', category: 'road', lat: 43.5683, lon: 27.8341, district: 'center' }) },
+        { label: 'film: scandal', run: () => emitCinema({ kind: 'scandal', fallout: 'envelope' }) },
+        { label: 'film: level up', run: () => emitCinema({ kind: 'levelUp', level: 3 }) },
+        { label: 'film: ribbon', run: () => emitCinema({ kind: 'action', action: 'ribbon' }) },
+        { label: 'film: volunteers', run: () => emitCinema({ kind: 'action', action: 'volunteers' }) },
+        { label: 'film: talk to protest', run: () => emitCinema({ kind: 'choice', event: 'protest', option: 'a', district: 'druzhba' }) },
+        { label: 'film: park sold', run: () => emitCinema({ kind: 'choice', event: 'parkSale', option: 'a' }) },
+        { label: 'film: statue', run: () => emitCinema({ kind: 'choice', event: 'statue', option: 'a' }) },
+        { label: 'film: storm crews', run: () => emitCinema({ kind: 'choice', event: 'stormDamage', option: 'a' }) },
+        { label: 'film: LED lights', run: () => emitCinema({ kind: 'policy', policy: 'lights', on: true }) },
+        { label: 'film: smart city', run: () => emitCinema({ kind: 'policy', policy: 'smart', on: true }) },
+        { label: 'film: budget vote', run: () => emitCinema({ kind: 'policy', policy: 'people', on: true }) },
+        { label: 'film: open hall', run: () => emitCinema({ kind: 'policy', policy: 'voice', on: true }) },
+        { label: 'film: week', run: () => emitCinema({ kind: 'week', week: 4, approval: 62, budget: 48000 }) },
+        { label: 'film: new term', run: () => emitCinema({ kind: 'term', term: 2 }) },
+        { label: 'film: goal', run: () => emitCinema({ kind: 'goal' }) },
+      ]} /></Suspense>}
       {policiesOpen && <PoliciesDialog mayor={mayor} onClose={() => setPoliciesOpen(false)} />}
       {actionsOpen && isMayor && <Suspense fallback={null}><ActionsDialog mayor={mayor} onClose={() => setActionsOpen(false)} /></Suspense>}
     </>
