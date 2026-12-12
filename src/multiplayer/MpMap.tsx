@@ -8,6 +8,8 @@ import type { TKey } from '../i18n'
 import type { CameraFocus, MapStatus } from '../map/CityMap'
 import type { InfoView, Issue, Place } from '../types'
 import type { CityView, MpAction } from './protocol'
+
+const GameCinema = lazy(() => import('../cinema/GameCinema').then((x) => ({ default: x.GameCinema })))
 import { useMpText } from './text'
 import { Cinematic, type CinematicPlan } from './Cinematic'
 import { CITY } from '../config'
@@ -77,9 +79,12 @@ export default function MpMap({ view, pending, run, cinema = null, onCinemaDone 
           time={cinema?.time ?? 'live'}
           orbit={false}
           mapHandle={mapHandle}
+          works={view.game.works}
+          week={view.game.week}
         />
       </Suspense>
       {status === 'error' && <p className="mp-map-status mp-error">{t('mapError')}</p>}
+      {status === 'ready' && <Suspense fallback={null}><GameCinema map={mapHandle} enabled={!cinema} /></Suspense>}
       {cinema && <Cinematic plan={cinema} map={mapHandle} onDone={() => onCinemaDone?.()} skipLabel={m('cine_skip')} />}
 
       {!cinema && <div className="mp-map-layers" role="group" aria-label={t('views')}>

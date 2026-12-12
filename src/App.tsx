@@ -643,6 +643,8 @@ export default function App() {
           orbit={photo && orbit}
           mapHandle={mapHandle}
           paused={menu !== null}
+          works={mayor.state?.works}
+          week={mayor.state?.week}
         />}
         {weatherEffect && (
           <Suspense fallback={null}><WeatherFx kind={weatherEffect} /></Suspense>
@@ -983,6 +985,7 @@ export default function App() {
         { label: 'be mayor', run: () => switchRole('mayor') },
         { label: 'film: protest', run: () => emitCinema({ kind: 'event', event: 'protest', district: 'druzhba' }) },
         { label: 'film: storm', run: () => emitCinema({ kind: 'event', event: 'stormDamage' }) },
+        { label: 'film: frost', run: () => emitCinema({ kind: 'event', event: 'frost' }) },
         { label: 'film: festival', run: () => emitCinema({ kind: 'event', event: 'festival' }) },
         { label: 'film: press', run: () => emitCinema({ kind: 'action', action: 'press' }) },
         { label: 'film: fire deputy', run: () => emitCinema({ kind: 'action', action: 'fireDeputy' }) },

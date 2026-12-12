@@ -45,7 +45,11 @@ export interface CinematicPlan {
   shots: Shot[]
 }
 
-const FLY_MS = 2200
+const FLY_MS = 3000
+const FIRST_MS = 3400
+/** The slow turn while a shot holds is a third of what the shot asks: calm, never dizzy. */
+const ORBIT = 0.35
+const smooth = (t: number) => 0.5 - Math.cos(Math.PI * t) / 2
 
 export function Cinematic({ plan, map, onDone, skipLabel }: { plan: CinematicPlan; map: RefObject<MapLibreMap | null>; onDone: () => void; skipLabel: string }) {
   const [index, setIndex] = useState(-1)
@@ -115,20 +119,20 @@ export function Cinematic({ plan, map, onDone, skipLabel }: { plan: CinematicPla
             const { showProps, openSpot, clearBearing } = await import('../cinema/three/mapProps')
             // The prop stands on open ground near the place, and the camera looks at it there over the roofs.
             center = openSpot(m, prop, shot.center)
-            bearing = clearBearing(m, center, shot.pitch, shot.bearing, calm ? 0 : shot.orbit ?? 0)
-            if (!cancelled) removeProps = showProps(m, prop, center, shot.chants, calm ? 0 : i === 0 ? 2600 : FLY_MS)
+            bearing = clearBearing(m, center, shot.pitch, shot.bearing, calm ? 0 : (shot.orbit ?? 0) * ORBIT)
+            if (!cancelled) removeProps = showProps(m, prop, center, shot.chants, calm ? 0 : i === 0 ? FIRST_MS : FLY_MS)
           } catch (error) {
             // Without WebGL props the film still plays.
             console.warn('film props', error)
           }
         }
         if (calm) m.jumpTo({ center, zoom: shot.zoom, pitch: shot.pitch, bearing })
-        else m.flyTo({ center, zoom: shot.zoom, pitch: shot.pitch, bearing, duration: i === 0 ? 2600 : FLY_MS, curve: 1.6, essential: true })
-        await wait(calm ? 200 : (i === 0 ? 2600 : FLY_MS) * 0.55)
+        else m.flyTo({ center, zoom: shot.zoom, pitch: shot.pitch, bearing, duration: i === 0 ? FIRST_MS : FLY_MS, curve: 1.15, easing: smooth, essential: true })
+        await wait(calm ? 200 : (i === 0 ? FIRST_MS : FLY_MS) * 0.55)
         if (cancelled) break
         setShowText(true)
-        await wait(calm ? 0 : (i === 0 ? 2600 : FLY_MS) * 0.45)
-        if (!calm && shot.orbit) m.easeTo({ bearing: bearing + shot.orbit, duration: shot.hold, easing: (t) => t, essential: true })
+        await wait(calm ? 0 : (i === 0 ? FIRST_MS : FLY_MS) * 0.45)
+        if (!calm && shot.orbit) m.easeTo({ bearing: bearing + shot.orbit * ORBIT, duration: shot.hold + 600, easing: smooth, essential: true })
         if (nextIsRoom && !calm) {
           setRush(true)
           m.easeTo({ zoom: shot.zoom + 1.6, pitch: Math.min(80, shot.pitch + 8), duration: shot.hold + 300, easing: (t) => t * t * t, essential: true })

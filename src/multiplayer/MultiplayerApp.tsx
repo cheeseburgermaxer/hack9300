@@ -15,7 +15,7 @@ import { Qr, joinUrl } from './Qr'
 import { Newspaper } from './Newspaper'
 import { VoiceCommand } from './Voice'
 import { useCinemaPlans } from './cinema'
-import { useGameFilms } from '../cinema/films'
+import { emitCinema } from '../cinema/cues'
 import type { CinematicPlan } from './Cinematic'
 import { BADGE_ICONS, BUDGET_AREAS, DEBATE_WEEKS, debatePrice, type BudgetArea } from './rules'
 import './mp.css'
@@ -117,13 +117,13 @@ function City({ identity, onSignOut }: { identity: Identity; onSignOut: () => vo
   const [cinema, setCinema] = useState<CinematicPlan | null>(null)
   const devMode = useDevMode()
   const plans = useCinemaPlans()
-  const films = useGameFilms()
   // A protest in the shared city is shown to every player.
   const seenProtest = useRef<string | null | undefined>(undefined)
   useEffect(() => {
     const p = view?.game.pending
     const key = p?.kind === 'protest' ? `${view?.game.term}-${view?.game.week}` : null
-    if (seenProtest.current !== undefined && key && key !== seenProtest.current && p) play(films({ kind: 'event', event: 'protest', district: p.district }))
+    // It marches live on the map (no camera taken away); a notice offers to go and look.
+    if (seenProtest.current !== undefined && key && key !== seenProtest.current && p) emitCinema({ kind: 'event', event: 'protest', district: p.district })
     seenProtest.current = key
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view?.game.pending])
@@ -132,13 +132,14 @@ function City({ identity, onSignOut }: { identity: Identity; onSignOut: () => vo
     setTab('map')
     setCinema(plan)
   }
-  // A new mayor is revealed with a short film (not on the first load of the page).
+  // A new term starts live on the map: residents walk into the open town hall, and a small notice
+  // says so (not on the first load of the page). The election film stays one click away.
   const lastReveal = useRef<string | null | undefined>(undefined)
   useEffect(() => {
     if (!view) return
     const reveal = plans.electionReveal(view)
     const id = reveal?.id ?? null
-    if (lastReveal.current !== undefined && id && id !== lastReveal.current && view.phase === 'governing') play(reveal)
+    if (lastReveal.current !== undefined && id && id !== lastReveal.current && view.phase === 'governing') emitCinema({ kind: 'term', term: view.game.term })
     lastReveal.current = id
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view?.lastElection, view?.phase])

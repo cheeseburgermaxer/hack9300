@@ -3,7 +3,6 @@ import { districtCentre, districtName } from '../game/districts'
 import { useLang, type TKey } from '../i18n'
 import type { CinematicPlan, Shot } from '../multiplayer/Cinematic'
 import type { EffectKind } from '../multiplayer/CineEffect'
-import type { SceneKind } from './MeetingScene'
 import type { PropKind } from './three/mapProps'
 import type { CinemaCue } from './cues'
 
@@ -33,20 +32,21 @@ const W = {
   },
 }
 
-const ACTION_FX: Record<string, { effect?: EffectKind; prop?: PropKind; stamp?: keyof typeof W.bg.stamps; tone?: Shot['tone']; scene?: SceneKind }> = {
-  press: { effect: 'flashes', scene: 'press' },
-  townHall: { scene: 'hall' },
-  gala: { effect: 'confetti', scene: 'dinner' },
-  councilDinner: { effect: 'money', tone: 'red', scene: 'dinner' },
-  lobby: { effect: 'money', scene: 'office' },
-  volunteers: { prop: 'volunteers' },
-  openBooks: { effect: 'stamp', stamp: 'openBooks', tone: 'blue', scene: 'office' },
-  ribbon: { prop: 'ribbon' },
-  emergencyFee: { effect: 'money', tone: 'red', scene: 'office' },
-  staffBonus: { effect: 'money', scene: 'hall' },
-  overtime: { effect: 'construction' },
-  dirt: { effect: 'stamp', stamp: 'dirt', tone: 'red', scene: 'office' },
-  fireDeputy: { effect: 'stamp', stamp: 'fireDeputy', tone: 'red', scene: 'office' },
+/** Each meeting, shown on the map: at the town hall square, or where it happens in the city. */
+const ACTION_FX: Record<string, { prop: PropKind; at?: 'city'; tone?: Shot['tone']; time?: CinematicPlan['time'] }> = {
+  press: { prop: 'flashes' },
+  townHall: { prop: 'voting' },
+  gala: { prop: 'fireworks', time: 'night' },
+  councilDinner: { prop: 'money', tone: 'red', time: 'night' },
+  lobby: { prop: 'money' },
+  volunteers: { prop: 'volunteers', at: 'city', time: 'day' },
+  openBooks: { prop: 'flashes', tone: 'blue' },
+  ribbon: { prop: 'ribbon', at: 'city', time: 'day' },
+  emergencyFee: { prop: 'money', tone: 'red' },
+  staffBonus: { prop: 'money' },
+  overtime: { prop: 'construction', at: 'city', time: 'day' },
+  dirt: { prop: 'flashes', tone: 'red', time: 'night' },
+  fireDeputy: { prop: 'flashes', tone: 'red' },
 }
 
 const EVENT_FX: Record<string, { effect?: EffectKind; stamp?: keyof typeof W.bg.stamps; tone?: Shot['tone']; time?: CinematicPlan['time'] }> = {
@@ -65,14 +65,14 @@ const EVENT_FX: Record<string, { effect?: EffectKind; stamp?: keyof typeof W.bg.
 }
 
 /** What each answer to a city event looks like: a 3D prop on the map, or a room. */
-type Look = { prop?: PropKind; scene?: SceneKind; at?: 'hall' | 'city' | 'district'; tone?: Shot['tone']; time?: CinematicPlan['time'] }
+type Look = { prop?: PropKind; at?: 'hall' | 'city' | 'district'; tone?: Shot['tone']; time?: CinematicPlan['time'] }
 const CHOICE_FX: Record<string, Look> = {
   'subsidy:a': { prop: 'construction', tone: 'gold', time: 'day' },
   'subsidy:b': { prop: 'volunteers', tone: 'gold', time: 'day' },
   'stormDamage:a': { prop: 'cleanup', tone: 'blue', time: 'dawn' },
   'stormDamage:b': { prop: 'lightning', tone: 'blue', time: 'night' },
   'festival:a': { prop: 'fireworks', tone: 'gold', time: 'night' },
-  'festival:b': { scene: 'office', tone: 'white' },
+  'festival:b': { at: 'hall', tone: 'white' },
   'frost:a': { prop: 'cleanup', tone: 'blue', time: 'dawn' },
   'frost:b': { prop: 'snow', tone: 'blue', time: 'dawn' },
   'donor:a': { prop: 'ribbon', tone: 'gold', time: 'day' },
@@ -80,19 +80,19 @@ const CHOICE_FX: Record<string, Look> = {
   'petition:a': { prop: 'voting', tone: 'gold', time: 'day' },
   'petition:b': { prop: 'voting', tone: 'gold', time: 'day' },
   'envelope:a': { prop: 'money', at: 'hall', tone: 'red', time: 'night' },
-  'envelope:b': { scene: 'press', tone: 'blue' },
+  'envelope:b': { prop: 'flashes', at: 'hall', tone: 'blue' },
   'statue:a': { prop: 'statue', tone: 'red', time: 'dusk' },
   'statue:b': { prop: 'volunteers', tone: 'gold', time: 'day' },
   'cheapAsphalt:a': { prop: 'construction', tone: 'red', time: 'day' },
-  'cheapAsphalt:b': { scene: 'hall', tone: 'blue' },
+  'cheapAsphalt:b': { prop: 'voting', at: 'hall', tone: 'blue' },
   'fireworks:a': { prop: 'fireworks', tone: 'red', time: 'night' },
-  'fireworks:b': { scene: 'office', tone: 'white' },
+  'fireworks:b': { at: 'hall', tone: 'white' },
   'parkSale:a': { prop: 'bulldozer', tone: 'red', time: 'day' },
   'parkSale:b': { prop: 'volunteers', tone: 'gold', time: 'day' },
-  'cousin:a': { scene: 'office', tone: 'red' },
-  'cousin:b': { scene: 'hall', tone: 'blue' },
+  'cousin:a': { prop: 'money', at: 'hall', tone: 'red', time: 'night' },
+  'cousin:b': { prop: 'voting', at: 'hall', tone: 'blue' },
   'protest:a': { prop: 'speech', at: 'district', tone: 'gold', time: 'dusk' },
-  'protest:b': { scene: 'press', tone: 'red' },
+  'protest:b': { prop: 'flashes', at: 'hall', tone: 'red' },
 }
 
 /** Policies switched on, shown where they happen in the city. */
@@ -148,31 +148,20 @@ export function useGameFilms() {
           ],
         }
       case 'action': {
-        const fx = ACTION_FX[cue.action] ?? {}
-        if (fx.prop) {
-          return {
-            id, time: 'day', shots: [
-              { center: CITY.center, zoom: 16.2, pitch: 60, bearing: 30, hold: 700, orbit: 10, sound: 'whoosh', tone: 'gold', kicker: w.meeting },
-              { center: CITY.center, ...near(fx.prop), bearing: 50, hold: 4800, orbit: 34, sound: 'hit', tone: 'gold', kicker: w.meeting, title: title(`action_${cue.action}_name`), subtitle: title(`action_${cue.action}_desc`), prop: fx.prop },
-            ],
-          }
-        }
-        const lobby = cue.action === 'lobby'
-        const words = { tone: fx.tone ?? 'gold', kicker: w.meeting, title: title(`action_${cue.action}_name`), subtitle: title(`action_${cue.action}_desc`), effect: fx.effect, stamp: fx.stamp ? w.stamps[fx.stamp] : undefined } as const
-        // The approach: the map camera flies to the town hall (or towards Sofia), then the room.
-        const approach: Shot = {
-          center: lobby ? [27.78, 43.57] : TOWN_HALL, zoom: lobby ? 13.2 : 17.8, pitch: lobby ? 55 : 70, bearing: lobby ? -95 : 160, hold: fx.scene ? 500 : 2800, orbit: 12,
-          sound: 'whoosh', tone: words.tone, kicker: fx.scene ? w.meeting : words.kicker, ...(fx.scene ? {} : words),
-        }
-        if (!fx.scene) return { id, time: 'dusk', shots: [approach] }
-        return { id, time: 'dusk', shots: [approach, { ...approach, hold: 4600, sound: 'hit', scene: fx.scene, ...words }] }
-      }
-      case 'repair':
+        const fx = ACTION_FX[cue.action]
+        if (!fx) return null
+        const place = fx.at === 'city' ? CITY.center : TOWN_HALL
+        const tone = fx.tone ?? 'gold'
         return {
-          id, time: 'day', shots: [
-            { center: [cue.lon, cue.lat], zoom: 18.5, pitch: 70, bearing: 35, hold: 3400, orbit: 30, sound: 'hit', tone: cue.urgent ? 'red' : 'gold', kicker: cue.urgent ? w.urgent : w.repair, title: title(`cat_${cue.category}`), subtitle: cue.district ? title(districtName(cue.district)) : undefined, effect: 'construction' },
+          id, time: fx.time ?? 'dusk', shots: [
+            { center: place, zoom: 16.4, pitch: 58, bearing: 30, hold: 600, orbit: 8, sound: 'whoosh', tone, kicker: w.meeting },
+            { center: place, ...near(fx.prop), bearing: 40, hold: 4800, orbit: 30, sound: 'hit', tone, kicker: w.meeting, title: title(`action_${cue.action}_name`), subtitle: title(`action_${cue.action}_desc`), prop: fx.prop },
           ],
         }
+      }
+      case 'repair':
+        // Repairs are not a film: they work live on the map, week after week, where they happen.
+        return null
       case 'repairsDone': {
         const spots = cue.spots.slice(0, 3)
         if (!spots.length) return null
@@ -196,8 +185,7 @@ export function useGameFilms() {
         }
         return {
           id, time: 'dusk', shots: [
-            { center: TOWN_HALL, zoom: 17.4, pitch: 68, bearing: -60, hold: 500, orbit: 10, sound: 'whoosh', tone: cue.on ? 'gold' : 'white', kicker: cue.on ? w.policy : w.policyOff },
-            { center: TOWN_HALL, zoom: 17.4, pitch: 68, bearing: -60, hold: 4000, scene: 'office', sound: 'hit', tone: cue.on ? 'gold' : 'white', kicker: cue.on ? w.policy : w.policyOff, title: title(`policy_${cue.policy}_name`), subtitle: title(`policy_${cue.policy}_desc`) },
+            { center: TOWN_HALL, zoom: 17.2, pitch: 60, bearing: -60, hold: 4000, orbit: 20, sound: 'hit', tone: cue.on ? 'gold' : 'white', kicker: cue.on ? w.policy : w.policyOff, title: title(`policy_${cue.policy}_name`), subtitle: title(`policy_${cue.policy}_desc`) },
           ],
         }
       }
@@ -206,11 +194,8 @@ export function useGameFilms() {
         if (!fx) return null
         const words = { tone: fx.tone ?? 'gold', kicker: `${w.decision} · ${title(`news_${cue.event}_title`)}`, title: title(`news_${cue.event}_opt_${cue.option}`) } as const
         const c = cue.district ? districtCentre(cue.district) : null
-        const place: [number, number] = fx.at === 'district' && c ? [c.lon, c.lat] : fx.at === 'hall' || fx.scene ? TOWN_HALL : CITY.center
-        if (fx.scene) {
-          const approach: Shot = { center: place, zoom: 17.8, pitch: 70, bearing: 160, hold: 500, orbit: 12, sound: 'whoosh', tone: words.tone, kicker: w.decision }
-          return { id, time: 'dusk', shots: [approach, { ...approach, hold: 4400, sound: 'hit', scene: fx.scene, ...words }] }
-        }
+        const place: [number, number] = fx.at === 'district' && c ? [c.lon, c.lat] : fx.at === 'hall' ? TOWN_HALL : CITY.center
+        if (!fx.prop) return { id, time: 'dusk', shots: [{ center: place, zoom: 17.2, pitch: 60, bearing: 160, hold: 4000, orbit: 20, sound: 'hit', ...words }] }
         return {
           id, time: fx.time ?? 'dusk', shots: [
             { center: place, ...near(fx.prop), bearing: -25, hold: 5000, orbit: 36, sound: fx.tone === 'red' ? 'hit' : 'whoosh', ...words, prop: fx.prop, chants: w.chants },

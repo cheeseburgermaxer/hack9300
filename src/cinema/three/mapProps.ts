@@ -88,60 +88,207 @@ function particles(count: number, color: number, size: number, spawn: (i: number
   return { points, update }
 }
 
+/**
+ * A big crowd for little cost: simple figures (coat, head, an arm or a sign up) in one instanced
+ * draw each, bobbing as they march. The detailed people walk in front of them.
+ */
+function crowdBlock(count: number, cols: number, gap: number, seed: number, signs = 0.3) {
+  const r = seeded(seed)
+  const group = new THREE.Group()
+  const coats = [0x2b3442, 0x4a2f2a, 0x3a4a3a, 0x5a5048, 0x1f2a3a, 0x6a2a2a, 0x3f3f46, 0x7a6a50]
+  const skins = [0xe8c4a8, 0xd9a883, 0xc08a66, 0xf0d2bc]
+  const body = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.22, 0.9, 4, 10), new THREE.MeshStandardMaterial({ roughness: 0.85 }), count)
+  const head = new THREE.InstancedMesh(new THREE.SphereGeometry(0.13, 12, 10), new THREE.MeshStandardMaterial({ roughness: 0.6 }), count)
+  const arm = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.06, 0.55, 3, 6), new THREE.MeshStandardMaterial({ roughness: 0.85 }), count)
+  const board = new THREE.InstancedMesh(new THREE.BoxGeometry(0.62, 0.36, 0.03), new THREE.MeshStandardMaterial({ roughness: 0.8 }), count)
+  const spots = Array.from({ length: count }, (_, i) => ({
+    x: (i % cols) * gap - ((cols - 1) * gap) / 2 + (r() - 0.5) * gap * 0.6,
+    z: Math.floor(i / cols) * gap + (r() - 0.5) * gap * 0.5,
+    h: 0.92 + r() * 0.16, phase: r() * Math.PI * 2, raise: r(), sign: r() < signs,
+  }))
+  const c = new THREE.Color()
+  spots.forEach((_p, i) => {
+    body.setColorAt(i, c.setHex(coats[Math.floor(r() * coats.length)]))
+    head.setColorAt(i, c.setHex(skins[Math.floor(r() * skins.length)]))
+    arm.setColorAt(i, c.setHex(coats[Math.floor(r() * coats.length)]))
+    board.setColorAt(i, c.setHex([0xffffff, 0xffe08a, 0xffd1c4, 0xd8f0ff][i % 4]))
+  })
+  group.add(body, head, arm, board)
+  const m = new THREE.Matrix4()
+  const q = new THREE.Quaternion()
+  const e = new THREE.Euler()
+  const v = new THREE.Vector3()
+  const one = new THREE.Vector3(1, 1, 1)
+  const hidden = new THREE.Matrix4().makeScale(0, 0, 0)
+  const update = (t: number) => {
+    spots.forEach((p, i) => {
+      const bob = Math.abs(Math.sin(t * 3.2 + p.phase)) * 0.06
+      const sway = Math.sin(t * 1.6 + p.phase) * 0.05
+      q.setFromEuler(e.set(0, 0, sway))
+      m.compose(v.set(p.x, 0.68 * p.h + bob, p.z), q, one.set(1, p.h, 1))
+      body.setMatrixAt(i, m)
+      m.compose(v.set(p.x + sway * 0.6, 1.42 * p.h + bob, p.z), q, one.set(1, 1, 1))
+      head.setMatrixAt(i, m)
+      // A fist or a sign goes up and down with the chant
+      const up = 0.5 + 0.5 * Math.sin(t * 2.4 + p.phase)
+      const lift = p.raise > 0.45 ? up * 0.25 : 0
+      m.compose(v.set(p.x + 0.26, 1.45 * p.h + bob + lift, p.z), q.setFromEuler(e.set(0, 0, -0.15)), one.set(1, 1, 1))
+      arm.setMatrixAt(i, p.raise > 0.45 || p.sign ? m : hidden)
+      m.compose(v.set(p.x + 0.3, 1.95 * p.h + bob + lift, p.z), q.setFromEuler(e.set(0, 0, sway * 2)), one.set(1, 1, 1))
+      board.setMatrixAt(i, p.sign ? m : hidden)
+    })
+    for (const mesh of [body, head, arm, board]) mesh.instanceMatrix.needsUpdate = true
+  }
+  update(0)
+  return { group, update }
+}
+
+/** A long banner carried by the front row. */
+function banner(text: string, width: number) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 1024
+  canvas.height = 160
+  const g = canvas.getContext('2d')!
+  g.fillStyle = '#f4efe6'
+  g.fillRect(0, 0, 1024, 160)
+  g.fillStyle = '#b3261e'
+  g.fillRect(0, 0, 1024, 18)
+  g.fillRect(0, 142, 1024, 18)
+  g.fillStyle = '#1b1b1b'
+  g.font = 'bold 84px Jost, Arial, sans-serif'
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.fillText(text.toUpperCase(), 512, 82, 980)
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  const cloth = new THREE.Mesh(new THREE.PlaneGeometry(width, width * 0.16, 24, 2), new THREE.MeshStandardMaterial({ map: texture, side: THREE.DoubleSide, roughness: 0.9 }))
+  cloth.position.y = 1.9
+  const poles = [-1, 1].map((side) => {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.4, 6), mat(0x6b4a2a))
+    pole.position.set((side * width) / 2, 1.2, 0)
+    return pole
+  })
+  const group = new THREE.Group()
+  group.add(cloth, ...poles)
+  const pos = cloth.geometry.attributes.position as THREE.BufferAttribute
+  const base = Float32Array.from(pos.array as Float32Array)
+  const update = (t: number) => {
+    for (let i = 0; i < pos.count; i++) pos.setZ(i, base[i * 3 + 2] + Math.sin(t * 2.2 + base[i * 3] * 0.9) * 0.12)
+    pos.needsUpdate = true
+  }
+  return { group, update }
+}
+
+/** A Bulgarian flag on a pole that waves. */
+function flag() {
+  const group = new THREE.Group()
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 3.2, 6), mat(0xcfd4da, { metalness: 0.7 }))
+  pole.position.y = 1.6
+  const canvas = document.createElement('canvas')
+  canvas.width = 96
+  canvas.height = 60
+  const g = canvas.getContext('2d')!
+  ;['#ffffff', '#00966e', '#d62612'].forEach((c, i) => { g.fillStyle = c; g.fillRect(0, i * 20, 96, 20) })
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.75, 12, 2), new THREE.MeshStandardMaterial({ map: texture, side: THREE.DoubleSide, roughness: 0.8 }))
+  cloth.position.set(0.62, 2.8, 0)
+  group.add(pole, cloth)
+  const pos = cloth.geometry.attributes.position as THREE.BufferAttribute
+  const base = Float32Array.from(pos.array as Float32Array)
+  const phase = Math.random() * 6
+  const update = (t: number) => {
+    for (let i = 0; i < pos.count; i++) {
+      const x = base[i * 3] + 0.6
+      pos.setZ(i, Math.sin(t * 4 + x * 4 + phase) * 0.12 * x)
+    }
+    pos.needsUpdate = true
+  }
+  return { group, update }
+}
+
 function protest(chants: string[]): Built {
   const r = seeded(9300)
+  const group = new THREE.Group()
+  // The front: detailed people under the banner, fists and signs up
   const list: Parameters<typeof people>[0] = []
-  for (let i = 0; i < 64; i++) {
-    const row = Math.floor(i / 11)
-    const pose: Pose = r() < 0.35 ? 'sign' : r() < 0.6 ? 'fist' : 'march'
-    list.push({ x: (i % 11) * 1.0 - 5 + (r() - 0.5) * 0.5, z: row * 1.1 - 3 + (r() - 0.5) * 0.4, rot: Math.PI + (r() - 0.5) * 0.5, pose, sign: pose === 'sign' ? chants[i % chants.length] : undefined, seed: 200 + i })
+  for (let i = 0; i < 36; i++) {
+    const row = Math.floor(i / 12)
+    const pose: Pose = row === 0 ? (i % 3 === 0 ? 'fist' : 'march') : r() < 0.4 ? 'sign' : r() < 0.6 ? 'fist' : 'march'
+    list.push({ x: (i % 12) * 0.95 - 5.2 + (r() - 0.5) * 0.4, z: row * 1.05 + (r() - 0.5) * 0.3, rot: Math.PI + (r() - 0.5) * 0.35, pose, sign: pose === 'sign' ? chants[i % chants.length] : undefined, seed: 200 + i })
   }
-  const { group, all } = people(list)
-  // A touch larger than life, so the crowd reads from the camera's height
-  group.scale.setScalar(1.35)
-  // Burning flares held up in the crowd, with smoke
-  const lights: THREE.Light[] = []
-  const flares = [[-3, -1], [1.5, 0.5], [4, -2.5], [-1, 2.5]].map(([x, z]) => {
-    const light = new THREE.PointLight(0xff3a1a, 18, 16, 1.6)
-    light.position.set(x, 2.4, z)
-    lights.push(light)
-    group.add(light)
-    const flame = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff7040 }))
-    flame.position.set(x, 2.25, z)
-    group.add(flame)
-    const sparks = particles(40, 0xff6a30, 0.12, (_i, o) => o.set(x, 2.25, z), (_i, o) => o.set((Math.random() - 0.5) * 1.2, 1 + Math.random() * 1.5, (Math.random() - 0.5) * 1.2), 1.2)
-    group.add(sparks.points)
-    return { light, sparks }
+  const front = people(list)
+  group.add(front.group)
+  const cloth = banner(chants[2] ?? chants[0] ?? '', 9)
+  cloth.group.position.z = -0.55
+  group.add(cloth.group)
+  // Behind them, the street full of people as far as the camera sees
+  const mass = crowdBlock(300, 14, 0.85, 31, 0.28)
+  mass.group.position.z = 3.4
+  group.add(mass.group)
+  const flags = [[-4.5, 5], [3.5, 8], [-1, 12], [5, 15], [-5.5, 18], [1.5, 21]].map(([x, z]) => {
+    const f = flag()
+    f.group.position.set(x, 0, z)
+    group.add(f.group)
+    return f
   })
+  // Burning flares with red light and drifting smoke
+  const lights: THREE.Light[] = []
+  const smokeMat = { color: 0x8a8f99 }
+  const flares = [[-3, 1.5], [2, 4], [4.5, 9], [-2.5, 11], [0.5, 16], [-4, 20]].map(([x, z], k) => {
+    const light = new THREE.PointLight(0xff3a1a, 22, 18, 1.6)
+    light.position.set(x, 2.5, z)
+    if (k < 4) {
+      lights.push(light)
+      group.add(light)
+    }
+    const flame = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffa060 }))
+    flame.position.set(x, 2.3, z)
+    group.add(flame)
+    const sparks = particles(36, 0xff6a30, 0.13, (_i, o) => o.set(x, 2.3, z), (_i, o) => o.set((Math.random() - 0.5) * 1.2, 1 + Math.random() * 1.5, (Math.random() - 0.5) * 1.2), 1.1)
+    const smoke = particles(40, smokeMat.color, 1.1, (_i, o) => o.set(x + (Math.random() - 0.5) * 0.3, 2.4, z), (_i, o) => o.set(0.4 + Math.random() * 0.5, 0.8 + Math.random() * 0.6, (Math.random() - 0.5) * 0.4), 4.5)
+    const sm = smoke.points.material as THREE.PointsMaterial
+    sm.blending = THREE.NormalBlending
+    sm.opacity = 0.28
+    group.add(sparks.points, smoke.points)
+    return { light, sparks, smoke }
+  })
+  group.scale.setScalar(1.35)
   return {
     group,
     lights,
     update: (t, dt) => {
-      for (const p of all) p.update(t)
+      for (const p of front.all) p.update(t)
+      mass.update(t)
+      cloth.update(t)
+      flags.forEach((f) => f.update(t))
       flares.forEach((f, i) => {
-        f.light.intensity = 14 + Math.sin(t * 17 + i) * 4 + Math.sin(t * 43 + i * 2) * 3
+        f.light.intensity = 18 + Math.sin(t * 17 + i) * 5 + Math.sin(t * 43 + i * 2) * 4
         f.sparks.update(dt, -2)
+        f.smoke.update(dt, 0.15)
       })
-      // The crowd moves slowly forward down the street
-      group.position.z = Math.sin(t * 0.2) * 0.4 - t * 0.15
+      // The march moves slowly down the street
+      group.position.z = -t * 0.35
     },
   }
 }
 
-function construction(): Built {
+function construction(opts: { lite?: boolean; crane?: boolean } = {}): Built {
   const group = new THREE.Group()
+  // Lite (the live sites on the map): fewer parts in the mast and no flickering light of its own
+  const step = opts.lite ? 4 : 2
   const yellow = mat(0xf2b632, { roughness: 0.5, metalness: 0.3 })
   const dark = mat(0x2a2f36, { roughness: 0.6, metalness: 0.4 })
   // A tower crane: a lattice mast (beams), a turning jib, a counter-weight and a swinging load
   const crane = new THREE.Group()
-  for (let y = 0; y < 22; y += 2) {
+  for (let y = 0; y < 22; y += step) {
     for (const [x, z] of [[-0.6, -0.6], [0.6, -0.6], [0.6, 0.6], [-0.6, 0.6]]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2, 0.1), yellow)
-      post.position.set(x, y + 1, z)
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, step, 0.1), yellow)
+      post.position.set(x, y + step / 2, z)
       crane.add(post)
     }
     const brace = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.06, 0.06), yellow)
-    brace.position.set(0, y + 1, 0.6)
+    brace.position.set(0, y + step / 2, 0.6)
     brace.rotation.z = 0.85
     crane.add(brace)
   }
@@ -161,7 +308,7 @@ function construction(): Built {
   crane.add(top)
   crane.position.set(-6, 0, -4)
   crane.traverse((o) => { o.castShadow = true })
-  group.add(crane)
+  if (opts.crane !== false) group.add(crane)
   // Cones and barriers around the site
   const cone = new THREE.ConeGeometry(0.25, 0.75, 14)
   for (let i = 0; i < 12; i++) {
@@ -200,10 +347,11 @@ function construction(): Built {
   const weld = new THREE.PointLight(0x9fd8ff, 0, 10, 1.8)
   weld.position.set(-1.6, 0.6, -1)
   const sparks = particles(70, 0xffd080, 0.08, (_i, o) => o.set(-1.6, 0.5, -1), (_i, o) => o.set((Math.random() - 0.5) * 4, 1 + Math.random() * 3, (Math.random() - 0.5) * 4), 0.9)
-  group.add(weld, sparks.points)
+  group.add(sparks.points)
+  if (!opts.lite) group.add(weld)
   return {
     group,
-    lights: [weld],
+    lights: opts.lite ? [] : [weld],
     update: (t, dt) => {
       top.rotation.y = Math.sin(t * 0.25) * 0.6
       load.position.x = 14 + Math.sin(t * 0.9) * 0.3
@@ -231,54 +379,161 @@ function bursts(count: number, low = false): Built {
   return { group, lights: [flash], update: (t, dt) => { shells.forEach((s) => s.update(dt, -3)); flash.intensity = Math.max(0, Math.sin(t * 2.4)) * 600 } }
 }
 
+/** A soft white (or wet) cover on the ground, fading in at the edges. */
+function groundCover(radius: number, color: string, opacity: number) {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 256
+  const g = canvas.getContext('2d')!
+  const grad = g.createRadialGradient(128, 128, 10, 128, 128, 128)
+  grad.addColorStop(0, color)
+  grad.addColorStop(0.65, color)
+  grad.addColorStop(1, 'rgba(255,255,255,0)')
+  g.fillStyle = grad
+  g.fillRect(0, 0, 256, 256)
+  // Uneven snow: lighter and darker patches
+  for (let i = 0; i < 260; i++) {
+    g.fillStyle = `rgba(${i % 2 ? '255,255,255' : '200,212,230'},${0.05 + Math.random() * 0.08})`
+    g.beginPath()
+    g.arc(Math.random() * 256, Math.random() * 256, 4 + Math.random() * 18, 0, Math.PI * 2)
+    g.fill()
+  }
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  const material = new THREE.MeshStandardMaterial({ map: texture, transparent: true, opacity: 0, depthWrite: false, roughness: 0.9 })
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(radius, 48), material)
+  disc.rotation.x = -Math.PI / 2
+  disc.position.y = 0.06
+  return { disc, show: (k: number) => { material.opacity = Math.min(1, k) * opacity } }
+}
+
 function falling(kind: 'snow' | 'rain' | 'money'): Built {
   const group = new THREE.Group()
-  const area = kind === 'money' ? 18 : 220
-  const count = kind === 'money' ? 0 : kind === 'snow' ? 2500 : 3500
   const lights: THREE.Light[] = []
-  let coins: THREE.InstancedMesh | null = null
-  const fall = count ? particles(count, kind === 'snow' ? 0xffffff : 0xa8c8ff, kind === 'snow' ? 0.9 : 0.6,
-    (_i, o) => o.set((Math.random() - 0.5) * area, 30 + Math.random() * 60, (Math.random() - 0.5) * area),
-    (_i, o) => o.set(kind === 'snow' ? (Math.random() - 0.5) * 2 : 3, kind === 'snow' ? -2 - Math.random() * 2 : -30, 0), kind === 'snow' ? 30 : 3) : null
-  if (fall) {
-    ;(fall.points.material as THREE.PointsMaterial).blending = THREE.NormalBlending
-    group.add(fall.points)
-  }
-  // Coins: real little discs that spin as they fall
-  const states: { y: number; v: number; x: number; z: number; s: number }[] = []
-  if (kind === 'money') {
-    coins = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.9, 0.9, 0.14, 20), mat(0xffc94a, { metalness: 0.9, roughness: 0.25, emissive: 0x4a3000 }), 160)
-    for (let i = 0; i < 160; i++) states.push({ y: 5 + Math.random() * 30, v: 3 + Math.random() * 4, x: (Math.random() - 0.5) * area, z: (Math.random() - 0.5) * area, s: Math.random() * 6 })
-    group.add(coins)
-  }
-  let lightning: THREE.DirectionalLight | null = null
-  if (kind === 'rain') {
-    lightning = new THREE.DirectionalLight(0xdfe8ff, 0)
-    lightning.position.set(40, 120, 20)
-    lights.push(lightning)
-    group.add(lightning)
-  }
   const m = new THREE.Matrix4()
   const q = new THREE.Quaternion()
+  const e = new THREE.Euler()
+  const v = new THREE.Vector3()
+  const sc = new THREE.Vector3()
+  if (kind === 'snow') {
+    // Real flakes: six-sided crystals that tumble, sway in the wind and settle into a white cover
+    const count = 2600
+    const flakes = new THREE.InstancedMesh(new THREE.CircleGeometry(0.5, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xb8c8e0, emissiveIntensity: 0.55, side: THREE.DoubleSide, roughness: 0.4 }), count)
+    const st = Array.from({ length: count }, () => ({ x: (Math.random() - 0.5) * 160, y: Math.random() * 70, z: (Math.random() - 0.5) * 160, v: 1.4 + Math.random() * 1.8, s: 0.35 + Math.random() * 0.55, p: Math.random() * 6, spin: 0.5 + Math.random() * 2 }))
+    group.add(flakes)
+    const cover = groundCover(80, 'rgba(244,248,255,1)', 0.82)
+    group.add(cover.disc)
+    // Snow piling up on the ground in soft drifts
+    const drifts = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xf6f9ff, roughness: 0.95, emissive: 0x9fb0c8, emissiveIntensity: 0.2 }), 40)
+    const driftAt = Array.from({ length: 40 }, () => ({ x: (Math.random() - 0.5) * 90, z: (Math.random() - 0.5) * 90, w: 1.5 + Math.random() * 3, h: 0.25 + Math.random() * 0.4 }))
+    group.add(drifts)
+    const cold = new THREE.PointLight(0xbcd4ff, 60, 120, 1.2)
+    cold.position.set(0, 30, 0)
+    lights.push(cold)
+    group.add(cold)
+    return {
+      group,
+      lights,
+      update: (t, dt) => {
+        const wind = 1.2 + Math.sin(t * 0.4) * 0.8
+        st.forEach((f, i) => {
+          f.y -= f.v * dt
+          f.x += (wind + Math.sin(t * 1.3 + f.p) * 0.8) * dt
+          f.z += Math.cos(t * 1.1 + f.p) * 0.5 * dt
+          if (f.y < 0) {
+            f.y = 60 + Math.random() * 10
+            f.x = (Math.random() - 0.5) * 160
+          }
+          if (f.x > 80) f.x -= 160
+          q.setFromEuler(e.set(t * f.spin + f.p, t * f.spin * 0.7, f.p))
+          m.compose(v.set(f.x, f.y, f.z), q, sc.setScalar(f.s))
+          flakes.setMatrixAt(i, m)
+        })
+        flakes.instanceMatrix.needsUpdate = true
+        const k = Math.min(1, t / 4)
+        cover.show(k)
+        driftAt.forEach((d, i) => {
+          m.compose(v.set(d.x, 0, d.z), q.identity(), sc.set(d.w, d.h * k + 0.001, d.w * 0.7))
+          drifts.setMatrixAt(i, m)
+        })
+        drifts.instanceMatrix.needsUpdate = true
+      },
+    }
+  }
+  if (kind === 'rain') {
+    // Rain as falling streaks, a wet sheen on the street, splashes and lightning
+    const count = 3000
+    const drops = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.02, 0.02, 1.6, 3), new THREE.MeshBasicMaterial({ color: 0xb8cfff, transparent: true, opacity: 0.55, depthWrite: false }), count)
+    const st = Array.from({ length: count }, () => ({ x: (Math.random() - 0.5) * 140, y: Math.random() * 60, z: (Math.random() - 0.5) * 140, v: 22 + Math.random() * 10 }))
+    group.add(drops)
+    const wet = groundCover(70, 'rgba(70,90,120,1)', 0.45)
+    ;(wet.disc.material as THREE.MeshStandardMaterial).roughness = 0.15
+    ;(wet.disc.material as THREE.MeshStandardMaterial).metalness = 0.6
+    group.add(wet.disc)
+    const splash = particles(300, 0xcfe0ff, 0.25, (_i, o) => o.set((Math.random() - 0.5) * 80, 0.05, (Math.random() - 0.5) * 80), (_i, o) => o.set((Math.random() - 0.5) * 1.5, 1.2 + Math.random(), (Math.random() - 0.5) * 1.5), 0.35)
+    group.add(splash.points)
+    const lightning = new THREE.DirectionalLight(0xdfe8ff, 0)
+    lightning.position.set(40, 120, 20)
+    lights.push(lightning)
+    // A jagged bolt in the sky for the brightest strikes
+    const boltPts: THREE.Vector3[] = []
+    let bx = 20, bz = -30
+    for (let y = 120; y > 0; y -= 8) {
+      boltPts.push(new THREE.Vector3(bx, y, bz))
+      bx += (Math.random() - 0.5) * 10
+      bz += (Math.random() - 0.5) * 6
+      boltPts.push(new THREE.Vector3(bx, y - 8, bz))
+    }
+    const bolt = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(boltPts), new THREE.LineBasicMaterial({ color: 0xeef4ff, transparent: true, opacity: 0 }))
+    group.add(lightning, bolt)
+    let flash = 0
+    return {
+      group,
+      lights,
+      update: (t, dt) => {
+        st.forEach((d, i) => {
+          d.y -= d.v * dt
+          d.x += 3 * dt
+          if (d.y < 0) {
+            d.y = 50 + Math.random() * 10
+            d.x = (Math.random() - 0.5) * 140
+          }
+          m.compose(v.set(d.x, d.y, d.z), q.setFromEuler(e.set(0, 0, -0.12)), sc.setScalar(1))
+          drops.setMatrixAt(i, m)
+        })
+        drops.instanceMatrix.needsUpdate = true
+        wet.show(Math.min(1, t / 2))
+        splash.update(dt)
+        const strike = Math.sin(t * 1.9) > 0.97 || Math.sin(t * 3.7 + 1) > 0.985
+        flash = strike ? 1 : flash * 0.8
+        lightning.intensity = flash * 9
+        ;(bolt.material as THREE.LineBasicMaterial).opacity = flash > 0.5 ? flash : 0
+      },
+    }
+  }
+  // Coins: real little discs that spin as they fall
+  const area = 18
+  const coins = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.9, 0.9, 0.14, 20), mat(0xffc94a, { metalness: 0.9, roughness: 0.25, emissive: 0x4a3000 }), 160)
+  const states = Array.from({ length: 160 }, () => ({ y: 5 + Math.random() * 30, v: 3 + Math.random() * 4, x: (Math.random() - 0.5) * area, z: (Math.random() - 0.5) * area, s: Math.random() * 6 }))
+  group.add(coins)
+  // A growing pile of gold where they land
+  const pile = new THREE.Mesh(new THREE.ConeGeometry(4, 1.6, 24), mat(0xe8b23a, { metalness: 0.85, roughness: 0.3, emissive: 0x3a2400 }))
+  pile.position.y = 0
+  group.add(pile)
   return {
     group,
     lights,
     update: (t, dt) => {
-      fall?.update(dt, 0)
-      if (coins) {
-        states.forEach((c, i) => {
-          c.y -= c.v * dt
-          if (c.y < 0.1) c.y = 25 + Math.random() * 10
-          q.setFromEuler(new THREE.Euler(t * c.s, t * 2 + i, 0))
-          m.compose(new THREE.Vector3(c.x, c.y, c.z), q, new THREE.Vector3(1, 1, 1))
-          coins!.setMatrixAt(i, m)
-        })
-        coins.instanceMatrix.needsUpdate = true
-      }
-      if (lightning) {
-        const flick = Math.sin(t * 1.9) > 0.97 || Math.sin(t * 3.7 + 1) > 0.985
-        lightning.intensity = flick ? 9 : lightning.intensity * 0.7
-      }
+      states.forEach((c, i) => {
+        c.y -= c.v * dt
+        if (c.y < 0.1) c.y = 25 + Math.random() * 10
+        q.setFromEuler(e.set(t * c.s, t * 2 + i, 0))
+        m.compose(v.set(c.x, c.y, c.z), q, sc.setScalar(1))
+        coins.setMatrixAt(i, m)
+      })
+      coins.instanceMatrix.needsUpdate = true
+      const k = Math.min(1, t / 4)
+      pile.scale.set(0.3 + k * 0.7, 0.05 + k, 0.3 + k * 0.7)
+      pile.position.y = 0.8 * (0.05 + k)
     },
   }
 }
@@ -772,7 +1027,7 @@ function build(kind: PropKind, chants: string[]): Built {
  */
 /** How much open ground each prop needs around it, in metres. */
 const ROOM: Record<PropKind, number> = {
-  protest: 9, construction: 8, done: 4, fireworks: 0, snow: 0, lightning: 0, money: 6, flashes: 8,
+  protest: 10, construction: 8, done: 4, fireworks: 0, snow: 0, lightning: 0, money: 6, flashes: 8,
   volunteers: 9, ribbon: 8, lamps: 8, sensors: 12, voting: 8, cleanup: 8, speech: 10, bulldozer: 10, statue: 9, visitors: 6,
 }
 
@@ -802,11 +1057,172 @@ export function clearBearing(map: MapLibreMap, center: [number, number], pitch: 
   }
 }
 
-export function showProps(map: MapLibreMap, kind: PropKind, center: [number, number], chants: string[] = [], delayMs = 0): () => void {
-  const built = build(kind, chants)
-  built.group.scale.multiplyScalar(SIZE[kind] ?? 1)
-  const origin = MercatorCoordinate.fromLngLat(center, 0)
-  const scale = origin.meterInMercatorCoordinateUnits()
+/**
+ * Repairs underway, live on the map while you play: a small site at each one (fence, dug-up
+ * ground, a crane on the bigger ones, workers, sparks) and a ring on the ground that fills up as
+ * the weeks pass. One layer for all of them; it moves only when you are close enough to see it.
+ */
+export interface WorkSite { id: string; lng: number; lat: number; progress: number; big?: boolean }
+
+export function workSites(map: MapLibreMap, opts: { animate: boolean }) {
+  const ID = 'work-sites'
+  const scene = new THREE.Scene()
+  scene.add(new THREE.HemisphereLight(0xbfd2ff, 0x3a2a1a, 1.2))
+  const sun = new THREE.DirectionalLight(0xffe0b0, 1.5)
+  sun.position.set(30, 60, 40)
+  scene.add(sun)
+  const camera = new THREE.Camera()
+  let renderer: THREE.WebGLRenderer | null = null
+  let anchor: MercatorCoordinate | null = null
+  let scale = 1
+  const sites = new Map<string, { group: THREE.Group; update: (t: number, dt: number) => void; ring: THREE.Mesh; progress: number }>()
+  const start = performance.now()
+  let last = start
+  let lastPaint = 0
+
+  const ring = (progress: number) => {
+    const geometry = new THREE.RingGeometry(7.2, 7.9, 48, 1, Math.PI / 2, -Math.max(0.02, progress) * Math.PI * 2)
+    geometry.rotateX(-Math.PI / 2)
+    return geometry
+  }
+
+  const set = (list: WorkSite[]) => {
+    if (!anchor && list.length) {
+      anchor = MercatorCoordinate.fromLngLat([list[0].lng, list[0].lat])
+      scale = anchor.meterInMercatorCoordinateUnits()
+    }
+    const keep = new Set(list.map((w) => w.id))
+    for (const [id, site] of sites) {
+      if (keep.has(id)) continue
+      scene.remove(site.group)
+      sites.delete(id)
+    }
+    for (const w of list) {
+      const spot = openSpot(map, 'construction', [w.lng, w.lat])
+      const here = MercatorCoordinate.fromLngLat(spot)
+      let site = sites.get(w.id)
+      if (!site) {
+        const built = construction({ lite: true, crane: w.big ?? true })
+        const progressRing = new THREE.Mesh(ring(w.progress), new THREE.MeshBasicMaterial({ color: 0x48e08a, transparent: true, opacity: 0.85, depthWrite: false }))
+        progressRing.position.y = 0.08
+        const track = new THREE.Mesh(new THREE.RingGeometry(7.2, 7.9, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x0b1a12, transparent: true, opacity: 0.45, depthWrite: false }))
+        track.position.y = 0.07
+        built.group.add(track, progressRing)
+        built.group.scale.setScalar(1.5)
+        site = { group: built.group, update: built.update, ring: progressRing, progress: w.progress }
+        sites.set(w.id, site)
+        scene.add(built.group)
+      } else if (Math.abs(site.progress - w.progress) > 0.001) {
+        site.ring.geometry.dispose()
+        site.ring.geometry = ring(w.progress)
+        site.progress = w.progress
+      }
+      // Metres east and north of the anchor; three.js y is up, z is south
+      site.group.position.set((here.x - anchor!.x) / scale, 0, (here.y - anchor!.y) / scale)
+      site.group.rotation.y = (w.id.length * 1.3) % (Math.PI * 2)
+    }
+    map.triggerRepaint()
+  }
+
+  const layer: CustomLayerInterface = {
+    id: ID,
+    type: 'custom',
+    renderingMode: '3d',
+    onAdd: (_map, gl) => {
+      renderer = new THREE.WebGLRenderer({ canvas: map.getCanvas(), context: gl as WebGL2RenderingContext, antialias: true })
+      renderer.autoClear = false
+      renderer.outputColorSpace = THREE.SRGBColorSpace
+    },
+    render: (_gl, args: CustomRenderMethodInput) => {
+      if (!renderer || !anchor || !sites.size) return
+      const now = performance.now()
+      const dt = Math.min(0.05, (now - last) / 1000)
+      last = now
+      const close = map.getZoom() >= 15.2
+      if (close && opts.animate) for (const s of sites.values()) s.update((now - start) / 1000, dt)
+      const transform = new THREE.Matrix4().makeTranslation(anchor.x, anchor.y, 0).scale(new THREE.Vector3(scale, -scale, scale)).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2))
+      camera.projectionMatrix = new THREE.Matrix4().fromArray(args.defaultProjectionData.mainMatrix as unknown as number[]).multiply(transform)
+      renderer.resetState()
+      renderer.render(scene, camera)
+      // Keep the sites moving at a calm ~20 frames a second, only when they can be seen up close
+      if (close && opts.animate && now - lastPaint > 45) {
+        lastPaint = now
+        window.setTimeout(() => map.triggerRepaint(), 50)
+      }
+    },
+    onRemove: () => {
+      renderer?.dispose()
+      renderer = null
+    },
+  }
+  const add = () => {
+    if (map.getLayer(ID)) return
+    map.addLayer(layer, map.getLayer('road-labels') ? 'road-labels' : undefined)
+  }
+  add()
+  return {
+    set,
+    remove: () => {
+      if (map.getLayer(ID)) map.removeLayer(ID)
+      scene.traverse((o) => {
+        const mesh = o as THREE.Mesh
+        if (mesh.isMesh && !mesh.geometry.userData.shared) mesh.geometry.dispose()
+      })
+    },
+    /** After a style change (the layer is gone): put it back */
+    restore: add,
+  }
+}
+
+let nextId = 0
+
+/**
+ * Snow lying on the city: the 3D roofs and the foot of every wall turn white, and the streets and
+ * yards disappear under a white layer, all building up slowly while it snows and melting after.
+ */
+const snowState = { level: 0, target: 0, timer: 0 }
+function setSnowCover(map: MapLibreMap, level: number) {
+  const city = (map.getLayer('city-3d') as unknown as { implementation?: { setSnow?: (k: number) => void } } | undefined)?.implementation
+  city?.setSnow?.(level)
+  const id = 'snow-ground'
+  if (level <= 0.001) {
+    if (map.getLayer(id)) map.removeLayer(id)
+    return
+  }
+  if (!map.getLayer(id)) {
+    map.addLayer({ id, type: 'background', paint: { 'background-color': '#f2f6fc', 'background-opacity': 0 } }, map.getLayer('city-3d') ? 'city-3d' : undefined)
+  }
+  map.setPaintProperty(id, 'background-opacity', Math.min(0.78, level * 0.85))
+}
+/** Moves the snow cover towards its target a little at a time: it settles in ~40 s and melts in ~15 s. */
+function driftSnow(map: MapLibreMap) {
+  if (snowState.timer) return
+  snowState.timer = window.setInterval(() => {
+    const up = snowState.target > snowState.level
+    snowState.level = up ? Math.min(snowState.target, snowState.level + 0.0125) : Math.max(snowState.target, snowState.level - 0.033)
+    try {
+      setSnowCover(map, snowState.level)
+    } catch {
+      // The map was closed.
+    }
+    if (snowState.level === snowState.target) {
+      window.clearInterval(snowState.timer)
+      snowState.timer = 0
+    }
+  }, 500)
+}
+
+/**
+ * A prop living on the map: at its place among the buildings, part of the city while you play.
+ * It grows in, animates (at a calm ~30 frames a second, so the map stays smooth) and shrinks away
+ * after `ttl` ms. Weather follows the camera instead and covers whatever you are looking at.
+ * Returns a function that removes it at once.
+ */
+export function liveProp(map: MapLibreMap, kind: PropKind, center: [number, number], opts: { chants?: string[]; ttl?: number; delayMs?: number; id?: string; smooth?: boolean } = {}): () => void {
+  const id = opts.id ?? `live-prop-${++nextId}`
+  const built = build(kind, opts.chants ?? [])
+  const size = SIZE[kind] ?? 1
+  const follow = kind === 'snow' || kind === 'lightning'
   const scene = new THREE.Scene()
   scene.add(new THREE.HemisphereLight(0xbfd2ff, 0x3a2a1a, 1.1))
   const sun = new THREE.DirectionalLight(0xffe0b0, 1.6)
@@ -814,16 +1230,36 @@ export function showProps(map: MapLibreMap, kind: PropKind, center: [number, num
   scene.add(sun, built.group)
   const camera = new THREE.Camera()
   let renderer: THREE.WebGLRenderer | null = null
-  // The prop's own clock starts when the camera arrives (a ribbon is cut on screen, not mid-flight).
-  const start = performance.now() + delayMs
-  let last = performance.now()
-  const transform = new THREE.Matrix4()
-    .makeTranslation(origin.x, origin.y, origin.z ?? 0)
-    .scale(new THREE.Vector3(scale, -scale, scale))
+  const born = performance.now()
+  const start = born + (opts.delayMs ?? 0)
+  let last = born
+  let lastPaint = 0
+  const ttl = opts.ttl ?? Infinity
+  let origin = MercatorCoordinate.fromLngLat(center, 0)
+  let scale = origin.meterInMercatorCoordinateUnits()
+  const placed = (o: MercatorCoordinate, s: number) => new THREE.Matrix4()
+    .makeTranslation(o.x, o.y, o.z ?? 0)
+    .scale(new THREE.Vector3(s, -s, s))
     .multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2))
+  let transform = placed(origin, scale)
+  let removed = false
+  if (kind === 'snow') {
+    snowState.target = 1
+    driftSnow(map)
+  }
+  const remove = () => {
+    if (removed) return
+    removed = true
+    if (kind === 'snow') {
+      snowState.target = 0
+      driftSnow(map)
+    }
+    window.clearTimeout(timer)
+    if (map.getLayer(id)) map.removeLayer(id)
+  }
 
   const layer: CustomLayerInterface = {
-    id: LAYER_ID,
+    id,
     type: 'custom',
     renderingMode: '3d',
     onAdd: (_map, gl) => {
@@ -836,11 +1272,28 @@ export function showProps(map: MapLibreMap, kind: PropKind, center: [number, num
       const now = performance.now()
       const dt = Math.min(0.05, (now - last) / 1000)
       last = now
+      const age = now - born
+      // Grow in over half a second, shrink away over the last second
+      const k = Math.min(1, age / 500, Math.max(0, (ttl - age) / 1000))
+      if (follow) {
+        // Weather is wherever you look, and larger when you look from higher up
+        const c = map.getCenter()
+        origin = MercatorCoordinate.fromLngLat([c.lng, c.lat], 0)
+        scale = origin.meterInMercatorCoordinateUnits() * Math.min(10, Math.max(1, 2 ** (17.6 - map.getZoom())))
+        transform = placed(origin, scale)
+        built.group.scale.setScalar(Math.max(0.001, k))
+      } else {
+        built.group.scale.setScalar(Math.max(0.001, k * size))
+      }
       built.update(Math.max(0, (now - start) / 1000), dt)
       camera.projectionMatrix = new THREE.Matrix4().fromArray(args.defaultProjectionData.mainMatrix as unknown as number[]).multiply(transform)
       renderer.resetState()
       renderer.render(scene, camera)
-      map.triggerRepaint()
+      if (opts.smooth) map.triggerRepaint()
+      else if (now - lastPaint > 28) {
+        lastPaint = now
+        window.setTimeout(() => { if (!removed) map.triggerRepaint() }, 33)
+      }
     },
     onRemove: () => {
       scene.traverse((o) => {
@@ -852,10 +1305,13 @@ export function showProps(map: MapLibreMap, kind: PropKind, center: [number, num
       renderer = null
     },
   }
-  if (map.getLayer(LAYER_ID)) map.removeLayer(LAYER_ID)
-  // Under the street names, among the buildings
+  if (map.getLayer(id)) map.removeLayer(id)
   map.addLayer(layer, map.getLayer('road-labels') ? 'road-labels' : undefined)
-  return () => {
-    if (map.getLayer(LAYER_ID)) map.removeLayer(LAYER_ID)
-  }
+  const timer = Number.isFinite(ttl) ? window.setTimeout(remove, ttl) : 0
+  return remove
+}
+
+/** A prop for a film (the camera visits it); gone when the returned function is called. */
+export function showProps(map: MapLibreMap, kind: PropKind, center: [number, number], chants: string[] = [], delayMs = 0): () => void {
+  return liveProp(map, kind, center, { chants, delayMs, id: LAYER_ID, smooth: true })
 }

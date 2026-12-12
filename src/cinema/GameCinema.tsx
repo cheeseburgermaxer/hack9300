@@ -1,57 +1,84 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { Map as MapLibreMap } from 'maplibre-gl'
 import { useLang } from '../i18n'
-import { Cinematic, type CinematicPlan } from '../multiplayer/Cinematic'
-import '../multiplayer/mp.css'
+import type { CinematicPlan, Shot } from '../multiplayer/Cinematic'
 import { onCinema } from './cues'
 import { useGameFilms } from './films'
+import type { PropKind } from './three/mapProps'
+import './live.css'
 
-// Plays the game's film moments over the map: one at a time, at most three waiting, the camera
-// back where it was afterwards. Nothing plays while the map is closed or in photo mode.
+// The game's moments happen on the map itself, never with the camera taken away: a protest
+// marches in its street, fireworks go up over the city, snow falls and settles, the press waits
+// at the town hall. The camera stays yours; a small notice fades in and out to say what happened.
+
+const FROM_EFFECT: Record<string, PropKind> = {
+  protest: 'protest', construction: 'construction', done: 'done', confetti: 'done', fireworks: 'fireworks',
+  snow: 'snow', lightning: 'lightning', money: 'money', flashes: 'flashes', stamp: 'flashes',
+}
+
+/** How long each kind stays on the map (ms). */
+const LIFE: Partial<Record<PropKind, number>> = { protest: 60000, snow: 90000, lightning: 40000, fireworks: 20000, done: 14000 }
+
+interface Notice { id: string; kicker?: string; title?: string; tone?: Shot['tone'] }
 
 export function GameCinema({ map, enabled }: { map: RefObject<MapLibreMap | null>; enabled: boolean }) {
   const { lang } = useLang()
   const films = useGameFilms()
-  const [queue, setQueue] = useState<CinematicPlan[]>([])
-  const camera = useRef<{ center: [number, number]; zoom: number; pitch: number; bearing: number } | null>(null)
   const filmsRef = useRef(films)
   filmsRef.current = films
   const enabledRef = useRef(enabled)
   enabledRef.current = enabled
+  const [notices, setNotices] = useState<Notice[]>([])
+  const live = useRef(new Set<() => void>())
 
   useEffect(() => onCinema((cue) => {
-    if (!enabledRef.current || !map.current) return
-    const plan = filmsRef.current(cue)
-    if (plan) setQueue((q) => (q.length >= 3 ? q : [...q, plan]))
+    const m = map.current
+    if (!enabledRef.current || !m) return
+    const plan: CinematicPlan | null = filmsRef.current(cue)
+    if (!plan) return
+    const words = [...plan.shots].reverse().find((s) => s.title) ?? plan.shots[0]
+    const notice: Notice = { id: plan.id, kicker: words.kicker, title: words.title, tone: words.tone }
+    void import('./three/mapProps').then(({ liveProp, openSpot }) => {
+      const mm = map.current
+      if (!mm) return
+      // Every shot with something to show becomes a prop at its real place (each place once)
+      const seen = new Set<string>()
+      for (const shot of plan.shots) {
+        const kind = shot.prop ?? (shot.effect ? FROM_EFFECT[shot.effect] : undefined)
+        if (!kind || seen.has(`${kind}${shot.center}`)) continue
+        seen.add(`${kind}${shot.center}`)
+        const spot = openSpot(mm, kind, shot.center)
+        const remove = liveProp(mm, kind, spot, { chants: shot.chants, ttl: LIFE[kind] ?? 25000 })
+        live.current.add(remove)
+        window.setTimeout(() => live.current.delete(remove), (LIFE[kind] ?? 25000) + 100)
+      }
+      setNotices((list) => [...list.slice(-2), { ...notice }])
+    }, () => setNotices((list) => [...list.slice(-2), notice]))
   }), [map])
 
-  const current = queue[0] ?? null
   useEffect(() => {
-    const m = map.current
-    if (!current || !m || camera.current) return
-    const c = m.getCenter()
-    camera.current = { center: [c.lng, c.lat], zoom: m.getZoom(), pitch: m.getPitch(), bearing: m.getBearing() }
-  }, [current, map])
+    if (!notices.length) return
+    const timer = window.setTimeout(() => setNotices((list) => list.slice(1)), 6500)
+    return () => window.clearTimeout(timer)
+  }, [notices])
 
-  useEffect(() => {
-    document.documentElement.classList.toggle('cine-playing', Boolean(current))
-    return () => document.documentElement.classList.remove('cine-playing')
-  }, [current])
+  useEffect(() => () => {
+    live.current.forEach((remove) => remove())
+    live.current.clear()
+  }, [])
 
-  if (!current) return null
-  const finish = () => {
-    setQueue((q) => {
-      const rest = q.slice(1)
-      if (!rest.length && camera.current && map.current) {
-        map.current.flyTo({ ...camera.current, duration: 1200, essential: true })
-        camera.current = null
-      }
-      return rest
-    })
-  }
+  if (!notices.length) return null
   return (
-    <div className="cine-host">
-      <Cinematic key={current.id} plan={current} map={map} onDone={finish} skipLabel={lang === 'bg' ? 'Пропусни' : 'Skip'} />
+    <div className="live-notices" aria-live="polite">
+      {notices.map((n) => (
+        <div key={n.id} className={`live-notice tone-${n.tone ?? 'gold'}`}>
+          <div className="live-notice-text">
+            {n.kicker && <small>{n.kicker}</small>}
+            {n.title && <strong>{n.title}</strong>}
+          </div>
+          <button type="button" className="live-notice-x" aria-label={lang === 'bg' ? 'Затвори' : 'Close'} onClick={() => setNotices((list) => list.filter((x) => x.id !== n.id))}>×</button>
+        </div>
+      ))}
     </div>
   )
 }
