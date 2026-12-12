@@ -156,6 +156,39 @@ body.muted .icon .off { display: block; }
 .scene.active .wi { transform: none; transition: transform 1s var(--ease); transition-delay: calc(0.2s + var(--wi) * 0.05s); }
 .scene.leaving .wi { transform: translate3d(0, -108%, 0); transition: transform 0.4s var(--snap); transition-delay: calc(var(--wi) * 0.015s); }
 
+/* Screen recordings of the app, framed on the right of a scene */
+.scene.has-clip { padding-right: calc(var(--clipw) + var(--pad) * 1.6); --clipw: min(44vw, 120vh); }
+.clip { position: absolute; right: var(--pad); top: 50%; width: var(--clipw); margin: 0; translate: 0 -50%; cursor: zoom-in;
+  border: 1px solid rgba(255, 179, 92, 0.35); border-radius: 10px; overflow: hidden; background: #05070d;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6), 0 0 60px rgba(255, 179, 92, 0.12); }
+.clip-bar { display: flex; align-items: center; gap: 8px; padding: 7px 12px; font: 500 11px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); background: rgba(255, 255, 255, 0.04); border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+.clip-bar .rec { color: #ff4d4d; animation: recblink 1.4s steps(2) infinite; }
+@keyframes recblink { 50% { opacity: 0.25; } }
+.clip-dots { margin-left: auto; display: flex; gap: 5px; }
+.clip-dots i { width: 18px; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.18); }
+.clip-dots i.on { background: var(--amber); }
+.clip video { display: block; width: 100%; aspect-ratio: 1918 / 852; object-fit: cover; background: #000; }
+.clip figcaption { padding: 9px 12px 10px; font-size: 0.86em; color: var(--sub); }
+.has-clip h2 { font-size: min(4.2vw, 7.6vh); }
+.has-clip .loop { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1em 0; margin-top: 1.1em; }
+.has-clip .loop b { font-size: min(2.2vw, 4.2vh); margin-bottom: 4px; }
+.has-clip .loop span { font-size: 0.86em; max-width: 26ch; }
+.has-clip .note { margin-top: 1em; }
+.has-clip .duo { margin-top: 1.2em; }
+.has-clip .duo li { font-size: 0.88em; }
+.reel-btn { margin-top: 14px; font: 500 12px/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--amber); background: none; border: 1px solid rgba(255, 179, 92, 0.45); border-radius: 999px; padding: 10px 16px; cursor: pointer; }
+.reel-btn:hover { background: rgba(255, 179, 92, 0.12); }
+#player { position: fixed; inset: 0; z-index: 50; background: rgba(2, 3, 8, 0.94); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 3vh 3vw; }
+#player.open { display: flex; }
+#player video { max-width: 100%; max-height: calc(100vh - 110px); border-radius: 8px; box-shadow: 0 0 80px rgba(255, 179, 92, 0.15); }
+#player p { color: var(--sub); font-size: 15px; text-align: center; }
+#player p b { color: var(--amber); font: 500 12px/1 var(--mono); letter-spacing: 0.12em; margin-right: 10px; }
+#player small { color: var(--dim); font: 500 11px/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; }
+@media (max-width: 860px) {
+  .scene.has-clip { padding-right: var(--pad); }
+  .clip { position: relative; right: auto; top: auto; translate: none; width: 100%; margin-top: 1.4em; }
+}
+
 /* A scrim behind text on the left, so the city stays bright on the right */
 .scene.left-scrim::before {
   content: ''; position: fixed; inset: var(--bar) 0; z-index: -1; pointer-events: none;
@@ -420,6 +453,8 @@ kbd { font: 500 11px/1 var(--mono); padding: 3px 6px; border: 1px solid var(--ha
 .credits .lead { white-space: nowrap; font: italic 600 clamp(21px, 2vw, 30px)/1.15 var(--serif); color: var(--sub); }
 .credits b { display: block; color: var(--gold); font-weight: 500; font-size: 12.5px; letter-spacing: 0.04em; margin-bottom: 3px; }
 .credits .lead b { font-family: var(--sans); font-style: normal; }
+.final-qr { margin-top: 1em; width: clamp(90px, 12vh, 135px); padding: 8px; background: white; border-radius: 6px; }
+.final-qr svg { display: block; width: 100%; height: auto; }
 
 /* =====================================================================
    Transitions. The camera always flies; on top of it each cut has its own
@@ -611,10 +646,10 @@ body.cutting #city { filter: blur(1.5px) saturate(1.3); transition: opacity 2.4s
   </section>
 
   <!-- 3 · The solution -->
-  <section class="scene left-scrim" data-chapter="Решението" data-shot="solution" data-lit="0.5" data-beam="1" data-trans="sweep">
+  <section class="scene left-scrim has-clip" data-chapter="Решението" data-shot="solution" data-lit="0.5" data-beam="1" data-trans="sweep">
     <p class="kicker r" style="--i:0">Решението</p>
     <h2 class="r" style="max-width:22ch">Твоят Добрич затваря <em>кръга.</em></h2>
-    <p class="lede r" style="--i:1;max-width:60ch">Подаваш сигнал за 30 секунди, той стига официално до общината, а целият град решава кое да се оправи първо.</p>
+    <p class="lede r" style="--i:1;max-width:60ch">Подаваш сигнал за 30 секунди. Той стига официално до общината. Целият град решава кое да се оправи първо.</p>
     <ol class="loop">
       <li class="r" style="--i:2"><b>Подай</b><span>30 секунди: точка на картата, категория, снимка. Без регистрация.</span></li>
       <li class="r" style="--i:3"><b>Подкрепи</b><span>Има подобен сигнал наблизо? Подкрепяш него. Повече гласове, по-висок лъч.</span></li>
@@ -622,10 +657,11 @@ body.cutting #city { filter: blur(1.5px) saturate(1.3); transition: opacity 2.4s
       <li class="r" style="--i:5"><b>Реши</b><span>Целият град гласува кое да се оправи първо, а кметът вижда приоритетите.</span></li>
     </ol>
     <p class="note r" style="--i:6">Не заместваме портала на общината. Пращаме към него по-добри сигнали.</p>
+    <figure class="clip r" style="--i:3" data-clips='[["rec1","Отваряш приложението: истинският Добрич и сигналите на живо"],["rec4","Намираш сигнал, отиваш при него и го подкрепяш"]]'><div class="clip-bar"><span class="rec">●</span> Запис от приложението<span class="clip-dots"></span></div><video muted playsinline preload="none"></video><figcaption></figcaption></figure>
   </section>
 
   <!-- 4 · The city, rebuilt -->
-  <section class="scene left-scrim" data-chapter="Градът" data-shot="city" data-lit="0.62" data-scan="1" data-beam="0.35" data-trans="leak">
+  <section class="scene left-scrim has-clip" data-chapter="Градът" data-shot="city" data-lit="0.62" data-scan="1" data-beam="0.35" data-trans="leak">
     <h2 class="r">Това зад текста не е рисунка. Това е <em>Добрич.</em></h2>
     <ul class="ledger">
       <li class="r" style="--i:1"><span class="n" data-count="13400">0</span><span><b>сгради</b>, всяка с точния си контур и етажи от OpenStreetMap</span></li>
@@ -633,6 +669,7 @@ body.cutting #city { filter: blur(1.5px) saturate(1.3); transition: opacity 2.4s
       <li class="r" style="--i:3"><span class="n" data-count="6800">0</span><span><b>карти на сгради</b>: адрес, височина, етажи и какво има вътре</span></li>
       <li class="r" style="--i:4"><span class="n word">на живо</span><span><b>времето, слънцето и автобусите</b> над истинския град</span></li>
     </ul>
+    <figure class="clip r" style="--i:3" data-clips='[["rec5","Полет над Добрич: от ден към нощ"],["rec2","Слоеве на картата и карта на всяка сграда"]]'><div class="clip-bar"><span class="rec">●</span> Запис от приложението<span class="clip-dots"></span></div><video muted playsinline preload="none"></video><figcaption></figcaption></figure>
   </section>
 
   <!-- 5 · Reports reach the municipality -->
@@ -664,7 +701,7 @@ body.cutting #city { filter: blur(1.5px) saturate(1.3); transition: opacity 2.4s
   </section>
 
   <!-- 6 · The game: solo mayor and the shared city -->
-  <section class="scene left-scrim" data-chapter="Играта" data-shot="mayor" data-lit="0.3" data-lit-to="0.85" data-beam="1" data-fix="1" data-track="mayor-mode" data-trans="iris">
+  <section class="scene left-scrim has-clip" data-chapter="Играта" data-shot="mayor" data-lit="0.3" data-lit-to="0.85" data-beam="1" data-fix="1" data-track="mayor-mode" data-trans="iris">
     <p class="kicker r" style="--i:0">Играта</p>
     <h2 class="r" style="max-width:24ch">А сега кметът си ти.<br>И целият град <em>играе заедно.</em></h2>
     <div class="duo">
@@ -687,28 +724,7 @@ body.cutting #city { filter: blur(1.5px) saturate(1.3); transition: opacity 2.4s
         </ul>
       </div>
     </div>
-  </section>
-
-  <!-- 7 · Live demo: one story -->
-  <section class="scene left-scrim demo" id="demo" data-chapter="Демо на живо" data-shot="demo" data-lit="0.8" data-beam="1" data-track="shared-city" data-trans="tiles">
-    <div class="demo-grid">
-      <div>
-        <p class="live r" style="--i:0">НА ЖИВО</p>
-        <h2 class="r">Не ни вярвайте. <em>Пробвайте.</em></h2>
-        <p class="lede r" style="--i:1">Една история: Елена от Добротица и угасналата лампа пред входа.</p>
-        <ol class="steps">
-          <li class="r" style="--i:2"><div><b>Елена подава сигнал за 30 секунди</b><span>Точка на картата, категория, снимка. Без регистрация.</span></div></li>
-          <li class="r" style="--i:3"><div><b>Приложението проверява за подобен сигнал</b><span>Ако съседът вече е подал, тя подкрепя него и лъчът става по-висок.</span></div></li>
-          <li class="r" style="--i:4"><div><b>Сигналът стига до Община Добрич</b><span>Готова жалба, официалният портал, входящ номер.</span></div></li>
-          <li class="r" style="--i:5"><div><b>Градът решава кое първо</b><span>Като кмет виждаме сигнала на Елена и го ремонтираме. Сканирайте кода и влезте в общия град.</span></div></li>
-        </ol>
-      </div>
-      <div class="glass qr-card r" style="--i:4">
-        <div id="qr" role="img" aria-label="QR код към приложението"></div>
-        <p id="qrUrl"></p>
-        <small>Отворете го на телефона си</small>
-      </div>
-    </div>
+    <figure class="clip r" style="--i:3" data-clips='[["rec6","Кмет за 12 седмици: ремонти, бюджет и седмичен отчет"],["rec3","Добри, AI помощникът, отговаря за града"]]'><div class="clip-bar"><span class="rec">●</span> Запис от приложението<span class="clip-dots"></span></div><video muted playsinline preload="none"></video><figcaption></figcaption></figure>
   </section>
 
   <!-- 8 · Unique advantage and competitors -->
@@ -781,9 +797,9 @@ body.cutting #city { filter: blur(1.5px) saturate(1.3); transition: opacity 2.4s
     <h2 class="r">Защо точно <em>ние?</em></h2>
     <p class="lede r" style="--i:1">MasterDabaters: ученици от Добрич, които минават покрай тези лампи всеки ден.</p>
     <div class="people">
-      <div class="glass r" style="--i:2"><b>Yosif Mavlianov</b><span>Мениджър и водещ разработчик</span></div>
-      <div class="glass r" style="--i:3"><b>Ivan Matcov</b><span>Съсъздател на Твоят Добрич</span></div>
-      <div class="glass r" style="--i:4"><b>Viktor Dimitrov</b><span>Съсъздател и композитор на 16-те оригинални песни</span></div>
+      <div class="glass r" style="--i:2"><b>Йосиф Мавлянов</b><span>Мениджър и водещ разработчик</span></div>
+      <div class="glass r" style="--i:3"><b>Иван Мацков</b><span>Емоционална подкрепа</span></div>
+      <div class="glass r" style="--i:4"><b>Виктор Димитров</b><span>Съсъздател и композитор на 16-те оригинални песни</span></div>
     </div>
     <div class="facts">
       <div class="r" style="--i:5"><span class="n" data-count="50000">0</span><span>реда код, писан с AI инструменти</span></div>
@@ -796,12 +812,14 @@ body.cutting #city { filter: blur(1.5px) saturate(1.3); transition: opacity 2.4s
   <!-- 11 · Finale: the call to action -->
   <section class="scene finale" data-chapter="Призив" data-shot="finale" data-lit="1" data-dawn="1" data-beam="0.7" data-fix="1" data-track="election-victory" data-trans="iris">
     <p class="kicker r" style="--i:0;justify-content:center">Призив</p>
-    <h2 class="r">Търсим среща с Община Добрич,</h2>
-    <p class="lede r" style="--i:1">за да пуснем пилот с истински сигнали през януари. Мандатът ви започва сега. Благодарим!</p>
+    <h2 class="r">Търсим среща с Община Добрич</h2>
+    <p class="lede r" style="--i:1">Искаме да пуснем пилот с истински сигнали през януари. Мандатът ви започва сега. Благодарим!</p>
+    <div id="finalQr" class="final-qr r" style="--i:2" role="img" aria-label="QR код към приложението"></div>
+    <button class="reel-btn r" id="reelBtn" style="--i:3" type="button">▶ Резервно видео (V)</button>
     <div class="credits">
-      <div class="lead r" style="--i:3"><b>Мениджър и водещ разработчик</b>Yosif Mavlianov</div>
-      <div class="lead r" style="--i:4"><b>Съсъздател</b>Ivan Matcov</div>
-      <div class="lead r" style="--i:5"><b>Съсъздател и композитор</b>Viktor Dimitrov</div>
+      <div class="lead r" style="--i:3"><b>Мениджър и водещ разработчик</b>Йосиф Мавлянов</div>
+      <div class="lead r" style="--i:4"><b>Емоционална подкрепа</b>Иван Мацков</div>
+      <div class="lead r" style="--i:5"><b>Съсъздател и композитор</b>Виктор Димитров</div>
       <div class="r" style="--i:6"><b>Създадено от</b>MasterDabaters</div>
       <div class="r" style="--i:7"><b>Създадено на Hack 9300</b>Регионална библиотека „Дора Габе“, Добрич, 11–12 декември</div>
       <div class="r" style="--i:8"><b>Картни данни</b>© сътрудници на OpenStreetMap</div>
@@ -809,6 +827,7 @@ body.cutting #city { filter: blur(1.5px) saturate(1.3); transition: opacity 2.4s
   </section>
 
 </main>
+<div id="player" role="dialog" aria-label="Записи от приложението"><video playsinline controls></video><p></p><small>← → предишен / следващ запис · Esc затваря</small></div>
 
 <script type="module">
 import * as THREE from 'three'
@@ -1417,6 +1436,35 @@ function countUp(el) {
   requestAnimationFrame(step)
 }
 
+// Screen recordings: the active scene's clip plays its playlist on a loop; others pause
+const clipBase = new URL('../video/', location.href)
+const clipSrc = (id) => new URL(id + '.mp4', clipBase).href
+const allClips = []
+document.querySelectorAll('.clip').forEach((fig) => {
+  const list = JSON.parse(fig.dataset.clips), v = fig.querySelector('video'), cap = fig.querySelector('figcaption'), dots = fig.querySelector('.clip-dots')
+  dots.innerHTML = list.map(() => '<i></i>').join('')
+  let k = 0
+  const load = (i) => { k = i; v.src = clipSrc(list[k][0]); cap.textContent = list[k][1]; [...dots.children].forEach((d, j) => d.classList.toggle('on', j === k)) }
+  v.addEventListener('ended', () => { load((k + 1) % list.length); v.play().catch(() => {}) })
+  fig.clip = { play() { if (!v.src) load(0); v.play().catch(() => {}) }, pause() { v.pause() }, warm() { if (!v.src) { load(0); v.preload = 'auto' } } }
+  fig.addEventListener('click', (e) => { e.stopPropagation(); openPlayer(allClips.findIndex((c) => c[0] === list[k][0])) })
+  list.forEach((c) => allClips.push(c))
+})
+function syncClips(n) {
+  scenes.forEach((s, i) => { const f = s.querySelector('.clip'); if (!f) return; if (i === n) f.clip.play(); else { f.clip.pause(); if (i === n + 1) f.clip.warm() } })
+}
+// Full-screen player: the backup demo video, every recording in story order
+const REEL = ['rec1', 'rec4', 'rec2', 'rec6', 'rec3', 'rec5']
+const reelList = REEL.map((id) => allClips.find((c) => c[0] === id))
+const player = $('#player'), pv = player.querySelector('video'), pcap = player.querySelector('p')
+let pk = 0
+function playAt(i) { pk = (i + reelList.length) % reelList.length; pv.src = clipSrc(reelList[pk][0]); pcap.innerHTML = `<b>${pk + 1} / ${reelList.length}</b>${reelList[pk][1]}`; pv.play().catch(() => {}) }
+function openPlayer(i = 0) { player.classList.add('open'); document.querySelectorAll('.clip video').forEach((v) => v.pause()); playAt(Math.max(0, reelList.findIndex((c) => c === allClips[i]))) }
+function closePlayer() { player.classList.remove('open'); pv.pause(); syncClips(cur) }
+pv.addEventListener('ended', () => { if (pk < reelList.length - 1) playAt(pk + 1) })
+player.addEventListener('click', (e) => { if (e.target === player) closePlayer() })
+$('#reelBtn')?.addEventListener('click', (e) => { e.stopPropagation(); openPlayer(0) })
+
 function go(n) {
   n = clamp(n, 0, N - 1)
   if (n === want) return
@@ -1454,7 +1502,8 @@ function show(n) {
   noEl.textContent = String(n + 1).padStart(2, '0')
   chapterEl.innerHTML = d.chapter ? `<span>●</span> ${d.chapter}` : ''
   ;[...reel.children].forEach((el, i) => { el.className = i < n ? 'seen' : i === n ? 'now' : '' })
-  history.replaceState(null, '', '#' + (n + 1) + location.search)
+  syncClips(n)
+  history.replaceState(null, '', location.search + '#' + (n + 1))
 }
 
 function start(withSound) {
@@ -1479,13 +1528,22 @@ addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return
   if (!started) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); start(true) } return }
   const k = e.key
+  if (player.classList.contains('open')) {
+    if (k === 'Escape' || k === 'v' || k === 'V') closePlayer()
+    else if (k === 'ArrowRight') playAt(pk + 1)
+    else if (k === 'ArrowLeft') playAt(pk - 1)
+    else if (k === ' ') { e.preventDefault(); pv.paused ? pv.play() : pv.pause() }
+    else if (k === 'f' || k === 'F') fullscreen()
+    return
+  }
+  if (k === 'v' || k === 'V') { openPlayer(0); return }
   if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(k)) { e.preventDefault(); go(want + 1) }
   else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(k)) { e.preventDefault(); go(want - 1) }
   else if (k === 'Home') go(0)
   else if (k === 'End') go(N - 1)
   else if (k === 'f' || k === 'F') fullscreen()
   else if (k === 'm' || k === 'M') toggleSound()
-  else if (k === 'd' || k === 'D') go(scenes.indexOf($('#demo')))
+  else if (k === 'd' || k === 'D') go(N - 1)
   else if (/^[1-9]$/.test(k)) go(+k - 1)
   else if (k === '0') go(9)
 })
@@ -1512,12 +1570,11 @@ addEventListener('touchend', (e) => {
   const given = new URLSearchParams(location.search).get('app')
   const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || location.protocol === 'file:'
   const url = given || (local ? '' : new URL('../', location.href).href)
-  if (!url) { $('#demo').classList.add('no-qr'); return }
+  if (!url) { $('#finalQr').hidden = true; return }
   const code = qrcode(0, 'M')
   code.addData(url)
   code.make()
-  $('#qr').innerHTML = code.createSvgTag({ cellSize: 4, margin: 0, scalable: true })
-  $('#qrUrl').textContent = url.replace(/^https?:\/\//, '').replace(/\/$/, '')
+  $('#finalQr').innerHTML = code.createSvgTag({ cellSize: 4, margin: 0, scalable: true })
 })()
 </script>
 </body>
